@@ -9,7 +9,8 @@ const rateLimit = require('express-rate-limit');
 const path = require('path');
 const connectDB = require('./config/db');
 const { init } = require('./services/socketService');
-const { initSubscriptionScheduler } = require('./services/SubscriptionService');
+const { initSubscriptionScheduler, runSubscriptionJobs } = require('./services/SubscriptionService');
+const mongoose = require('mongoose');
 const { errorHandler } = require('./middleware/errorHandler');
 
 // Load environment variables
@@ -19,10 +20,17 @@ dotenv.config({ path: path.join(__dirname, '.env') });
 
 const app = express();
 const server = http.createServer(app);
-const io = init(server);
 
-// Initialize Subscription Scheduler
-initSubscriptionScheduler();
+// Socket.IO and the every-minute subscription scheduler need a long-running
+// process. On Vercel (serverless) they cannot run: emitEvent() is a safe
+// no-op when Socket.IO is not initialized, and subscriptions are driven by
+// Vercel Cron hitting /api/cron/subscriptions instead.
+const IS_SERVERLESS = Boolean(process.env.VERCEL);
+if (!IS_SERVERLESS) {
+  init(server);
+  initSubscriptionScheduler();
+}
+app.set('trust proxy', 1);
 
 // ======================
 // ⚙️ CORE BRIDGE & HANDSHAKE (ABSOLUTE TOP)
@@ -134,8 +142,28 @@ app.get('/', (req, res) => {
   res.send('DineXis API is running');
 });
 
-// Diagnostic Health Check
-app.get('/api/health', (req, res) => res.json({ status: 'Server is running 🚀' }));
+// Diagnostic Health Check (does not require a database connection)
+app.get('/api/health', (req, res) => res.json({
+  status: 'Server is running',
+  database: ['disconnected', 'connected', 'connecting', 'disconnecting'][mongoose.connection.readyState] || 'unknown',
+  environment: process.env.NODE_ENV || 'development',
+}));
+
+// Vercel Cron target for the subscription jobs (see vercel.json).
+// Protected by CRON_SECRET, which Vercel sends as a Bearer token.
+app.get('/api/cron/subscriptions', async (req, res) => {
+  if (!process.env.CRON_SECRET || req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  try {
+    await connectDB();
+    await runSubscriptionJobs();
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error('Subscription cron failed:', error.message);
+    return res.status(500).json({ ok: false, error: 'Subscription cron failed' });
+  }
+});
 
 // ======================
 // ❌ ERROR HANDLING
@@ -181,4 +209,10 @@ const startServer = async (port) => {
   }
 };
 
-startServer(PORT);
+// Only listen when run directly (local / Render / Railway). On Vercel the
+// exported app is invoked per-request by api/index.js.
+if (require.main === module) {
+  startServer(PORT);
+}
+
+module.exports = app;

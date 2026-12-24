@@ -1,35 +1,43 @@
 const mongoose = require('mongoose');
 const dns = require('dns');
 
-// Use Google Public DNS to resolve MongoDB Atlas SRV/TXT records
-// (ISP/router DNS often fails to resolve these)
-dns.setServers(['8.8.8.8', '8.8.4.4']);
+// Local ISP/router DNS often fails to resolve MongoDB Atlas SRV/TXT records.
+// On Vercel the platform resolver works, so only override DNS locally.
+if (!process.env.VERCEL) {
+    dns.setServers(['8.8.8.8', '8.8.4.4']);
+}
 
-const connectDB = async (retryCount = 0) => {
-    const MAX_RETRIES = 5;
-    const RETRY_DELAY = 5000; // 5 seconds
+// Cache the connection (and the in-flight promise) across serverless
+// invocations so warm Vercel Functions reuse one MongoDB connection
+// instead of opening a new one per request.
+let connectionPromise = null;
 
-    try {
-        console.log(`🔄 Attempting to connect to MongoDB (Attempt ${retryCount + 1})...`);
-        const conn = await mongoose.connect(process.env.MONGO_URI, {
-            serverSelectionTimeoutMS: 30000, // Increased to 30s
-            socketTimeoutMS: 45000,
-            connectTimeoutMS: 30000, // Explicitly increase connect timeout
-            family: 4 // Force IPv4 to avoid common EAI_AGAIN (DNS) issues
-        });
-        console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
-    } catch (error) {
-        console.error(`❌ Connection Error (Attempt ${retryCount + 1}): ${error.message}`);
-        
-        if (retryCount < MAX_RETRIES) {
-            console.log(`⏳ Retrying in ${RETRY_DELAY/1000}s...`);
-            await new Promise(resolve => setTimeout(resolve, RETRY_DELAY));
-            return connectDB(retryCount + 1);
-        } else {
-            console.error('🔥 Maximum connection retries exceeded. Manual intervention required.');
-            process.exit(1);
-        }
+const connectDB = async () => {
+    if (mongoose.connection.readyState === 1) {
+        return mongoose.connection;
     }
+    if (connectionPromise) {
+        return connectionPromise;
+    }
+    const uri = process.env.MONGO_URI || process.env.MONGODB_URI;
+    if (!uri) {
+        throw new Error('MONGO_URI (or MONGODB_URI) environment variable is not set');
+    }
+    connectionPromise = mongoose.connect(uri, {
+        serverSelectionTimeoutMS: process.env.VERCEL ? 10000 : 30000,
+        socketTimeoutMS: 45000,
+        connectTimeoutMS: process.env.VERCEL ? 10000 : 30000,
+        family: 4,
+        maxPoolSize: process.env.VERCEL ? 5 : 10,
+    }).then((conn) => {
+        console.log(`MongoDB Connected: ${conn.connection.host}`);
+        return conn.connection;
+    }).catch((error) => {
+        connectionPromise = null;
+        console.error(`MongoDB Connection Error: ${error.message}`);
+        throw error;
+    });
+    return connectionPromise;
 };
 
 module.exports = connectDB;

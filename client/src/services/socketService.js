@@ -1,8 +1,15 @@
 import { io } from 'socket.io-client';
 
-const socket = io(import.meta.env.VITE_SOCKET_URL, {
-  autoConnect: false,
+// Socket.IO needs a long-running server. When no VITE_SOCKET_URL is
+// configured (e.g. the all-on-Vercel deployment), use a no-op socket so the
+// UI keeps working through the REST API instead of retrying forever.
+const createNoopSocket = () => ({
+  connected: false,
+  on: () => {}, off: () => {}, once: () => {}, emit: () => {},
+  connect: () => {}, disconnect: () => {},
 });
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || (import.meta.env.DEV ? 'http://localhost:5000' : null);
+const socket = SOCKET_URL ? io(SOCKET_URL, { autoConnect: false }) : createNoopSocket();
 
 export const connectSocket = (userId) => {
   if (!socket.connected) {

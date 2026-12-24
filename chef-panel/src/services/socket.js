@@ -1,6 +1,15 @@
 import { io } from 'socket.io-client';
 
-const socket = io(import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000', {
+// Socket.IO needs a long-running server. When no VITE_SOCKET_URL is
+// configured (e.g. the all-on-Vercel deployment), use a no-op socket so the
+// UI keeps working through the REST API instead of retrying forever.
+const createNoopSocket = () => ({
+  connected: false,
+  on: () => {}, off: () => {}, once: () => {}, emit: () => {},
+  connect: () => {}, disconnect: () => {},
+});
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || (import.meta.env.DEV ? 'http://localhost:5000' : null);
+const socket = SOCKET_URL ? io(SOCKET_URL, {
   withCredentials: true,
   transports: ['websocket', 'polling'],
   reconnection: true,
@@ -9,7 +18,7 @@ const socket = io(import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000', {
   reconnectionDelayMax: 5000,
   timeout: 20000,
   autoConnect: true
-});
+}) : createNoopSocket();
 
 export const joinKitchen = () => {
   if (socket.connected) {

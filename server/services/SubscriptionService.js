@@ -168,4 +168,9 @@ const handleChefTriggers = async (now) => {
     }
 };
 
-module.exports = { initSubscriptionScheduler };
+const runSubscriptionJobs = async (now = new Date()) => {
+    await handleOrderCreation(now);
+    await handleChefTriggers(now);
+};
+
+module.exports = { initSubscriptionScheduler, runSubscriptionJobs };

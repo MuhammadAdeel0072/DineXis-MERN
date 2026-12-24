@@ -1,7 +1,20 @@
 {
-  "buildCommand": "npm install",
-  "startCommand": "node server.js",
-  "installCommand": "npm install",
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "rootDirectory": "server"
+  "installCommand": "npm install --no-audit --no-fund && npm --prefix server ci --no-audit --no-fund && npm --prefix client ci --no-audit --no-fund && npm --prefix admin-panel ci --no-audit --no-fund && npm --prefix chef-panel ci --no-audit --no-fund && npm --prefix rider-panel ci --no-audit --no-fund",
+  "buildCommand": "node scripts/build-vercel.js",
+  "outputDirectory": "public",
+  "functions": {
+    "api/index.js": { "maxDuration": 60 }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index.js" },
+    { "source": "/admin/(.*)", "destination": "/admin/index.html" },
+    { "source": "/chef/(.*)", "destination": "/chef/index.html" },
+    { "source": "/rider/(.*)", "destination": "/rider/index.html" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ],
+  "crons": [
+    { "path": "/api/cron/subscriptions", "schedule": "0 0 * * *" }
+  ]
 }

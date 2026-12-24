@@ -313,7 +313,7 @@ const SignIn = () => {
 
                                 <p className="text-[10px] text-center text-soft-white/40 uppercase tracking-widest px-4 leading-relaxed">
                                     Check your email for the 6-digit verification code.
-                                    {process.env.NODE_ENV === 'development' && ' (Dev: Check server console)'}
+                                    {import.meta.env.DEV && ' (Dev: Check server console)'}
                                 </p>
                             </motion.form>
                         )}

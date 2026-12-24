@@ -22,7 +22,7 @@ const Home = () => {
     setMoodProducts([]);
 
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api'}/products/mood/${moodId}`);
+      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api')}/products/mood/${moodId}`);
       if (!res.ok) throw new Error('Failed to fetch');
       const data = await res.json();
       setMoodProducts(data.data || []);
