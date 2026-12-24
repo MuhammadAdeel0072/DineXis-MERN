@@ -16,8 +16,8 @@ const AuthGuard = ({ children }) => {
     const { user, isLoaded, isSignedIn } = useAuth();
 
     if (!isLoaded) return (
-        <div className="h-screen w-full flex items-center justify-center bg-charcoal">
-            <div className="w-12 h-12 border-4 border-gold border-t-transparent rounded-full animate-spin"></div>
+        <div className="min-h-dvh w-full flex items-center justify-center bg-charcoal" role="status" aria-label="Loading rider app">
+            <div className="w-12 h-12 border-4 border-gold border-t-transparent rounded-full animate-spin" aria-hidden="true"></div>
         </div>
     );
 
@@ -26,16 +26,17 @@ const AuthGuard = ({ children }) => {
     // Role check after sign-in (belt-and-suspenders)
     if (user?.role !== 'rider' && user?.role !== 'admin') {
         return (
-            <div className="h-screen w-full flex flex-col items-center justify-center bg-charcoal text-white p-6 text-center">
-                <h2 className="text-3xl font-serif font-black text-crimson mb-4 uppercase tracking-tighter">Access Restricted</h2>
-                <p className="text-soft-white/60 max-w-sm mb-8 font-bold text-[10px] uppercase tracking-widest leading-loose">
-                    Authentication Failure: This terminal is restricted to authorized logistic personnel.
+            <div className="min-h-dvh w-full flex flex-col items-center justify-center bg-charcoal text-white p-6 text-center">
+                <h1 className="text-3xl font-serif font-black text-crimson mb-4">Access restricted</h1>
+                <p className="text-muted max-w-sm mb-8 text-sm leading-relaxed">
+                    This app is for delivery riders only. Your account does not have rider access.
                 </p>
                 <button
-                    className="px-8 py-3 bg-gold text-charcoal rounded-2xl font-black uppercase text-[10px] tracking-widest shadow-xl shadow-gold/20"
-                    onClick={() => window.location.href = '/'}
+                    type="button"
+                    className="dx-btn dx-btn-primary"
+                    onClick={() => { window.location.href = import.meta.env.BASE_URL; }}
                 >
-                    Return to Base
+                    Back to rider login
                 </button>
             </div>
         );
@@ -51,7 +52,7 @@ function App() {
                 position="top-right"
                 toastOptions={{
                     duration: 3000,
-                    style: { background: '#1a1a1a', color: '#fff', border: '1px solid rgba(255,255,255,0.1)' },
+                    style: { background: '#1a1a1a', color: '#fff', border: '1px solid rgba(255,255,255,0.1)', maxWidth: 'calc(100vw - 2rem)' },
                     success: { duration: 3000 },
                     error: { duration: 4000 },
                 }}

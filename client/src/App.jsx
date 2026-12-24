@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
 import { CartProvider } from './context/CartContext';
 import { AuthProvider } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
@@ -22,6 +22,7 @@ import Profile from './pages/Profile';
 import PlansPage from './pages/PlansPage';
 import PlanEditor from './pages/PlanEditor';
 import ProductDetail from './pages/ProductDetail';
+import Settings from './pages/Settings';
 
 function App() {
   return (
@@ -29,9 +30,10 @@ function App() {
       <SocketProvider>
         <CartProvider>
           <Router>
-            <div className="min-h-screen bg-charcoal text-white transition-colors duration-300">
+            <div className="min-h-dvh bg-charcoal text-white transition-colors duration-300">
               <Navbar />
-              <Toaster position="top-right" />
+              <Toaster position="top-right" toastOptions={{ style: { maxWidth: 'calc(100vw - 2rem)' } }} />
+              <main id="main" tabIndex={-1}>
               <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/signin" element={<SignIn />} />
@@ -98,8 +100,21 @@ function App() {
                     <PlansPage />
                   </AuthGuard>
                 } />
+                <Route path="/settings" element={
+                  <AuthGuard>
+                    <Settings />
+                  </AuthGuard>
+                } />
                 <Route path="/admin" element={<AdminDashboard />} />
+                <Route path="*" element={
+                  <div className="dx-empty max-w-xl mx-4 sm:mx-auto my-10 sm:my-16">
+                    <h1 className="text-3xl font-serif font-bold text-white mb-3">Page not found</h1>
+                    <p className="mb-6">That page does not exist or may have moved.</p>
+                    <Link to="/menu" className="dx-btn-primary">Browse the menu</Link>
+                  </div>
+                } />
               </Routes>
+              </main>
             </div>
           </Router>
         </CartProvider>

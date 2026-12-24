@@ -9,9 +9,12 @@ import {
     AlertCircle
 } from "lucide-react";
 import OrderCard from "../components/OrderCard";
+import ConfirmDialog from "../components/ConfirmDialog";
 
 const ActiveOrders = () => {
-    const { orders, loading, error } = useOrderContext();
+    const { orders, loading, error, refreshOrders } = useOrderContext();
+    const [busyId, setBusyId] = useState(null);
+    const [confirmReadyId, setConfirmReadyId] = useState(null);
     const [filter, setFilter] = useState('all');
 
     // Live Queue shows PENDING, RECEIVED, PLACED and PREPARING
@@ -26,60 +29,69 @@ const ActiveOrders = () => {
     });
 
     const handleStartCooking = async (id) => {
+        if (busyId) return;
+        setBusyId(id);
         try {
             await startCookingOrder(id);
-            toast.success("Cooking Started! 🔥");
+            toast.success('Cooking started.');
         } catch (error) {
             toast.error("Failed to start cooking.");
             console.error(error);
-        }
+        } finally { setBusyId(null); }
     };
 
     const handleMarkReady = async (id) => {
+        if (busyId) return;
+        setBusyId(id);
         try {
             await markOrderReady(id);
-            toast.success("Successfully Order is Ready! ✅");
+            toast.success('Order marked ready.');
         } catch (error) {
             toast.error("Failed to mark order as ready.");
             console.error(error);
-        }
+        } finally { setBusyId(null); setConfirmReadyId(null); }
     };
 
     if (loading) return (
-        <div className="flex items-center justify-center min-h-[50vh]">
-            <div className="w-12 h-12 border-4 border-gold border-t-transparent rounded-full animate-spin"></div>
+        <div role="status" aria-label="Loading active orders" className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-8">
+            {[0,1,2,3].map(i => <div key={i} className="dx-skeleton h-72" />)}
         </div>
     );
 
     if (error) return (
-        <div className="glass p-10 rounded-[3rem] border border-crimson/20 text-center space-y-4">
-            <AlertCircle className="w-12 h-12 text-crimson mx-auto mb-2" />
-            <p className="text-crimson font-bold uppercase tracking-widest text-xs">Operation Error</p>
-            <p className="text-soft-white/60">{error}</p>
+        <div className="dx-alert-error" role="alert">
+            <AlertCircle className="w-6 h-6 text-error shrink-0" aria-hidden="true" />
+            <div className="space-y-3">
+                <p className="font-bold">Could not load the live queue.</p>
+                <p className="text-sm text-muted">{error}</p>
+                <button type="button" className="dx-btn dx-btn-primary" onClick={refreshOrders}>Retry</button>
+            </div>
         </div>
     );
 
     return (
-        <div className="space-y-10 pb-20">
+        <div className="space-y-6 md:space-y-10">
             <header className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div>
-                    <h1 className="text-4xl font-serif font-black mb-1 tracking-tighter">
+                    <h1 className="text-3xl sm:text-4xl font-serif font-black mb-1 tracking-tighter break-words">
                         Live <span className="text-gold ml-1">Orders Queue</span>
                     </h1>
-                    <p className="text-soft-white/40 tracking-[0.2em] uppercase text-[10px] font-bold italic">Awaiting Preparation</p>
+                    <p className="text-muted text-sm">Orders waiting to be cooked or being prepared.</p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-4">
-                    <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
+                <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+                    <div className="flex w-full sm:w-auto bg-white/5 p-1 rounded-xl border border-white/10" role="group" aria-label="Filter orders">
                         {[
                             { id: 'all', label: 'All Orders' },
                             { id: 'progress', label: 'Progress' },
                             { id: 'urgent', label: 'Urgent' }
                         ].map(f => (
                             <button
+                                type="button"
                                 key={f.id}
                                 onClick={() => setFilter(f.id)}
-                                className={`px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${filter === f.id ? 'bg-gold text-charcoal shadow-lg' : 'text-soft-white/30 hover:text-soft-white'
+                                aria-pressed={filter === f.id}
+                                className={`flex-1 sm:flex-none min-h-[52px] px-2 sm:px-4 py-2 rounded-lg text-[11px] font-black uppercase tracking-wide transition-all ${filter === f.id ? 'bg-gold text-charcoal shadow-lg' : 'text-muted hover:text-soft-white'
                                     }`}
                             >
                                 {f.label}
@@ -87,37 +99,50 @@ const ActiveOrders = () => {
                         ))}
                     </div>
 
-                    <div className="flex items-center gap-2 px-4 py-2 bg-gold/10 text-gold rounded-xl border border-gold/20 text-[10px] font-bold uppercase tracking-widest">
-                        <Activity className="w-4 h-4 animate-pulse" />
-                        Queue: {filteredOrders?.length || 0}
-                    </div>
+                    <span className="dx-badge dx-badge-gold" role="status">
+                        <Activity className="w-4 h-4" aria-hidden="true" />
+                        {filteredOrders?.length || 0} in queue
+                    </span>
                 </div>
             </header>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 md:gap-8">
                 <AnimatePresence mode="popLayout">
                     {filteredOrders.length === 0 ? (
                         <motion.div
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
-                            className="col-span-full py-20 text-center glass rounded-[3rem] border border-white/5"
+                            className="col-span-full py-12 sm:py-20 px-4 text-center glass rounded-[2rem] sm:rounded-[3rem] border border-white/5"
                         >
-                            <ChefHat className="w-16 h-16 text-gold/10 mx-auto mb-6" />
-                            <h2 className="text-2xl font-serif text-white/20 uppercase tracking-widest">No Active Orders</h2>
-                            <p className="text-soft-white/10 text-[10px] mt-2 font-bold italic tracking-widest">Waiting for new orders...</p>
+                            <ChefHat className="w-16 h-16 text-gold/40 mx-auto mb-6" aria-hidden="true" />
+                            <h2 className="text-2xl font-serif text-soft-white uppercase tracking-widest">No Active Orders</h2>
+                            <p className="text-muted text-sm mt-2">{filter === 'all' ? 'Waiting for new orders…' : 'No orders match this filter.'}</p>
+                            {filter !== 'all' && (
+                                <button type="button" className="dx-btn dx-btn-ghost mt-6" onClick={() => setFilter('all')}>Show all orders</button>
+                            )}
                         </motion.div>
                     ) : (
                         filteredOrders.map((order) => (
                             <OrderCard
                                 key={order._id}
                                 order={order}
+                                isUpdating={busyId === order._id}
                                 actionText={order.status?.toUpperCase() === 'PREPARING' ? "Mark as Ready" : "Start Cooking"}
-                                onMainAction={() => order.status?.toUpperCase() === 'PREPARING' ? handleMarkReady(order._id) : handleStartCooking(order._id)}
+                                onMainAction={() => order.status?.toUpperCase() === 'PREPARING' ? setConfirmReadyId(order._id) : handleStartCooking(order._id)}
                             />
                         ))
                     )}
                 </AnimatePresence>
             </div>
+            <ConfirmDialog
+                open={!!confirmReadyId}
+                title="Mark this order ready?"
+                message="It will move to the ready queue for dispatch. This cannot be undone from the kitchen station."
+                confirmLabel="Yes, mark ready"
+                busy={!!busyId}
+                onConfirm={() => handleMarkReady(confirmReadyId)}
+                onCancel={() => setConfirmReadyId(null)}
+            />
         </div>
     );
 };

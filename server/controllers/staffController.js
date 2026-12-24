@@ -3,33 +3,35 @@ const User = require('../models/User');
 const OTP = require('../models/OTP');
 const { emitEvent } = require('../services/socketService');
 const { sendOTPEmail } = require('../services/emailService');
+const crypto = require('crypto');
 
 // @desc    Get all staff members
 // @route   GET /api/staff
 // @access  Private/Admin
 const getAllStaff = async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(500, Math.max(1, parseInt(req.query.limit) || 10));
     const skip = (page - 1) * limit;
 
     const { search, role, status } = req.query;
 
     let query = { isDeleted: { $ne: true } };
 
-    if (search) {
+    if (search && typeof search === 'string') {
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } }
+        { name: { $regex: escaped, $options: 'i' } },
+        { email: { $regex: escaped, $options: 'i' } },
+        { phone: { $regex: escaped, $options: 'i' } }
       ];
     }
 
-    if (role && role !== 'All') {
+    if (typeof role === 'string' && role && role !== 'All') {
       query.role = role;
     }
 
-    if (status && status !== 'All') {
+    if (typeof status === 'string' && status && status !== 'All') {
       query.status = status;
     }
 
@@ -46,7 +48,8 @@ const getAllStaff = async (req, res) => {
       total
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error(error);
+    res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -158,7 +161,8 @@ const getStaffStats = async (req, res) => {
       attendanceRate: totalStaff > 0 ? Math.round((presentToday / totalStaff) * 100) : 0
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error(error);
+    res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -169,8 +173,19 @@ const createStaff = async (req, res) => {
   try {
     const { name, email, phone, role, salary, status, joiningDate, shifts } = req.body;
 
+    if (typeof name !== 'string' || !name.trim()
+        || typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+        || typeof role !== 'string' || !role.trim()) {
+      return res.status(400).json({ message: 'Name, a valid email and role are required' });
+    }
+    // Only these staff roles get a login account; Waiter/Manager/Cashier
+    // are staff records only (User.role enum has no such values, so
+    // creating a User for them always failed validation).
+    const loginRole = ['chef', 'rider', 'admin'].includes(role.toLowerCase())
+      ? role.toLowerCase() : null;
+
     // 1. Check if email already exists in Staff records
-    const staffExists = await Staff.findOne({ email, isDeleted: { $ne: true } });
+    const staffExists = await Staff.findOne({ email: email.toLowerCase(), isDeleted: { $ne: true } });
     if (staffExists) {
       return res.status(400).json({ message: 'A staff member with this email already exists' });
     }
@@ -179,21 +194,21 @@ const createStaff = async (req, res) => {
     let user = await User.findOne({ email: email.toLowerCase() });
     let requiresOnboarding = false;
 
-    if (user) {
+    if (user && loginRole) {
       // Existing user: Link role and update status
-      user.role = role.toLowerCase();
+      user.role = loginRole;
       user.isOnboarded = true; // They already have an account
       user.isActive = true;
       await user.save();
       console.log(`🔗 Existing user ${email} linked to staff role: ${role}`);
-    } else {
+    } else if (!user && loginRole) {
       // New user: Create pending account and send OTP
       user = await User.create({
         firstName: name.split(' ')[0] || 'Staff',
         lastName: name.split(' ').slice(1).join(' ') || '',
         email: email.toLowerCase(),
         phone: phone,
-        role: role.toLowerCase(),
+        role: loginRole,
         isOnboarded: false,
         isActive: false
       });
@@ -201,7 +216,7 @@ const createStaff = async (req, res) => {
       requiresOnboarding = true;
       
       // Generate OTP
-      const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+      const otpCode = crypto.randomInt(100000, 1000000).toString();
       await OTP.deleteMany({ email: email.toLowerCase() });
       await OTP.create({
         email: email.toLowerCase(),
@@ -210,7 +225,6 @@ const createStaff = async (req, res) => {
 
       // Send OTP (Mock/Email fallback)
       await sendOTPEmail(email.toLowerCase(), otpCode);
-      console.log(`\n📩 [ONBOARDING OTP] Sent to ${email}: ${otpCode}\n`);
     }
 
     // 3. Create the Staff management record
@@ -231,15 +245,18 @@ const createStaff = async (req, res) => {
 
     res.status(201).json({
       success: true,
-      message: requiresOnboarding 
-        ? 'Staff created. OTP sent to phone number for onboarding.' 
-        : 'Existing account linked successfully. Staff can login normally.',
+      message: requiresOnboarding
+        ? 'Staff created. OTP sent to email for onboarding.'
+        : loginRole
+          ? 'Existing account linked successfully. Staff can login normally.'
+          : 'Staff created.',
       staff: staffMember,
       requiresOnboarding
     });
   } catch (error) {
     console.error('❌ Create Staff Error:', error.message);
-    res.status(500).json({ message: error.message });
+    console.error(error);
+    res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -250,7 +267,8 @@ const getStaffById = async (req, res) => {
     if (!staff) return res.status(404).json({ message: 'Staff member not found' });
     res.json(staff);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error(error);
+    res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -279,7 +297,8 @@ const updateStaff = async (req, res) => {
 
     res.json(staff);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error(error);
+    res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -292,11 +311,21 @@ const deleteStaff = async (req, res) => {
     staff.isDeleted = true;
     await staff.save();
 
+    // Revoke the linked login account too, otherwise removed staff keep
+    // signing in. Never deactivate yourself or another admin this way.
+    const linkedUser = await User.findOne({ email: staff.email?.toLowerCase() });
+    if (linkedUser && linkedUser.role !== 'admin'
+        && linkedUser._id.toString() !== req.user._id.toString()) {
+      linkedUser.isActive = false;
+      await linkedUser.save();
+    }
+
     emitEvent('admin', 'staffUpdate', { type: 'deleted', staffId: staff._id, name: staff.name });
 
     res.json({ message: 'Staff member removed successfully' });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error(error);
+    res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -328,7 +357,8 @@ const markAttendance = async (req, res) => {
 
     res.json(staff);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error(error);
+    res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -336,6 +366,9 @@ const markAttendance = async (req, res) => {
 const bulkMarkAttendance = async (req, res) => {
   try {
     const { date, records } = req.body; // records = [{ staffId, status }]
+    if (!Array.isArray(records)) {
+      return res.status(400).json({ message: 'records must be an array' });
+    }
     const attendanceDate = new Date(date);
     attendanceDate.setHours(0, 0, 0, 0);
     const attendanceDateEnd = new Date(date);
@@ -384,7 +417,8 @@ const bulkMarkAttendance = async (req, res) => {
 
     res.json({ message: 'Attendance marked successfully', results });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error(error);
+    res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -395,7 +429,8 @@ const getAttendance = async (req, res) => {
     if (!staff) return res.status(404).json({ message: 'Staff member not found' });
     res.json(staff.attendance);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error(error);
+    res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -419,7 +454,8 @@ const updateSalary = async (req, res) => {
 
     res.json(staff);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error(error);
+    res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -436,7 +472,8 @@ const updateShifts = async (req, res) => {
 
     res.json(staff);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error(error);
+    res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -456,7 +493,8 @@ const updatePerformance = async (req, res) => {
     await staff.save();
     res.json(staff);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error(error);
+    res.status(500).json({ message: 'Server error' });
   }
 };
 

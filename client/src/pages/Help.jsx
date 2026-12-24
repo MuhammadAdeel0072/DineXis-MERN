@@ -1,83 +1,87 @@
-import React from 'react';
-import { ShoppingBag, Calendar, Settings as SettingsIcon } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
+import { ShoppingBag, Calendar, Settings as SettingsIcon, UtensilsCrossed } from 'lucide-react';
 
-const Help = () => {
-    const Section = ({ title, icon: Icon, children }) => (
-        <div className="card-premium p-8 sm:p-10 mb-8 shadow-2xl relative overflow-hidden group">
-            <div className="absolute top-0 left-0 w-1 h-full bg-gold/20 group-hover:bg-gold/50 transition-colors"></div>
-            <div className="flex items-center gap-5 mb-10">
-                <div className="w-12 h-12 bg-gold/10 rounded-2xl flex items-center justify-center border border-gold/20">
-                    <Icon className="w-6 h-6 text-gold" />
-                </div>
-                <div>
-                    <h2 className="text-2xl font-serif font-black text-white tracking-tight">{title}</h2>
-                    <p className="text-[9px] text-gold/40 font-black uppercase tracking-[0.2em] mt-0.5">How we can help</p>
-                </div>
-            </div>
-            {children}
-        </div>
-    );
-
-    const FAQItem = ({ question, answer }) => (
-        <div className="mb-6 last:mb-0 p-6 bg-white/[0.02] border border-white/5 rounded-3xl group hover:border-gold/30 transition-all">
-            <h3 className="text-white font-bold text-lg mb-2">{question}</h3>
-            <p className="text-gray-400 text-sm leading-relaxed">{answer}</p>
-        </div>
-    );
-
+const Section = ({ title, icon, children }) => {
+    const Icon = icon;
     return (
-        <div className="container mx-auto px-6 py-16 max-w-4xl">
-            <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="mb-14 text-center sm:text-left"
-            >
-                <h1 className="text-6xl font-serif font-black text-white mb-3">Help Center</h1>
-                <div className="flex items-center justify-center sm:justify-start gap-4">
-                    <span className="h-[1px] w-12 bg-gold/40"></span>
-                    <p className="text-gold/60 text-[10px] font-black uppercase tracking-[0.4em]">
-                        Premium Member Support
-                    </p>
-                </div>
-            </motion.div>
-
-            <div className="space-y-4">
-                <Section title="Orders" icon={ShoppingBag}>
-                    <FAQItem 
-                        question="How to place an order" 
-                        answer="To place an order, browse our menu, add items to your cart, and proceed to checkout. Follow the prompts to provide your details and confirm your purchase."
-                    />
-                    <FAQItem 
-                        question="How to track an order" 
-                        answer="Once ordered, you can track your status in the 'Orders' section or use the tracking link provided in your confirmation."
-                    />
-                </Section>
-
-                <Section title="Booking" icon={Calendar}>
-                    <FAQItem 
-                        question="How to book a table" 
-                        answer="Navigate to the 'Table' section in the menu, select your preferred date, time, and guest count, then confirm your reservation."
-                    />
-                    <FAQItem 
-                        question="How to cancel booking" 
-                        answer="You can manage or cancel your existing bookings through the 'Table' section or by contacting our support team."
-                    />
-                </Section>
-
-                <Section title="Settings" icon={SettingsIcon}>
-                    <FAQItem 
-                        question="How to update account" 
-                        answer="Go to the 'Settings' page to update your profile information, including your name and profile visibility."
-                    />
-                    <FAQItem 
-                        question="How to delete account" 
-                        answer="Within the 'Settings' page, navigate to the Account Security section and select 'Delete Account'. This action is permanent and requires confirmation."
-                    />
-                </Section>
+    <section aria-label={title} className="dx-card p-5 sm:p-10 mb-6 relative overflow-hidden">
+        <div className="absolute top-0 left-0 w-1 h-full bg-gold/40" aria-hidden="true" />
+        <div className="flex items-center gap-4 mb-6">
+            <div className="w-11 h-11 shrink-0 bg-gold/10 rounded-2xl flex items-center justify-center border border-gold/20">
+                <Icon className="w-5 h-5 text-gold" aria-hidden="true" />
             </div>
+            <h2 className="text-2xl font-serif font-black text-white tracking-tight">{title}</h2>
         </div>
+        <div className="space-y-4">{children}</div>
+    </section>
     );
 };
+
+const FAQItem = ({ question, children }) => (
+    <div className="p-5 sm:p-6 bg-white/[0.02] border border-white/5 rounded-3xl">
+        <h3 className="text-white font-bold text-lg mb-2">{question}</h3>
+        <div className="dx-help space-y-3">{children}</div>
+    </div>
+);
+
+const Help = () => (
+    <div className="container mx-auto px-4 sm:px-6 py-8 sm:py-16 max-w-4xl">
+        <div className="mb-10">
+            <h1 className="text-4xl sm:text-5xl font-serif font-black text-white mb-3">Help</h1>
+            <p className="dx-help max-w-2xl">
+                Answers to common questions about ordering food, booking a table,
+                meal plans, and your account. Each answer links to the page where
+                you can do it.
+            </p>
+        </div>
+
+        <Section title="Orders" icon={ShoppingBag}>
+            <FAQItem question="How do I place an order?">
+                <p>Browse the menu, add dishes to your cart, then go to checkout and confirm your delivery details and payment method.</p>
+                <p><Link to="/menu" className="dx-btn-primary w-full sm:w-auto">Browse the menu</Link></p>
+            </FAQItem>
+            <FAQItem question="How do I track my order?">
+                <p>Open your orders and choose “Track” on the order you are waiting for. You will see whether it is being prepared, ready, or out for delivery.</p>
+                <p><Link to="/orders" className="dx-btn-ghost w-full sm:w-auto">View my orders</Link></p>
+            </FAQItem>
+            <FAQItem question="Can I order the same food again?">
+                <p>Yes. In your order history, choose “Reorder” on a completed order. The same items go into your cart so you can check them before paying.</p>
+                <p><Link to="/order-history" className="dx-btn-ghost w-full sm:w-auto">View order history</Link></p>
+            </FAQItem>
+        </Section>
+
+        <Section title="Table bookings" icon={Calendar}>
+            <FAQItem question="How do I book a table?">
+                <p>Choose a date, time, and number of guests on the reservation page, then confirm your booking.</p>
+                <p><Link to="/reservation" className="dx-btn-primary w-full sm:w-auto">Book a table</Link></p>
+            </FAQItem>
+            <FAQItem question="Where can I see or cancel my booking?">
+                <p>Your bookings are listed on the reservation page and in your profile under “Booking history”. If a booking cannot be changed online, contact the restaurant.</p>
+                <p><Link to="/profile" className="dx-btn-ghost w-full sm:w-auto">Open my profile</Link></p>
+            </FAQItem>
+        </Section>
+
+        <Section title="Meal plans" icon={UtensilsCrossed}>
+            <FAQItem question="What is a meal plan?">
+                <p>A meal plan delivers your chosen dishes on the days and at the time you pick, for one week up to two months. You can pause, resume, edit, or stop a plan at any time.</p>
+                <p><Link to="/plans" className="dx-btn-ghost w-full sm:w-auto">View my meal plans</Link></p>
+            </FAQItem>
+        </Section>
+
+        <Section title="Account and settings" icon={SettingsIcon}>
+            <FAQItem question="How do I update my name, photo, or password?">
+                <p>Open Settings to change your name and photo, top up your wallet, or change your password.</p>
+                <p><Link to="/settings" className="dx-btn-primary w-full sm:w-auto">Open settings</Link></p>
+            </FAQItem>
+            <FAQItem question="How do I delete my account?">
+                <p>In Settings, under “Login and security”, choose “Delete account”. You will be asked to type DELETE to confirm. Deleting your account is permanent and cannot be undone.</p>
+            </FAQItem>
+            <FAQItem question="How do I sign in?">
+                <p>Enter your email on the sign-in page and we will email you a one-time code. Enter that code to sign in — you do not need a password.</p>
+                <p><Link to="/signin" className="dx-btn-ghost w-full sm:w-auto">Go to sign in</Link></p>
+            </FAQItem>
+        </Section>
+    </div>
+);
 
 export default Help;

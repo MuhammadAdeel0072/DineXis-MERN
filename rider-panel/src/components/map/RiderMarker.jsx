@@ -16,7 +16,16 @@ const RiderIcon = L.divIcon({
 
 const RiderMarker = ({ position }) => {
     if (!position) return null;
-    return <Marker position={[position.lat, position.lng]} icon={RiderIcon} zIndexOffset={1000} />;
+    return (
+        <Marker
+            position={[position.lat, position.lng]}
+            icon={RiderIcon}
+            zIndexOffset={1000}
+            title="Your current position"
+            alt="Your current position"
+            keyboard
+        />
+    );
 };
 
 export default RiderMarker;

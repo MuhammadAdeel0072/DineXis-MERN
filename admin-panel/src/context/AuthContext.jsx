@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import api from '../services/api';
+import api, { socket } from '../services/api';
 import toast from 'react-hot-toast';
 
 const AuthContext = createContext();
@@ -39,6 +39,7 @@ export const AuthProvider = ({ children }) => {
             localStorage.setItem('dinexis_token', data.token);
             localStorage.setItem('dinexis_user', JSON.stringify(data));
             setUser(data);
+            socket.disconnect(); socket.connect(); // re-authenticate socket with new token
             toast.success('Admin Session Initialized');
         } catch (error) {
             toast.error(error.response?.data?.message || 'Login failed');
@@ -50,6 +51,7 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem('dinexis_token');
         localStorage.removeItem('dinexis_user');
         setUser(null);
+        socket.disconnect(); socket.connect(); // drop privileged socket rooms
         toast.success('Admin Session Terminated');
     };
 

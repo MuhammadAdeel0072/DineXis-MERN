@@ -1,53 +1,89 @@
-import React from 'react';
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import NotificationTray from './NotificationTray';
 import { socket } from '../services/api';
-import { useEffect, useState } from 'react';
-import { Menu as MenuIcon, X } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
+import { Menu as MenuIcon } from 'lucide-react';
 
 const AdminLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const toggleRef = useRef(null);
 
   useEffect(() => {
     socket.emit('joinAdmin');
     socket.emit('joinKitchen');
-    console.log('Admin tactical array active: Joined Admin & Kitchen nodes');
   }, []);
 
+  // Esc closes the mobile sidebar and returns focus to its toggle.
+  useEffect(() => {
+    if (!isSidebarOpen) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setIsSidebarOpen(false);
+        toggleRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isSidebarOpen]);
+
   return (
-    <div className="flex h-screen bg-charcoal text-soft-white selection:bg-gold selection:text-charcoal overflow-hidden relative font-sans">
-      {/* Absolute Admin Header Utilities */}
-      <div className="fixed top-0 left-0 right-0 h-20 bg-charcoal/50 backdrop-blur-xl border-b border-white/5 z-40 flex items-center justify-between px-6 lg:px-10">
-        <div className="flex items-center gap-4">
+    <div className="flex h-dvh w-full max-w-full bg-charcoal text-soft-white selection:bg-gold selection:text-charcoal overflow-hidden relative font-sans">
+      <a href="#main" className="dx-skip-link">Skip to main content</a>
+
+      {/* Admin header utilities */}
+      <header className="fixed top-0 left-0 right-0 h-[calc(5rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] bg-charcoal/50 backdrop-blur-xl border-b border-white/5 z-40 flex items-center justify-between gap-3 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-[max(2.5rem,env(safe-area-inset-left))] lg:pr-[max(2.5rem,env(safe-area-inset-right))]">
+        <div className="flex items-center gap-4 min-w-0">
           <button
-            onClick={() => setIsSidebarOpen(true)}
-            className="lg:hidden p-2.5 bg-white/5 border border-white/10 rounded-xl text-gold"
+            ref={toggleRef}
+            type="button"
+            onClick={() => setIsSidebarOpen((open) => !open)}
+            aria-expanded={isSidebarOpen}
+            aria-controls="admin-sidebar"
+            aria-label={isSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            className="lg:hidden dx-touch inline-flex items-center justify-center p-2.5 bg-white/5 border border-white/10 rounded-xl text-gold"
           >
-            <MenuIcon className="w-5 h-5" />
+            <MenuIcon className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-3 sm:gap-6 min-w-0 shrink-0">
           <NotificationTray />
-          <div className="h-8 w-px bg-white/10" />
+          <div className="h-8 w-px bg-white/10 hidden min-[400px]:block" aria-hidden="true" />
           <div className="flex items-center gap-3">
             <div className="text-right hidden sm:block">
               <p className="text-[10px] font-black uppercase tracking-widest text-gold leading-none pb-1">Operational Mode</p>
               <p className="text-xs font-bold text-soft-white/60">Executive Admin</p>
             </div>
-            <div className="w-10 h-10 rounded-full border-2 border-gold/30 bg-gold/10 flex items-center justify-center font-serif italic font-bold text-gold">
+            <div
+              className="w-10 h-10 shrink-0 rounded-full border-2 border-gold/30 bg-gold/10 flex items-center justify-center font-serif italic font-bold text-gold"
+              role="img"
+              aria-label="Signed in as Executive Admin"
+            >
               AK
             </div>
           </div>
         </div>
-      </div>
+      </header>
+
+      {/* Mobile overlay: tapping outside the sidebar closes it. */}
+      {isSidebarOpen && (
+        <button
+          type="button"
+          aria-label="Close navigation menu"
+          onClick={() => setIsSidebarOpen(false)}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm lg:hidden cursor-default touch-none overscroll-contain"
+        />
+      )}
 
       <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
 
-      <main className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 lg:p-10 bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.05),transparent)] relative mt-20 transition-all duration-300">
-        <div className="max-w-7xl mx-auto">
+      <main
+        id="main"
+        tabIndex={-1}
+        className="flex-1 min-w-0 overflow-y-auto overflow-x-clip overscroll-contain pt-4 sm:pt-6 md:pt-8 lg:pt-10 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] md:pb-[max(2rem,env(safe-area-inset-bottom))] lg:pb-[max(2.5rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] md:pl-[max(2rem,env(safe-area-inset-left))] md:pr-[max(2rem,env(safe-area-inset-right))] lg:pl-[max(2.5rem,env(safe-area-inset-left))] lg:pr-[max(2.5rem,env(safe-area-inset-right))] bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.05),transparent)] relative mt-[calc(5rem+env(safe-area-inset-top))] transition-all duration-300 focus:outline-none"
+      >
+        <div className="max-w-7xl mx-auto min-w-0">
           <Outlet />
         </div>
       </main>

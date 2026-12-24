@@ -67,18 +67,24 @@ const createScheduledOrder = async (subscription, scheduleItem, now) => {
         const user = await User.findById(subscription.user);
         if (!user) return;
 
-        const orderItems = scheduleItem.items.map(item => ({
-            name: item.name || item.product.name,
-            qty: item.qty,
-            image: item.product.image,
-            price: item.price || item.product.price,
-            product: item.product._id,
-            selectedVariant: {
-                name: item.size,
-                price: item.price
-            },
-            customizations: item.customizations
-        }));
+        // Price from the product record (variant price when the plan size
+        // matches a variant), never from the stored client-sent item price:
+        // this total is deducted from the customer's wallet.
+        const orderItems = scheduleItem.items.map(item => {
+            const variant = (item.product.variants || []).find(
+                v => v.name && item.size && v.name.trim().toLowerCase() === String(item.size).trim().toLowerCase()
+            );
+            const price = variant ? Number(variant.price) || 0 : Number(item.product.price) || 0;
+            return {
+                name: item.product.name,
+                qty: item.qty,
+                image: item.product.image,
+                price,
+                product: item.product._id,
+                variantName: item.size,
+                selectedOptions: []
+            };
+        });
 
         const totalPrice = orderItems.reduce((acc, item) => acc + (item.price * item.qty), 0);
 

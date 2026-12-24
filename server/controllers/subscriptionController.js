@@ -3,6 +3,10 @@ const User = require('../models/User');
 const Order = require('../models/Order');
 const asyncHandler = require('express-async-handler');
 const { emitEvent } = require('../services/socketService');
+const { priceSchedule } = require('../services/pricingService');
+
+// Weeks per duration label, mirroring the storefront PlanEditor totals.
+const DURATION_WEEKS = { '1 Week': 1, '2 Weeks': 2, '1 Month': 4, '2 Months': 8 };
 
 // @desc    Get all subscriptions (Admin Only)
 // @route   GET /api/subscriptions/admin/all
@@ -45,10 +49,19 @@ const createSubscription = asyncHandler(async (req, res) => {
         deliveryTime
     } = req.body;
 
-    if (!schedule || schedule.length === 0) {
+    if (!Array.isArray(schedule) || schedule.length === 0 || schedule.length > 7
+        || schedule.some(s => !s || !Array.isArray(s.items) || s.items.length > 50)) {
         res.status(400);
         throw new Error('Please provide a schedule');
     }
+    if (!DURATION_WEEKS[duration]) {
+        res.status(400);
+        throw new Error('Invalid plan duration');
+    }
+    // Item prices and totalPrice are recomputed from Product records;
+    // client-sent amounts are ignored (see pricingService).
+    const priced = await priceSchedule(schedule);
+    const serverTotalPrice = priced.weeklyTotal * DURATION_WEEKS[duration];
 
     // Duration mapping
     const durationDays = {
@@ -73,21 +86,15 @@ const createSubscription = asyncHandler(async (req, res) => {
         mealsPerDay,
         deliveryDays,
         deliveryTime,
-        schedule: schedule.map(s => ({
-            ...s,
-            items: s.items.map(i => ({
-                product: i.product,
-                name: i.name,
-                qty: i.qty,
-                size: i.size,
-                price: i.price,
-                customizations: i.customizations
-            }))
+        schedule: priced.schedule.map(s => ({
+            day: s.day,
+            time: s.time,
+            items: s.items
         })),
         startDate,
         endDate,
         remainingDays: days,
-        totalPrice,
+        totalPrice: serverTotalPrice,
         paymentStatus: 'PENDING',
         status: 'PENDING',
         historyLogs: [{
@@ -112,6 +119,15 @@ const activateSubscription = asyncHandler(async (req, res) => {
     const subscription = await Subscription.findById(req.params.id);
 
     if (subscription && subscription.user.toString() === req.user._id.toString()) {
+        // No payment gateway or manual-payment verification exists yet, so
+        // self-activation would grant a paid plan for free. Plans stay
+        // PENDING until an admin verifies payment and activates them
+        // (PUT /api/subscriptions/admin/:id). Demo/staging may opt back in
+        // with ALLOW_UNVERIFIED_SUBSCRIPTION_ACTIVATION=true.
+        if (process.env.ALLOW_UNVERIFIED_SUBSCRIPTION_ACTIVATION !== 'true') {
+            res.status(403);
+            throw new Error('Plan activation requires verified payment. Please contact the restaurant to confirm your payment.');
+        }
         if (subscription.status !== 'PENDING') {
             res.status(400);
             throw new Error('Only pending plans can be activated');
@@ -146,19 +162,34 @@ const adminUpdateSubscription = asyncHandler(async (req, res) => {
     const subscription = await Subscription.findById(req.params.id);
 
     if (subscription) {
-        const { 
-            duration, 
-            status, 
-            mealsPerDay, 
-            deliveryTime, 
+        const {
+            duration,
+            status,
+            mealsPerDay,
+            deliveryDays,
+            deliveryTime,
             remainingDays,
-            endDate
+            endDate,
+            paymentStatus
         } = req.body;
+
+        if (status !== undefined
+            && !['PENDING', 'ACTIVE', 'PAUSED', 'COMPLETED', 'EXPIRED', 'CANCELLED'].includes(status)) {
+            res.status(400);
+            throw new Error('Invalid subscription status');
+        }
 
         if (duration) subscription.duration = duration;
         if (mealsPerDay) subscription.mealsPerDay = mealsPerDay;
         if (deliveryTime) subscription.deliveryTime = deliveryTime;
         if (deliveryDays) subscription.deliveryDays = deliveryDays;
+        if (paymentStatus !== undefined) {
+            if (!['PENDING', 'PAID', 'FAILED'].includes(paymentStatus)) {
+                res.status(400);
+                throw new Error('Invalid payment status');
+            }
+            subscription.paymentStatus = paymentStatus;
+        }
         if (remainingDays !== undefined) subscription.remainingDays = remainingDays;
         if (endDate) subscription.endDate = new Date(endDate);
 
@@ -294,15 +325,24 @@ const getMySubscriptions = asyncHandler(async (req, res) => {
 // @route   POST /api/subscriptions/wallet/topup
 // @access  Private
 const topUpWallet = asyncHandler(async (req, res) => {
-    const { amount } = req.body;
-    if (!amount || amount <= 0) {
+    // There is no payment gateway, webhook, or manual-transfer verification
+    // behind this endpoint, so crediting the wallet here would be free
+    // money (wallet funds pay for subscription orders). Disabled until a
+    // verified payment flow exists; demo/staging may opt back in with
+    // ALLOW_UNVERIFIED_WALLET_TOPUP=true.
+    if (process.env.ALLOW_UNVERIFIED_WALLET_TOPUP !== 'true') {
+        res.status(403);
+        throw new Error('Wallet top-up requires a verified payment method, which is not available yet. Please contact the restaurant.');
+    }
+    const amount = Number(req.body.amount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
         res.status(400);
         throw new Error('Invalid amount');
     }
 
     const user = await User.findById(req.user._id);
     if (user) {
-        user.walletBalance += Number(amount);
+        user.walletBalance = (user.walletBalance || 0) + amount;
         await user.save();
         res.json({ walletBalance: user.walletBalance });
     } else {
@@ -318,14 +358,31 @@ const updateSubscription = asyncHandler(async (req, res) => {
     const subscription = await Subscription.findById(req.params.id);
 
     if (subscription && subscription.user.toString() === req.user._id.toString()) {
-        const { schedule, deliveryTime, deliveryDays, duration, mealsPerDay, totalPrice } = req.body;
+        const { schedule, deliveryTime, deliveryDays, duration, mealsPerDay } = req.body;
 
-        if (schedule) subscription.schedule = schedule;
+        if (duration !== undefined && !DURATION_WEEKS[duration]) {
+            res.status(400);
+            throw new Error('Invalid plan duration');
+        }
+        if (schedule !== undefined) {
+            if (!Array.isArray(schedule) || schedule.length === 0 || schedule.length > 7
+                || schedule.some(s => !s || !Array.isArray(s.items) || s.items.length > 50)) {
+                res.status(400);
+                throw new Error('Please provide a schedule');
+            }
+            const priced = await priceSchedule(schedule);
+            subscription.schedule = priced.schedule.map(s => ({ day: s.day, time: s.time, items: s.items }));
+            subscription.totalPrice = priced.weeklyTotal
+                * DURATION_WEEKS[duration || subscription.duration];
+        } else if (duration && duration !== subscription.duration) {
+            // Duration-only change: rescale from the stored weekly total.
+            const oldWeeks = DURATION_WEEKS[subscription.duration] || 1;
+            subscription.totalPrice = (subscription.totalPrice / oldWeeks) * DURATION_WEEKS[duration];
+        }
         if (deliveryTime) subscription.deliveryTime = deliveryTime;
         if (deliveryDays) subscription.deliveryDays = deliveryDays;
         if (duration) subscription.duration = duration;
         if (mealsPerDay) subscription.mealsPerDay = mealsPerDay;
-        if (totalPrice) subscription.totalPrice = totalPrice;
 
         subscription.historyLogs.push({
             action: 'UPDATED',

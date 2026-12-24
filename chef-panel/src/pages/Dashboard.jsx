@@ -86,8 +86,23 @@ const Dashboard = () => {
     }, []);
 
     if (loading) return (
-        <div className="flex items-center justify-center h-full min-h-[50vh]">
-            <div className="w-12 h-12 border-4 border-gold border-t-transparent rounded-full animate-spin"></div>
+        <div role="status" aria-label="Loading kitchen statistics" className="space-y-6">
+            <div className="dx-skeleton h-16 w-64 max-w-full" />
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                {[0,1,2,3].map(i => <div key={i} className="dx-skeleton h-36" />)}
+            </div>
+        </div>
+    );
+
+    // Error was captured in state but never rendered — dashboard silently showed zeros.
+    if (error) return (
+        <div className="dx-alert-error" role="alert">
+            <AlertTriangle className="w-6 h-6 text-error shrink-0" aria-hidden="true" />
+            <div className="space-y-3">
+                <p className="font-bold">Could not load kitchen statistics.</p>
+                <p className="text-sm text-muted">Check the connection, then retry. Orders already on screen elsewhere are unaffected.</p>
+                <button type="button" className="dx-btn dx-btn-primary" onClick={() => { setLoading(true); fetchStats(); }}>Retry</button>
+            </div>
         </div>
     );
 
@@ -104,40 +119,38 @@ const Dashboard = () => {
             animate={{ opacity: 1 }}
             className="space-y-6 md:space-y-10"
         >
-            <header className="flex items-center justify-between">
+            <header className="flex flex-wrap items-center justify-between gap-4">
                 <div>
+                    <h1 className="sr-only">Kitchen dashboard</h1>
                     <BrandLogo size="lg" className="mb-2" />
-                    <p className="text-soft-white/40 tracking-[0.4em] uppercase text-[8px] md:text-[10px] font-black italic">Kitchen Intelligence Center</p>
+                    <p className="text-muted text-sm">Kitchen overview</p>
                 </div>
-                <div className="flex items-center gap-3">
-                    <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
-                    <span className="text-[10px] font-black text-soft-white/40 uppercase tracking-widest">Live Sync Active</span>
-                </div>
+                <span className="dx-badge dx-badge-gold">Today at a glance</span>
             </header>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-8">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-8">
                 {cards.map((card, idx) => (
                     <div
                         key={idx}
-                        className={`glass p-5 md:p-8 rounded-3xl border flex flex-col justify-between h-32 md:h-44 transition-all duration-500 group relative overflow-hidden ${card.title === 'Late Orders' && stats.delayed > 0 ? 'border-crimson/30 shadow-[0_0_40px_rgba(220,38,38,0.1)]' : 'border-white/5'
+                        className={`glass p-4 sm:p-5 md:p-8 rounded-3xl border flex flex-col justify-between min-h-28 sm:min-h-32 md:h-44 min-w-0 transition-all duration-500 group relative overflow-hidden ${card.title === 'Late Orders' && stats.delayed > 0 ? 'border-crimson/30 shadow-[0_0_40px_rgba(220,38,38,0.1)]' : 'border-white/5'
                             }`}
                     >
                         <div className="flex items-center justify-between relative z-10">
-                            <span className="text-soft-white/40 text-[10px] md:text-xs font-bold uppercase tracking-widest">{card.title}</span>
-                            <card.icon className={`${card.color} w-5 h-5`} />
+                            <span className="text-muted text-[11px] sm:text-xs font-bold uppercase tracking-wide break-words min-w-0">{card.title}</span>
+                            <card.icon className={`${card.color} w-5 h-5 shrink-0`} />
                         </div>
-                        <h3 className={`text-4xl font-bold font-sans mt-4 relative z-10 ${card.title === 'Late Orders' && stats.delayed > 0 ? 'text-crimson' : 'text-white'}`}>{card.value}</h3>
+                        <p className={`text-3xl sm:text-4xl font-bold font-sans mt-4 break-words relative z-10 ${card.title === 'Late Orders' && stats.delayed > 0 ? 'text-crimson' : 'text-white'}`}>{card.value}</p>
                     </div>
                 ))}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-10">
-                <div className="glass p-5 md:p-8 rounded-[2.5rem] border border-white/5 relative overflow-hidden">
+                <div className="glass p-4 sm:p-5 md:p-8 rounded-3xl sm:rounded-[2.5rem] border border-white/5 relative overflow-hidden min-w-0">
                     <h2 className="text-lg md:text-xl font-serif font-bold text-gold mb-6 md:mb-10 flex items-center gap-3 px-2">
                         <Activity className="w-5 h-5" />
-                        Queue Dynamics
+                        Orders by stage
                     </h2>
-                    <div className="space-y-8 px-2">
+                    <div className="space-y-6 sm:space-y-8 sm:px-2">
                         {[
                             { label: 'Pending', count: stats.pending, color: 'bg-gold' },
                             { label: 'Preparing', count: stats.preparing, color: 'bg-blue-400' },
@@ -148,7 +161,7 @@ const Dashboard = () => {
                                     <span className="text-soft-white/60 text-xs font-bold uppercase tracking-widest">{stat.label}</span>
                                     <span className="font-sans font-black text-xl text-white">{stat.count}</span>
                                 </div>
-                                <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden border border-white/5 p-[1px]">
+                                <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden border border-white/5 p-[1px]" role="progressbar" aria-label={`${stat.label} orders`} aria-valuemin={0} aria-valuemax={Math.max(stats.totalToday || (stats.pending + stats.preparing + stats.ready), 1)} aria-valuenow={stat.count}>
                                     <motion.div
                                         initial={{ width: 0 }}
                                         animate={{ width: `${(stat.count / Math.max(stats.totalToday || (stats.pending + stats.preparing + stats.ready), 1)) * 100}%` }}
@@ -161,32 +174,32 @@ const Dashboard = () => {
                     </div>
                 </div>
 
-                <div className="glass p-5 md:p-8 rounded-[2.5rem] border border-white/5 relative overflow-hidden">
+                <div className="glass p-4 sm:p-5 md:p-8 rounded-3xl sm:rounded-[2.5rem] border border-white/5 relative overflow-hidden min-w-0">
                     <h2 className="text-xl font-serif font-bold text-gold mb-8 flex items-center gap-3">
                         <Utensils className="w-5 h-5" />
-                        Station Health Check
+                        Late orders
                     </h2>
                     <div className="space-y-6">
-                        <div className={`p-6 rounded-2xl border flex items-center justify-between ${stats.delayed > 0 ? 'bg-crimson/5 border-crimson/20' : 'bg-white/5 border-white/5'}`}>
-                            <div className="flex items-center gap-4">
+                        <div className={`p-4 sm:p-6 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${stats.delayed > 0 ? 'bg-crimson/5 border-crimson/20' : 'bg-white/5 border-white/5'}`}>
+                            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                                 <AlertTriangle className={stats.delayed > 0 ? 'text-crimson' : 'text-white/20'} />
                                 <div>
-                                    <p className="text-sm font-bold text-white tracking-tight">Latency Status</p>
-                                    <p className="text-[10px] text-soft-white/40 font-bold uppercase tracking-widest">{stats.avgPrepTime + 10}m Target</p>
+                                    <p className="text-sm font-bold text-white tracking-tight">Late order status</p>
+                                    <p className="text-sm text-muted">{stats.delayed > 0 ? `${stats.delayed} order${stats.delayed === 1 ? '' : 's'} running late` : 'No orders running late'}</p>
                                 </div>
                             </div>
-                            <span className={`text-xl font-black ${stats.delayed > 0 ? 'text-crimson' : 'text-green-500'}`}>
-                                {stats.delayed > 0 ? 'Critical' : 'Optimal'}
+                            <span className={`text-lg sm:text-xl font-black break-words ${stats.delayed > 0 ? 'text-crimson' : 'text-green-500'}`}>
+                                {stats.delayed > 0 ? 'Needs attention' : 'On track'}
                             </span>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-2 gap-3 sm:gap-4">
                             {[
-                                { title: 'Dine-In Wait', val: '~12m' },
-                                { title: 'Rider ETA', val: '~18m' }
+                                { title: 'Pending Orders', val: stats.pending },
+                                { title: 'Ready Orders', val: stats.ready }
                             ].map((h, i) => (
-                                <div key={i} className="p-5 rounded-2xl bg-white/5 border border-white/5">
-                                    <p className="text-[9px] font-black text-soft-white/30 uppercase tracking-[0.2em] mb-2">{h.title}</p>
+                                <div key={i} className="p-4 sm:p-5 rounded-2xl bg-white/5 border border-white/5 min-w-0">
+                                    <p className="text-xs font-bold text-muted uppercase tracking-wide mb-2">{h.title}</p>
                                     <p className="text-xl font-bold text-soft-white tracking-tighter">{h.val}</p>
                                 </div>
                             ))}

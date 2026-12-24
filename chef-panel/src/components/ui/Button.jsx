@@ -1,40 +1,44 @@
-import React from 'react';
-
+// Shared button: dx-* design system, minimum 48px target for
+// gloved (chef) / one-handed mobile (rider) use.
 const Button = ({
     children,
     type = 'button',
     disabled = false,
     loading = false,
+    loadingLabel = 'Working…',
+    variant = 'primary',
     size = 'md',
     icon: Icon,
     className = '',
     ...props
 }) => {
+    const variantClasses = {
+        primary: 'dx-btn-primary',
+        ghost: 'dx-btn-ghost',
+        danger: 'dx-btn-danger',
+    };
     const sizeClasses = {
-        sm: 'py-2 px-4 text-xs',
-        md: 'py-3 px-6 text-sm',
-        lg: 'py-4 px-8 text-base'
+        sm: 'min-h-[48px] px-4 text-sm',
+        md: 'min-h-[52px] px-6 text-sm',
+        lg: 'min-h-[56px] px-8 text-base',
     };
 
     return (
         <button
             type={type}
             disabled={disabled || loading}
-            className={`
-                relative bg-gold hover:bg-yellow-400 text-[#0f1115] 
-                font-bold uppercase tracking-widest transition-all 
-                shadow-xl shadow-gold/10 flex items-center justify-center gap-3 
-                active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed
-                ${sizeClasses[size] || sizeClasses.md}
-                ${className}
-            `}
+            aria-busy={loading || undefined}
+            className={`dx-btn ${variantClasses[variant] || variantClasses.primary} ${sizeClasses[size] || sizeClasses.md} ${className}`}
             {...props}
         >
             {loading ? (
-                <div className="w-5 h-5 border-2 border-[#0f1115]/30 border-t-[#0f1115] rounded-full animate-spin"></div>
+                <>
+                    <span className="w-5 h-5 border-2 border-current/30 border-t-current rounded-full animate-spin" aria-hidden="true" />
+                    <span>{loadingLabel}</span>
+                </>
             ) : (
                 <>
-                    {Icon && <Icon size={20} />}
+                    {Icon && <Icon size={20} aria-hidden="true" />}
                     {children}
                 </>
             )}

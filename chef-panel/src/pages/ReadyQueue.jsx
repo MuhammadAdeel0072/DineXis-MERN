@@ -9,9 +9,12 @@ import {
     AlertCircle
 } from "lucide-react";
 import OrderCard from "../components/OrderCard";
+import ConfirmDialog from "../components/ConfirmDialog";
 
 const ReadyQueue = () => {
-    const { orders, loading, error } = useOrderContext();
+    const { orders, loading, error, refreshOrders } = useOrderContext();
+    const [busyId, setBusyId] = useState(null);
+    const [confirmDispatchId, setConfirmDispatchId] = useState(null);
     const [feedbacks, setFeedbacks] = useState({});
 
     // Ready Queue shows READY_FOR_DELIVERY, READY, COOKED, PACKED
@@ -19,13 +22,15 @@ const ReadyQueue = () => {
     const filteredOrders = orders.filter(o => validStatuses.includes(o.status?.toUpperCase()));
 
     const handleDispatch = async (id) => {
+        if (busyId) return;
+        setBusyId(id);
         const loadingToast = toast.loading("Dispatching order...");
         try {
             const feedback = feedbacks[id] || "";
             await dispatchOrder(id, feedback);
 
             toast.dismiss(loadingToast);
-            toast.success("Dispatched Successfully! 🚚");
+            toast.success('Order dispatched to riders.');
 
             // Clear feedback for this order
             setFeedbacks(prev => {
@@ -37,7 +42,7 @@ const ReadyQueue = () => {
             toast.dismiss(loadingToast);
             toast.error("Failed to dispatch order. Please try again.");
             console.error(error);
-        }
+        } finally { setBusyId(null); setConfirmDispatchId(null); }
     };
 
     const updateFeedback = (id, val) => {
@@ -45,64 +50,69 @@ const ReadyQueue = () => {
     };
 
     if (loading) return (
-        <div className="flex items-center justify-center min-h-[50vh]">
-            <div className="w-12 h-12 border-4 border-green-500 border-t-transparent rounded-full animate-spin"></div>
+        <div role="status" aria-label="Loading ready queue" className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-8">
+            {[0,1,2,3].map(i => <div key={i} className="dx-skeleton h-72" />)}
         </div>
     );
 
     if (error) return (
-        <div className="glass p-10 rounded-[3rem] border border-crimson/20 text-center space-y-4">
-            <AlertCircle className="w-12 h-12 text-crimson mx-auto mb-2" />
-            <p className="text-crimson font-bold uppercase tracking-widest text-xs">Operation Error</p>
-            <p className="text-soft-white/60">{error}</p>
+        <div className="dx-alert-error" role="alert">
+            <AlertCircle className="w-6 h-6 text-error shrink-0" aria-hidden="true" />
+            <div className="space-y-3">
+                <p className="font-bold">Could not load the ready queue.</p>
+                <p className="text-sm text-muted">{error}</p>
+                <button type="button" className="dx-btn dx-btn-primary" onClick={refreshOrders}>Retry</button>
+            </div>
         </div>
     );
 
     return (
-        <div className="space-y-10 pb-20">
+        <div className="space-y-6 md:space-y-10">
             <header className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div>
-                    <h1 className="text-4xl font-serif font-black mb-1 tracking-tighter">
+                    <h1 className="text-3xl sm:text-4xl font-serif font-black mb-1 tracking-tighter break-words">
                         Ready <span className="text-gold ml-1">Queue</span>
                     </h1>
-                    <p className="text-soft-white/40 tracking-[0.2em] uppercase text-[10px] font-bold italic">Awaiting Dispatch</p>
+                    <p className="text-muted text-sm">Cooked orders waiting to go out for delivery.</p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-4">
-                    <div className="flex items-center gap-2 px-4 py-2 bg-green-500/10 text-green-500 rounded-xl border border-green-500/20 text-[10px] font-bold uppercase tracking-widest">
-                        <CheckCircle className="w-4 h-4 animate-pulse" />
-                        Ready: {filteredOrders?.length || 0}
-                    </div>
+                    <span className="dx-badge dx-badge-success" role="status">
+                        <CheckCircle className="w-4 h-4" aria-hidden="true" />
+                        {filteredOrders?.length || 0} ready
+                    </span>
                 </div>
             </header>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 md:gap-8">
                 <AnimatePresence mode="popLayout">
                     {filteredOrders.length === 0 ? (
                         <motion.div
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
-                            className="col-span-full py-20 text-center glass rounded-[3rem] border border-white/5"
+                            className="col-span-full py-12 sm:py-20 px-4 text-center glass rounded-[2rem] sm:rounded-[3rem] border border-white/5"
                         >
-                            <ChefHat className="w-16 h-16 text-green-500/10 mx-auto mb-6" />
-                            <h2 className="text-2xl font-serif text-white/20 uppercase tracking-widest">No Ready Orders</h2>
-                            <p className="text-soft-white/10 text-[10px] mt-2 font-bold italic tracking-widest">Station is clear</p>
+                            <ChefHat className="w-16 h-16 text-success/50 mx-auto mb-6" aria-hidden="true" />
+                            <h2 className="text-2xl font-serif text-soft-white uppercase tracking-widest">No Ready Orders</h2>
+                            <p className="text-muted text-sm mt-2">Station is clear — nothing awaiting dispatch.</p>
                         </motion.div>
                     ) : (
                         filteredOrders.map((order) => (
                             <OrderCard
                                 key={order._id}
                                 order={order}
+                                isUpdating={busyId === order._id}
                                 actionText="Ready for Dispatch"
-                                onMainAction={() => handleDispatch(order._id)}
+                                onMainAction={() => setConfirmDispatchId(order._id)}
                             >
                                 <div className="space-y-2 mt-2">
-                                    <p className="text-[8px] font-black text-gold/40 uppercase tracking-[0.2em]">Chef Feedback (Optional)</p>
+                                    <label htmlFor={`feedback-${order._id}`} className="dx-label">Chef feedback (optional)</label>
                                     <textarea
+                                        id={`feedback-${order._id}`}
                                         value={feedbacks[order._id] || ""}
                                         onChange={(e) => updateFeedback(order._id, e.target.value)}
-                                        placeholder="Add notes for the staff..."
-                                        className="w-full bg-white/5 border border-white/5 rounded-xl p-3 text-xs text-soft-white/80 placeholder:text-soft-white/20 focus:outline-none focus:border-gold/30 transition-all resize-none h-16"
+                                        placeholder="Optional note for the rider…" maxLength={300}
+                                        className="dx-input resize-none h-24"
                                     />
                                 </div>
                             </OrderCard>
@@ -110,6 +120,15 @@ const ReadyQueue = () => {
                     )}
                 </AnimatePresence>
             </div>
+            <ConfirmDialog
+                open={!!confirmDispatchId}
+                title="Dispatch this order?"
+                message="It will leave the kitchen and become available to riders. This cannot be undone from the kitchen station."
+                confirmLabel="Yes, dispatch"
+                busy={!!busyId}
+                onConfirm={() => handleDispatch(confirmDispatchId)}
+                onCancel={() => setConfirmDispatchId(null)}
+            />
         </div>
     );
 };

@@ -40,7 +40,7 @@ const Reservations = () => {
         try {
             const data = await getMyReservations();
             setReservations(data);
-        } catch (error) {
+        } catch {
             toast.error('Failed to load reservations');
         } finally {
             setLoading(false);
@@ -125,10 +125,10 @@ const Reservations = () => {
 
     const statusColor = (status) => {
         switch (status) {
-            case 'Confirmed': return 'text-green-400 bg-green-400/10 border-green-400/20';
-            case 'Cancelled': return 'text-red-400 bg-red-400/10 border-red-400/20';
-            case 'Completed': return 'text-blue-400 bg-blue-400/10 border-blue-400/20';
-            default: return 'text-gold bg-gold/10 border-gold/20';
+            case 'Confirmed': return 'dx-badge-success';
+            case 'Cancelled': return 'dx-badge-error';
+            case 'Completed': return 'dx-badge-info';
+            default: return 'dx-badge-warning';
         }
     };
 
@@ -136,23 +136,23 @@ const Reservations = () => {
         <div className="container mx-auto px-4 md:px-6 py-8 md:py-12 max-w-5xl">
             {/* Header */}
             <div className="mb-8 text-center">
-                <h1 className="text-4xl md:text-5xl font-serif font-bold text-white mb-2">Table Reservation</h1>
+                <h1 className="text-3xl sm:text-4xl md:text-5xl font-serif font-bold text-white mb-2">Table Reservation</h1>
                 <p className="text-gold/60 font-medium tracking-widest uppercase text-xs">
                     Secure your spot for an unforgettable experience
                 </p>
             </div>
 
             {/* Tabs */}
-            <div className="flex justify-center gap-3 mb-10">
+            <div className="flex justify-center gap-2 sm:gap-3 mb-8 sm:mb-10 max-w-md mx-auto">
                 <button 
                     onClick={() => { setActiveTab('book'); setBookingStep(1); }}
-                    className={`px-6 md:px-10 py-3 md:py-4 rounded-full font-black text-xs md:text-sm uppercase tracking-widest transition-all ${activeTab === 'book' ? 'bg-gold text-charcoal shadow-[0_0_20px_rgba(212,175,55,0.3)]' : 'bg-white/5 text-gray-400 hover:text-white hover:bg-white/10 border border-white/5'}`}
+                    className={`flex-1 sm:flex-none px-4 sm:px-6 md:px-10 py-3 md:py-4 min-h-[48px] rounded-full font-black text-xs md:text-sm uppercase tracking-wide sm:tracking-widest transition-all ${activeTab === 'book' ? 'bg-gold text-charcoal shadow-[0_0_20px_rgba(212,175,55,0.3)]' : 'bg-white/5 text-muted hover:text-white hover:bg-white/10 border border-white/5'}`}
                 >
                     Book a Table
                 </button>
                 <button 
                     onClick={() => setActiveTab('bookings')}
-                    className={`px-6 md:px-10 py-3 md:py-4 rounded-full font-black text-xs md:text-sm uppercase tracking-widest transition-all ${activeTab === 'bookings' ? 'bg-gold text-charcoal shadow-[0_0_20px_rgba(212,175,55,0.3)]' : 'bg-white/5 text-gray-400 hover:text-white hover:bg-white/10 border border-white/5'}`}
+                    className={`flex-1 sm:flex-none px-4 sm:px-6 md:px-10 py-3 md:py-4 min-h-[48px] rounded-full font-black text-xs md:text-sm uppercase tracking-wide sm:tracking-widest transition-all ${activeTab === 'bookings' ? 'bg-gold text-charcoal shadow-[0_0_20px_rgba(212,175,55,0.3)]' : 'bg-white/5 text-muted hover:text-white hover:bg-white/10 border border-white/5'}`}
                 >
                     My Bookings
                 </button>
@@ -168,32 +168,32 @@ const Reservations = () => {
                         transition={{ duration: 0.3 }}
                         className="w-full mx-auto"
                     >
-                        <div className="bg-white/[0.02] backdrop-blur-3xl border border-white/5 p-6 md:p-10 rounded-[2.5rem] md:rounded-[3rem] shadow-2xl w-full max-w-5xl mx-auto">
-                            <div className="flex items-center gap-4 mb-8 pb-6 border-b border-white/5">
-                                <div className="w-12 h-12 bg-gold/10 rounded-2xl flex items-center justify-center">
+                        <div className="bg-white/[0.02] backdrop-blur-3xl border border-white/5 p-4 sm:p-6 md:p-10 rounded-[1.75rem] sm:rounded-[2.5rem] md:rounded-[3rem] shadow-2xl w-full max-w-5xl mx-auto">
+                            <div className="flex items-center gap-4 mb-6 sm:mb-8 pb-6 border-b border-white/5 min-w-0">
+                                <div className="w-12 h-12 shrink-0 bg-gold/10 rounded-2xl flex items-center justify-center">
                                     <Calendar className="w-6 h-6 text-gold" />
                                 </div>
                                 <div>
                                     <h3 className="text-xl md:text-2xl font-serif font-bold text-white">Booking Details</h3>
-                                    <p className="text-gray-400 text-xs mt-1">Fill in the details to reserve your table</p>
+                                    <p className="text-muted text-xs mt-1">Fill in the details to reserve your table</p>
                                 </div>
                             </div>
 
                             <form onSubmit={handleBooking} className="w-full">
                                 {/* Stepper Header */}
-                                <div className="flex items-center justify-center mb-10">
-                                    <div className={`flex items-center gap-3 transition-colors duration-300 ${bookingStep >= 1 ? 'text-gold' : 'text-gray-500'}`}>
+                                <div className="flex items-center justify-center mb-8 sm:mb-10">
+                                    <div className={`flex items-center gap-3 transition-colors duration-300 ${bookingStep >= 1 ? 'text-gold' : 'text-muted'}`}>
                                         <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shadow-lg ${bookingStep >= 1 ? 'bg-gold text-charcoal shadow-gold/20' : 'bg-white/5 border border-white/10'}`}>1</div>
                                         <span className="font-bold text-xs uppercase tracking-widest hidden sm:block">Details</span>
                                     </div>
-                                    <div className={`h-[2px] w-16 sm:w-24 mx-4 rounded-full transition-colors duration-300 ${bookingStep === 2 ? 'bg-gold' : 'bg-white/10'}`}></div>
-                                    <div className={`flex items-center gap-3 transition-colors duration-300 ${bookingStep === 2 ? 'text-gold' : 'text-gray-500'}`}>
+                                    <div className={`h-[2px] w-10 sm:w-24 mx-2 sm:mx-4 rounded-full transition-colors duration-300 ${bookingStep === 2 ? 'bg-gold' : 'bg-white/10'}`}></div>
+                                    <div className={`flex items-center gap-3 transition-colors duration-300 ${bookingStep === 2 ? 'text-gold' : 'text-muted'}`}>
                                         <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shadow-lg ${bookingStep === 2 ? 'bg-gold text-charcoal shadow-gold/20' : 'bg-white/5 border border-white/10'}`}>2</div>
                                         <span className="font-bold text-xs uppercase tracking-widest hidden sm:block">Contact</span>
                                     </div>
                                 </div>
 
-                                <div className="bg-white/[0.01] border border-white/5 p-6 md:p-8 rounded-[2rem] relative overflow-hidden min-h-[400px]">
+                                <div className="bg-white/[0.01] border border-white/5 p-4 sm:p-6 md:p-8 rounded-[1.5rem] sm:rounded-[2rem] relative overflow-hidden sm:min-h-[400px]">
                                     <AnimatePresence mode="wait">
                                         {bookingStep === 1 ? (
                                             <motion.div 
@@ -204,7 +204,7 @@ const Reservations = () => {
                                                 transition={{ duration: 0.3 }}
                                                 className="space-y-6"
                                             >
-                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6">
                                                     {/* Date */}
                                                     <div className="space-y-2">
                                                         <label className="text-[10px] font-black uppercase tracking-widest text-gold/60 ml-1 flex items-center gap-2">
@@ -265,7 +265,7 @@ const Reservations = () => {
                                                         </label>
                                                         <input
                                                             placeholder="e.g. Birthday"
-                                                            className="w-full bg-black/20 border border-white/10 rounded-2xl p-4 focus:border-gold outline-none text-white transition-all placeholder:text-gray-600 text-sm"
+                                                            className="w-full bg-black/20 border border-white/10 rounded-2xl p-4 focus:border-gold outline-none text-white transition-all placeholder:text-muted text-sm"
                                                             value={formData.occasion}
                                                             onChange={(e) => setFormData({ ...formData, occasion: e.target.value })}
                                                         />
@@ -280,7 +280,7 @@ const Reservations = () => {
                                                     <textarea
                                                         rows={3}
                                                         placeholder="e.g. wheelchair access, high chair needed..."
-                                                        className="w-full bg-black/20 border border-white/10 rounded-2xl p-4 focus:border-gold outline-none text-white transition-all placeholder:text-gray-600 resize-none text-sm"
+                                                        className="w-full bg-black/20 border border-white/10 rounded-2xl p-4 focus:border-gold outline-none text-white transition-all placeholder:text-muted resize-none text-sm"
                                                         value={formData.specialRequests}
                                                         onChange={(e) => setFormData({ ...formData, specialRequests: e.target.value })}
                                                     />
@@ -316,7 +316,7 @@ const Reservations = () => {
                                                             type="tel"
                                                             required
                                                             placeholder="03xx-xxxxxxx"
-                                                            className={`w-full bg-black/20 border rounded-2xl p-4 focus:border-gold outline-none text-white transition-all placeholder:text-gray-600 text-sm ${phoneError ? 'border-red-500/60' : 'border-white/10'}`}
+                                                            className={`w-full bg-black/20 border rounded-2xl p-4 focus:border-gold outline-none text-white transition-all placeholder:text-muted text-sm ${phoneError ? 'border-error/60' : 'border-white/10'}`}
                                                             value={formData.phone}
                                                             onChange={handlePhoneChange}
                                                         />
@@ -340,28 +340,28 @@ const Reservations = () => {
                                                     </div>
 
                                                     {/* Compact Payment Info Box */}
-                                                    <div className="bg-gradient-to-br from-gold/10 to-transparent border border-gold/20 rounded-2xl p-6 relative overflow-hidden group mt-6">
+                                                    <div className="bg-gradient-to-br from-gold/10 to-transparent border border-gold/20 rounded-2xl p-4 sm:p-6 relative overflow-hidden group mt-6">
                                                         <div className="absolute top-0 left-0 w-1 h-full bg-gold"></div>
                                                         <div className="flex flex-col gap-5 relative z-10">
                                                             <div className="space-y-2">
                                                                 <div className="flex items-center gap-2 text-gold font-bold text-sm uppercase tracking-widest">
                                                                     <AlertCircle className="w-4 h-4" /> Advance (Rs. 1,000)
                                                                 </div>
-                                                                <p className="text-gray-400 text-xs">
+                                                                <p className="text-muted text-xs">
                                                                     Send <strong className="text-white">Rs. 1,000</strong> to verify booking:
                                                                 </p>
                                                                 {formData.paymentMethod === 'EasyPaisa' && (
-                                                                    <div className="text-lg font-black text-gold tracking-widest font-mono bg-black/20 p-3 rounded-xl border border-white/5 inline-block">
-                                                                        {paymentConfig?.easypaisaNumber || '0300 1234567'}
+                                                                    <div className="text-base sm:text-lg font-black text-gold tracking-wide sm:tracking-widest font-mono bg-black/20 p-3 rounded-xl border border-white/5 block max-w-full dx-break">
+                                                                        {paymentConfig?.easypaisaNumber || 'Not configured — please choose Cash on Delivery'}
                                                                     </div>
                                                                 )}
                                                                 {formData.paymentMethod === 'JazzCash' && (
-                                                                    <div className="text-lg font-black text-gold tracking-widest font-mono bg-black/20 p-3 rounded-xl border border-white/5 inline-block">
-                                                                        {paymentConfig?.jazzcashNumber || '0300 7654321'}
+                                                                    <div className="text-base sm:text-lg font-black text-gold tracking-wide sm:tracking-widest font-mono bg-black/20 p-3 rounded-xl border border-white/5 block max-w-full dx-break">
+                                                                        {paymentConfig?.jazzcashNumber || 'Not configured — please choose Cash on Delivery'}
                                                                     </div>
                                                                 )}
                                                                 {formData.paymentMethod === 'Bank Transfer' && (
-                                                                    <div className="text-base font-bold text-gold bg-black/20 p-3 rounded-xl border border-white/5 inline-block">
+                                                                    <div className="text-base font-bold text-gold bg-black/20 p-3 rounded-xl border border-white/5 block max-w-full dx-break">
                                                                         {paymentConfig?.bankName || 'HBL'} - {paymentConfig?.bankAccount || '1234...'}
                                                                     </div>
                                                                 )}
@@ -385,7 +385,7 @@ const Reservations = () => {
                                                                         setHasPaid(true);
                                                                         toast.success('Payment Recorded!', { icon: '💰' });
                                                                     }}
-                                                                    className={`w-full py-3.5 rounded-xl font-black text-xs uppercase tracking-widest transition-all shadow-lg ${hasPaid ? 'bg-green-500/20 text-green-400 border border-green-500/30 shadow-green-500/10' : 'bg-gold/10 hover:bg-gold/20 text-gold border border-gold/20'}`}
+                                                                    className={`w-full min-h-[48px] py-3.5 rounded-xl font-black text-xs uppercase tracking-widest transition-all shadow-lg ${hasPaid ? 'bg-success/20 text-success border border-success/30 ' : 'bg-gold/10 hover:bg-gold/20 text-gold border border-gold/20'}`}
                                                                 >
                                                                     {hasPaid ? '✓ Verified' : 'Verify'}
                                                                 </button>
@@ -394,18 +394,18 @@ const Reservations = () => {
                                                     </div>
                                                 </div>
 
-                                                <div className="flex gap-4 pt-4">
+                                                <div className="flex flex-col-reverse sm:flex-row gap-3 sm:gap-4 pt-4 dx-sticky-action sm:static bg-charcoal/95 sm:bg-transparent -mx-2 px-2 pt-3 sm:mx-0 sm:px-0 rounded-t-3xl sm:rounded-none sm:pb-0">
                                                     <button
                                                         type="button"
                                                         onClick={() => setBookingStep(1)}
-                                                        className="w-1/3 bg-white/5 hover:bg-white/10 text-white font-black py-4 rounded-2xl flex items-center justify-center gap-2 transition-all border border-white/10 text-xs tracking-widest uppercase"
+                                                        className="w-full sm:w-1/3 min-h-[52px] bg-white/5 hover:bg-white/10 text-white font-black py-4 rounded-2xl flex items-center justify-center gap-2 transition-all border border-white/10 text-xs tracking-widest uppercase"
                                                     >
                                                         <ChevronLeft className="w-4 h-4" /> Back
                                                     </button>
                                                     <button
                                                         type="submit"
                                                         disabled={isBooking || !!phoneError || !hasPaid}
-                                                        className="flex-1 bg-gold hover:bg-gold/90 text-charcoal font-black py-4 rounded-2xl flex items-center justify-center gap-2 shadow-[0_0_30px_rgba(212,175,55,0.2)] hover:shadow-[0_0_40px_rgba(212,175,55,0.4)] active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed text-xs tracking-widest uppercase"
+                                                        className="flex-1 min-h-[52px] bg-gold hover:bg-gold/90 text-charcoal font-black py-4 rounded-2xl flex items-center justify-center gap-2 shadow-[0_0_30px_rgba(212,175,55,0.2)] hover:shadow-[0_0_40px_rgba(212,175,55,0.4)] active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed text-xs tracking-widest uppercase"
                                                     >
                                                         {isBooking ? <Loader2 className="w-5 h-5 animate-spin" /> : hasPaid ? 'Confirm Booking' : 'Complete Payment'}
                                                     </button>
@@ -433,15 +433,15 @@ const Reservations = () => {
                                 ))}
                             </div>
                         ) : reservations.length === 0 ? (
-                            <div className="bg-white/[0.02] border border-white/5 p-16 rounded-[3rem] text-center backdrop-blur-xl">
+                            <div className="bg-white/[0.02] border border-white/5 p-8 sm:p-16 rounded-[2rem] sm:rounded-[3rem] text-center backdrop-blur-xl">
                                 <div className="w-24 h-24 bg-white/5 rounded-full flex items-center justify-center mx-auto mb-6">
                                     <Calendar className="w-10 h-10 text-gold/40" />
                                 </div>
                                 <h3 className="text-2xl font-serif font-bold text-white mb-2">No Reservations Yet</h3>
-                                <p className="text-gray-400 mb-6 text-sm">Your booking history will appear here once you make a reservation.</p>
+                                <p className="text-muted mb-6 text-sm">Your booking history will appear here once you make a reservation.</p>
                                 <button
                                     onClick={() => setActiveTab('book')}
-                                    className="px-8 py-3 bg-white/5 hover:bg-white/10 text-white rounded-full text-xs font-black uppercase tracking-widest transition-colors border border-white/10"
+                                    className="px-8 py-3 min-h-[48px] w-full sm:w-auto bg-white/5 hover:bg-white/10 text-white rounded-full text-xs font-black uppercase tracking-widest transition-colors border border-white/10"
                                 >
                                     Make a Booking
                                 </button>
@@ -453,25 +453,25 @@ const Reservations = () => {
                                         key={res._id}
                                         className="bg-white/[0.02] border border-white/5 rounded-[2rem] p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 hover:bg-white/[0.04] hover:border-gold/20 transition-all group"
                                     >
-                                        <div className="flex items-center gap-5 w-full sm:w-auto">
+                                        <div className="flex items-center gap-4 sm:gap-5 w-full sm:w-auto min-w-0">
                                             {/* Date block */}
                                             <div className="w-14 h-14 bg-gradient-to-br from-gold/20 to-gold/5 border border-gold/10 rounded-2xl flex flex-col items-center justify-center shrink-0 shadow-inner">
                                                 <span className="text-gold font-black text-lg leading-none">
                                                     {new Date(res.reservationDate).getDate()}
                                                 </span>
-                                                <span className="text-gold/60 text-[9px] uppercase font-black tracking-widest mt-0.5">
+                                                <span className="text-gold/60 text-[10px] uppercase font-black tracking-widest mt-0.5">
                                                     {new Date(res.reservationDate).toLocaleString('default', { month: 'short' })}
                                                 </span>
                                             </div>
 
-                                            <div className="flex-1">
-                                                <h4 className="text-white font-bold text-base mb-1.5 flex items-center gap-2">
+                                            <div className="flex-1 min-w-0">
+                                                <h4 className="text-white font-bold text-base mb-1.5 flex flex-wrap items-center gap-2 dx-break">
                                                     {res.occasion || 'Regular Dining'}
-                                                    <span className={`px-2 py-0.5 rounded-full border text-[8px] font-black uppercase tracking-widest ${statusColor(res.status)}`}>
+                                                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-widest ${statusColor(res.status)}`}>
                                                         {res.status}
                                                     </span>
                                                 </h4>
-                                                <div className="flex flex-wrap gap-3 text-[11px] text-gray-400 font-medium">
+                                                <div className="flex flex-wrap gap-2 sm:gap-3 text-xs text-muted font-medium">
                                                     <span className="flex items-center gap-1.5 bg-black/20 px-2.5 py-1 rounded-lg">
                                                         <Clock className="w-3.5 h-3.5 text-gold" /> {res.reservationTime}
                                                     </span>
@@ -488,7 +488,7 @@ const Reservations = () => {
                                                     <AlertCircle className="w-3 h-3" /> Advance Pending
                                                 </div>
                                             ) : (
-                                                <div className="flex items-center gap-1.5 text-[10px] text-green-400 font-bold uppercase tracking-widest bg-green-400/10 px-3 py-1.5 rounded-full border border-green-400/20">
+                                                <div className="flex items-center gap-1.5 text-[10px] text-success font-bold uppercase tracking-widest bg-success/10 px-3 py-1.5 rounded-full border border-success/20">
                                                     <CheckCircle className="w-3 h-3" /> Advance Paid
                                                 </div>
                                             )}
@@ -504,18 +504,18 @@ const Reservations = () => {
             {/* ── Payment Instructions Modal ── */}
             <AnimatePresence>
                 {showPaymentInfo && (
-                    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-black/90 backdrop-blur-sm">
+                    <div className="dx-modal-backdrop z-[100] sm:p-6 bg-black/90 backdrop-blur-sm">
                         <motion.div
                             initial={{ opacity: 0, scale: 0.95, y: 20 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                            className="bg-[#1a1a1a] border border-white/10 p-8 sm:p-12 rounded-[2.5rem] sm:rounded-[3rem] max-w-md w-full shadow-[0_50px_100px_rgba(0,0,0,0.8)] text-center relative"
+                            className="bg-[#1a1a1a] border border-white/10 p-6 sm:p-12 rounded-[2rem] sm:rounded-[3rem] max-w-md w-full dx-modal-panel shadow-[0_50px_100px_rgba(0,0,0,0.8)] text-center relative"
                         >
-                            <div className="w-16 h-16 sm:w-20 sm:h-20 bg-green-500/10 rounded-full flex items-center justify-center mx-auto mb-6 sm:mb-8 border border-green-500/20">
-                                <CheckCircle className="w-8 h-8 sm:w-10 sm:h-10 text-green-500" />
+                            <div className="w-16 h-16 sm:w-20 sm:h-20 bg-success/10 rounded-full flex items-center justify-center mx-auto mb-6 sm:mb-8 border border-success/20">
+                                <CheckCircle className="w-8 h-8 sm:w-10 sm:h-10 text-success" />
                             </div>
                             <h2 className="text-2xl sm:text-3xl font-serif font-black text-white mb-3">Booking Requested!</h2>
-                            <p className="text-gray-400 text-sm mb-8 leading-relaxed">
+                            <p className="text-muted text-sm mb-8 leading-relaxed">
                                 Your reservation has been placed successfully. Please ensure your advance payment is completed.
                             </p>
 

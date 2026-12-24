@@ -23,7 +23,7 @@ const createNoopSocket = () => ({
   connect: () => {}, disconnect: () => {},
 });
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || (import.meta.env.DEV ? 'http://127.0.0.1:5000' : null);
-export const socket = SOCKET_URL ? io(SOCKET_URL) : createNoopSocket();
+export const socket = SOCKET_URL ? io(SOCKET_URL, { auth: (cb) => cb({ token: localStorage.getItem('dinexis_token') }), }) : createNoopSocket();
 
 
 export default api;

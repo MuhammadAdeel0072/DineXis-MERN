@@ -1,26 +1,178 @@
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap');
 @import "tailwindcss";
 
+/* DineXis shared design tokens (HCI transformation). Same values across
+   client / admin / chef / rider so the four apps read as one product. */
 @theme {
   --color-charcoal: #121212;
+  --color-surface: #1a1a1a;
+  --color-surface-2: #222222;
   --color-off-white: #F9F9F9;
   --color-gold: #D4AF37;
-  --color-soft-white: #E0E0E0;
   --color-crimson: #dc143c;
+  --color-soft-white: #E0E0E0;
+  --color-muted: #b8b3a7;
+  --color-success: #34d399;
+  --color-warning: #fbbf24;
+  --color-error: #f87171;
+  --color-info: #60a5fa;
 
   --font-sans: 'Outfit', sans-serif;
   --font-serif: 'Playfair Display', serif;
+
+  --radius-dx-sm: 0.5rem;
+  --radius-dx-md: 0.75rem;
+  --radius-dx-lg: 1rem;
+  --radius-dx-xl: 1.5rem;
+
+  --shadow-dx-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-dx-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-dx-lg: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --shadow-dx-gold: 0 0 15px rgba(212, 175, 55, 0.3);
+
+  --dx-transition-fast: 150ms ease;
+  --dx-transition: 250ms ease;
+  --dx-transition-slow: 400ms ease;
+  --default-transition-duration: 250ms;
 }
 
 @layer base {
+  /* Page itself never scrolls sideways; wide content (tables) scrolls
+     inside its own wrap. `clip` (not hidden) keeps position:sticky working. */
+  html,
   body {
-    background-color: #121212;
-    color: #E0E0E0;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: var(--color-charcoal);
+    color: var(--color-soft-white);
     font-family: var(--font-sans);
     margin: 0;
   }
+
+  /* Visible keyboard focus everywhere (WCAG 2.4.7). Mouse users unaffected. */
+  :focus-visible {
+    outline: 2px solid var(--color-gold);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 }
 
+@layer components {
+  /* Minimum 44x44 touch target (WCAG 2.5.8 / platform guidance). */
+  .dx-touch {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .dx-skip-link {
+    @apply sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[200] focus:px-4 focus:py-3 focus:rounded-xl focus:bg-gold focus:text-charcoal focus:font-bold;
+  }
+
+  /* Tailwind 4 @apply cannot reference another custom class, so the
+     shared button base is a grouped selector instead. */
+  .dx-btn,
+  .dx-btn-primary,
+  .dx-btn-ghost,
+  .dx-btn-danger {
+    @apply inline-flex items-center justify-center gap-2 min-h-[44px] max-w-full px-5 py-2.5 rounded-xl font-bold text-center transition-all disabled:opacity-50 disabled:cursor-not-allowed;
+    overflow-wrap: break-word;
+    transition-duration: var(--dx-transition-fast);
+  }
+  .dx-btn-primary {
+    @apply bg-gold text-charcoal hover:brightness-110 active:scale-[0.98];
+    box-shadow: var(--shadow-dx-gold);
+  }
+  .dx-btn-ghost {
+    @apply bg-white/5 text-soft-white border border-white/10 hover:bg-white/10 hover:border-gold/30;
+  }
+  .dx-btn-danger {
+    @apply bg-crimson/90 text-white hover:bg-crimson active:scale-[0.98];
+  }
+
+  .dx-label {
+    @apply block text-xs font-bold uppercase tracking-widest text-muted mb-2;
+  }
+  .dx-input {
+    /* text-base = 16px: anything smaller makes iOS Safari zoom on focus. */
+    @apply w-full min-w-0 min-h-[44px] px-4 py-3 rounded-xl bg-surface border border-white/10 text-base text-soft-white placeholder:text-muted/60 focus:border-gold/50 focus:outline-none transition-colors;
+  }
+
+  .dx-card {
+    @apply bg-surface border border-white/5 rounded-2xl;
+    box-shadow: var(--shadow-dx-md);
+  }
+
+  /* Status badges always carry a text label; colour is never the only cue. */
+  .dx-badge {
+    @apply inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border bg-white/5 text-soft-white border-white/10;
+  }
+  .dx-badge-gold { @apply bg-gold/10 text-gold border-gold/20; }
+  .dx-badge-success { @apply bg-success/10 text-success border-success/20; }
+  .dx-badge-warning { @apply bg-warning/10 text-warning border-warning/20; }
+  .dx-badge-error { @apply bg-error/10 text-error border-error/20; }
+  .dx-badge-info { @apply bg-info/10 text-info border-info/20; }
+  .dx-badge-crimson { @apply bg-crimson/10 text-crimson border-crimson/20; }
+
+  .dx-empty {
+    @apply px-6 py-16 text-center text-muted;
+  }
+  .dx-skeleton {
+    @apply rounded-xl bg-white/5 animate-pulse;
+  }
+  .dx-alert-error {
+    @apply flex flex-col sm:flex-row sm:items-center gap-3 px-5 py-4 rounded-2xl border border-error/30 bg-error/10 text-soft-white;
+  }
+
+  /* Responsive table: scrolls inside its card, never widens the page. */
+  .dx-table-wrap {
+    @apply w-full max-w-full overflow-x-auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+  .dx-table-wrap > table {
+    @apply min-w-[640px];
+  }
+
+  /* Below desktop the first column (who/what the row is about) stays
+     pinned while the rest scrolls under it, capped so it cannot eat
+     the whole 360px screen. Solid background: rows are translucent
+     glass, so scrolled cells would otherwise show through. The
+     colspan exclusion keeps loading/empty rows full width. */
+  @media (max-width: 1023px) {
+    .dx-table-wrap th:first-child,
+    .dx-table-wrap td:first-child:not([colspan]) {
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      max-width: 46vw;
+      background-color: #1a1a1a;
+      box-shadow: 1px 0 0 rgba(255, 255, 255, 0.08), 14px 0 18px -14px rgba(0, 0, 0, 0.8);
+      overflow-wrap: break-word;
+    }
+    .dx-table-wrap th:first-child {
+      z-index: 3;
+      background-color: #202020;
+    }
+    .dx-table-wrap td:first-child > div {
+      min-width: 0;
+    }
+  }
+}
+
+/* Pre-existing component styles, kept working. */
 .glass {
   background: rgba(255, 255, 255, 0.03);
   backdrop-filter: blur(12px);
@@ -35,21 +187,69 @@
 }
 
 .btn-gold {
-  @apply bg-gold text-charcoal px-6 py-2 rounded-md font-bold transition-all hover:scale-105 active:scale-95 shadow-[0_0_15px_rgba(212,175,55,0.3)];
+  @apply bg-gold text-charcoal px-6 py-2 rounded-md font-bold max-w-full text-center transition-all hover:scale-105 active:scale-95 shadow-[0_0_15px_rgba(212,175,55,0.3)] disabled:opacity-50 disabled:cursor-not-allowed;
+  overflow-wrap: break-word;
 }
 
 .btn-close-gold {
-  @apply p-2 rounded-xl transition-all duration-300 bg-white/5 text-soft-white/50 hover:bg-gold hover:text-charcoal active:scale-95;
+  @apply inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2 rounded-xl transition-all duration-300 bg-white/5 text-soft-white/50 hover:bg-gold hover:text-charcoal active:scale-95;
 }
 
-/* Hide scrollbar globally */
+/* Thin, visible scrollbar. The previous global `display:none` hid the
+   scroll affordance entirely, including inside overflow-x table wraps. */
 ::-webkit-scrollbar {
-  display: none !important;
-  width: 0 !important;
-  height: 0 !important;
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(212, 175, 55, 0.35);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(212, 175, 55, 0.35) transparent;
 }
 
-* {
-  -ms-overflow-style: none !important;
-  scrollbar-width: none !important;
+/* Opt-in hidden scrollbar (class was already used in markup, never defined). */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---- Mobile usability floor (below lg, where the sidebar is off-canvas) ---- */
+@media (max-width: 1023px) {
+  /* Every button is a real touch target, including the small icon /
+     pagination / attendance buttons that predate .dx-touch. */
+  button {
+    min-height: 44px;
+  }
+  /* Form controls likewise; checkboxes/radios keep their own sizing
+     and are wrapped in 44px labels instead. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  select,
+  textarea {
+    min-height: 44px;
+  }
+}
+
+/* iOS Safari auto-zooms when a focused field's font is under 16px.
+   Force 16px on small screens, but leave intentionally larger fields
+   (menu name / price at text-xl) at their designed size. */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not(.text-lg):not(.text-xl):not(.text-2xl),
+  select:not(.text-lg):not(.text-xl):not(.text-2xl),
+  textarea:not(.text-lg):not(.text-xl):not(.text-2xl) {
+    font-size: 16px !important;
+  }
+}
+
+/* Tablet: keep form text at 16px (readability + no iOS focus zoom on iPad) */
+@media (max-width: 1023px) {
+  input, select, textarea { font-size: 16px !important; }
 }

@@ -18,8 +18,8 @@ const ProtectedRoute = ({ children }) => {
   const { isSignedIn, isLoaded } = useAuth();
   
   if (!isLoaded) return (
-    <div className="min-h-screen bg-[#121212] flex items-center justify-center">
-      <div className="w-12 h-12 border-4 border-orange-500 border-t-transparent rounded-full animate-spin"></div>
+    <div className="min-h-dvh bg-charcoal flex items-center justify-center" role="status" aria-label="Loading chef app">
+      <div className="w-12 h-12 border-4 border-gold border-t-transparent rounded-full animate-spin" aria-hidden="true"></div>
     </div>
   );
   
@@ -35,7 +35,7 @@ function App() {
         position="top-right"
         toastOptions={{
           duration: 3000,
-          style: { background: '#1a1a1a', color: '#fff', border: '1px solid rgba(255,255,255,0.1)' },
+          style: { background: '#1a1a1a', color: '#fff', border: '1px solid rgba(255,255,255,0.1)', maxWidth: 'calc(100vw - 2rem)' },
           success: { duration: 3000 },
           error: { duration: 4000 },
         }}

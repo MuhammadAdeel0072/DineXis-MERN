@@ -1,173 +1,179 @@
-import React from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { MapPin, Package, Phone, Truck, UserCheck, Clock, AlertCircle } from 'lucide-react';
+import { MapPin, Package, Phone, Truck, UserCheck, Clock, AlertCircle, ArrowLeft } from 'lucide-react';
 import { useOrderTracking } from '../hooks/useOrderTracking';
 import OrderStatusStepper from '../components/OrderStatusStepper';
 import ETAIndicator from '../components/ETAIndicator';
+import { statusLabel } from '../utils/statusLabel';
 
 const TrackOrderPage = () => {
     const { id } = useParams();
-    const { order, loading, error } = useOrderTracking(id);
+    const { order, loading, error, isPolling, refresh } = useOrderTracking(id);
 
-    if (loading) {
+    if (loading && !order) {
         return (
-            <div className="container mx-auto px-6 py-24 max-w-4xl space-y-12">
-                <div className="h-10 w-48 bg-white/5 animate-pulse rounded-xl" />
-                <div className="h-64 bg-white/5 animate-pulse rounded-[3rem]" />
-                <div className="space-y-4">
-                    <div className="h-8 w-full bg-white/5 animate-pulse rounded-xl" />
-                    <div className="h-8 w-2/3 bg-white/5 animate-pulse rounded-xl" />
-                </div>
+            <div role="status" aria-label="Loading order tracking" className="container mx-auto px-4 sm:px-6 py-16 max-w-4xl space-y-6">
+                <div className="dx-skeleton h-10 w-56" />
+                <div className="dx-skeleton h-64" />
+                <div className="dx-skeleton h-8 w-full" />
+                <div className="dx-skeleton h-8 w-2/3" />
+                <p className="dx-help">Loading your order status…</p>
             </div>
         );
     }
 
     if (error && !order) {
         return (
-            <div className="container mx-auto px-6 py-32 text-center max-w-xl">
-                <div className="w-20 h-20 bg-red-500/10 rounded-full flex items-center justify-center mx-auto mb-8 border border-red-500/20">
-                    <AlertCircle className="w-10 h-10 text-red-500" />
+            <div className="container mx-auto px-4 sm:px-6 py-20 max-w-xl text-center">
+                <div className="w-16 h-16 bg-error/10 rounded-full flex items-center justify-center mx-auto mb-6 border border-error/20">
+                    <AlertCircle className="w-8 h-8 text-error" aria-hidden="true" />
                 </div>
-                <h2 className="text-3xl font-black text-white mb-4 tracking-tight">{error}</h2>
-                <Link to="/orders" className="text-gold font-black uppercase tracking-widest text-[10px] hover:underline">
-                    Return to Order History
-                </Link>
+                <h1 className="text-3xl font-serif font-black text-white mb-3">We could not load this order</h1>
+                <p role="alert" className="dx-help mb-8">{error}</p>
+                <div className="flex flex-col sm:flex-row gap-3 justify-center">
+                    <button type="button" onClick={refresh} className="dx-btn-primary">Try again</button>
+                    <Link to="/orders" className="dx-btn-ghost">Back to my orders</Link>
+                </div>
             </div>
         );
     }
 
-    if (!order) return null;
+    if (!order) {
+        return (
+            <div className="dx-empty max-w-xl mx-auto my-16 mx-4 sm:mx-auto">
+                <h1 className="text-2xl font-serif font-bold text-white mb-3">Order not found</h1>
+                <p className="mb-6">This order may not exist, or it may belong to a different account.</p>
+                <Link to="/orders" className="dx-btn-primary">Back to my orders</Link>
+            </div>
+        );
+    }
+
+    const address = order.shippingAddress || {};
+    const addressLine = [address.address || address.streetAddress, address.area, address.city]
+        .filter(Boolean).join(', ');
+    const isOutForDelivery = ['OUT_FOR_DELIVERY', 'PICKED_UP', 'ARRIVED', 'DISPATCHED'].includes(order.status);
+    const riderLocation = order.riderLocation
+        && Number.isFinite(order.riderLocation.lat)
+        && Number.isFinite(order.riderLocation.lng)
+        ? order.riderLocation
+        : null;
 
     return (
-        <div className="container mx-auto px-6 md:px-24 py-24 max-w-5xl">
-            {/* Header */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-16 gap-8">
+        <div className="container mx-auto px-4 sm:px-6 py-10 sm:py-14 max-w-5xl">
+            <Link to="/orders" className="inline-flex items-center gap-2 min-h-[44px] text-muted hover:text-gold text-sm font-bold mb-4">
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to my orders
+            </Link>
+
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
                 <div>
-                    <h1 className="text-3xl font-serif font-black text-white tracking-tighter">
-                        Track <span className="text-gold">Order</span>
+                    <h1 className="text-3xl sm:text-4xl font-serif font-black text-white tracking-tight">
+                        Track your order
                     </h1>
-                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-soft-white/40 mt-1 italic">Real-time status tracking</p>
+                    <p className="dx-help mt-1 dx-break">
+                        Order #{order.orderNumber || id?.slice(-8).toUpperCase()}
+                    </p>
                 </div>
-                
-                <div className="flex items-center gap-3 bg-white/5 px-6 py-3 rounded-2xl border border-white/10">
-                    <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse shadow-[0_0_10px_rgba(34,197,94,0.5)]"></div>
-                    <span className="text-[10px] font-black uppercase tracking-widest text-white/60">Live Signal Active</span>
+                <div className="flex flex-wrap items-center gap-3">
+                    <span className="dx-badge dx-badge-info">Status: {statusLabel(order.status)}</span>
+                    <span className="dx-badge" role="status">
+                        {isPolling ? 'Updating every few seconds' : 'Live updates on'}
+                    </span>
                 </div>
             </div>
 
-            {/* Main Tracker Card */}
-            <div className="card-premium p-10 sm:p-14 mb-12 shadow-[0_50px_100px_rgba(0,0,0,0.5)] overflow-hidden relative">
-                <div className="absolute top-0 right-0 w-64 h-64 bg-gold/5 blur-[100px] -z-10"></div>
-                
-                <div className="mb-10">
+            {error && (
+                <div role="alert" className="dx-alert-error mb-6">
+                    <p className="flex-1">The latest update could not be loaded. Showing the last known status.</p>
+                    <button type="button" onClick={refresh} className="dx-btn-ghost shrink-0">Retry</button>
+                </div>
+            )}
+
+            <div className="dx-card p-4 sm:p-10 mb-8 sm:mb-10">
+                <div className="mb-6">
                     <ETAIndicator estimatedTime={order.estimatedDeliveryTime} />
                 </div>
-                
-                {/* Status Stepper */}
+
                 <OrderStatusStepper currentStatus={order.status} />
 
-                {/* Map Section */}
-                <div className="mt-12 h-80 rounded-[2.5rem] bg-white/5 border border-white/10 overflow-hidden relative group">
-                    {(order.status === 'OUT_FOR_DELIVERY' || order.status === 'PICKED_UP' || order.status === 'ARRIVED') ? (
-                        <div className="w-full h-full flex flex-col items-center justify-center relative">
-                            <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(212,175,55,0.1),transparent)]"></div>
-                            {/* In a real production app, we would mount the Map component here */}
-                            {/* Since Leaflet/GoogleMaps keys might be missing, I'll show a high-fidelity visual tracker */}
-                            <motion.div 
-                                animate={{ scale: [1, 1.05, 1] }}
-                                transition={{ duration: 4, repeat: Infinity }}
-                                className="z-10 text-center px-10"
-                            >
-                                <div className="w-20 h-20 bg-gold/10 rounded-full flex items-center justify-center mx-auto mb-6 border border-gold/20 relative">
-                                    <div className="absolute inset-0 bg-gold/20 rounded-full animate-ping"></div>
-                                    <Truck className="w-10 h-10 text-gold" />
-                                </div>
-                                <h4 className="text-xl font-serif font-black text-white uppercase tracking-widest mb-2">Live Tracking Active</h4>
-                                <p className="text-[10px] font-black text-gold uppercase tracking-[0.2em]">Courier is en route to your location</p>
-                            </motion.div>
-                            
-                            {/* Coordinates HUD */}
-                            {order.riderLocation && (
-                                <div className="absolute bottom-6 right-6 glass px-4 py-2 rounded-xl border border-white/10">
-                                    <p className="text-[8px] font-black text-white/40 uppercase tracking-widest">Live Coordinates</p>
-                                    <p className="text-[10px] font-mono text-gold">{order.riderLocation.lat.toFixed(4)}, {order.riderLocation.lng.toFixed(4)}</p>
-                                </div>
-                            )}
-                        </div>
-                    ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center text-center px-10">
-                            <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mb-6 border border-white/10">
-                                <Package className="w-8 h-8 text-white/20" />
+                <div className="mt-6 sm:mt-8 rounded-[1.5rem] bg-white/[0.03] border border-white/10 p-5 sm:p-8 text-center">
+                    {isOutForDelivery ? (
+                        <>
+                            <div className="w-16 h-16 bg-gold/10 rounded-full flex items-center justify-center mx-auto mb-4 border border-gold/20">
+                                <Truck className="w-8 h-8 text-gold" aria-hidden="true" />
                             </div>
-                            <h4 className="text-sm font-black text-white/20 uppercase tracking-widest">Live Map will activate when courier departs</h4>
-                        </div>
+                            <h2 className="text-xl font-serif font-black text-white mb-2">Your food is on its way</h2>
+                            <p className="dx-help">The rider is heading to your delivery address.</p>
+                            {riderLocation && (
+                                <p className="text-sm text-muted mt-3 dx-break">
+                                    Rider location: {riderLocation.lat.toFixed(4)}, {riderLocation.lng.toFixed(4)}
+                                </p>
+                            )}
+                        </>
+                    ) : order.status === 'DELIVERED' ? (
+                        <>
+                            <div className="w-16 h-16 bg-success/10 rounded-full flex items-center justify-center mx-auto mb-4 border border-success/20">
+                                <Package className="w-8 h-8 text-success" aria-hidden="true" />
+                            </div>
+                            <h2 className="text-xl font-serif font-black text-white mb-2">Delivered</h2>
+                            <p className="dx-help">Enjoy your meal. You can reorder this order from your order history.</p>
+                            <Link to="/order-history" className="dx-btn-ghost mt-5">View order history</Link>
+                        </>
+                    ) : (
+                        <>
+                            <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mx-auto mb-4 border border-white/10">
+                                <Package className="w-8 h-8 text-muted" aria-hidden="true" />
+                            </div>
+                            <h2 className="text-lg font-serif font-black text-white mb-2">Still at the restaurant</h2>
+                            <p className="dx-help">Live rider tracking starts once your food leaves the restaurant.</p>
+                        </>
                     )}
                 </div>
 
-                <div className="pt-12 border-t border-white/5 mt-12 grid grid-cols-1 md:grid-cols-2 gap-12">
-                    {/* Delivery Info */}
-                    <div className="space-y-6">
-                        <div className="flex items-center gap-3">
-                            <MapPin className="w-4 h-4 text-gold" />
-                            <h3 className="text-[10px] font-black uppercase tracking-widest text-white/40">Delivery Destination</h3>
+                <div className="pt-6 sm:pt-8 border-t border-white/5 mt-6 sm:mt-8 grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+                    <section aria-labelledby="track-address-heading" className="space-y-4">
+                        <h2 id="track-address-heading" className="flex items-center gap-2 text-sm font-black uppercase tracking-widest text-muted">
+                            <MapPin className="w-4 h-4 text-gold" aria-hidden="true" /> Delivery address
+                        </h2>
+                        <div className="bg-white/[0.02] p-5 rounded-2xl border border-white/5">
+                            {address.fullName && (
+                                <p className="text-lg font-serif font-black text-white mb-1 dx-break">{address.fullName}</p>
+                            )}
+                            <p className="text-sm text-muted leading-relaxed dx-break">{addressLine || 'Address not recorded'}</p>
+                            {address.phoneNumber && (
+                                <p className="text-sm text-muted mt-2 dx-break">Phone: {address.phoneNumber}</p>
+                            )}
                         </div>
-                        <div className="bg-white/[0.02] p-6 rounded-[2rem] border border-white/5 shadow-inner">
-                            <p className="text-xl font-serif font-black text-white leading-tight mb-2">
-                                {order.shippingAddress.fullName || 'Valued Customer'}
-                            </p>
-                            <p className="text-sm text-gray-500 font-medium leading-relaxed">
-                                {order.shippingAddress.address}, {order.shippingAddress.area}<br />
-                                {order.shippingAddress.city}
-                            </p>
-                        </div>
-                    </div>
+                    </section>
 
-                    {/* Rider Info */}
-                    <div className="space-y-6">
-                        <div className="flex items-center gap-3">
-                            <UserCheck className="w-4 h-4 text-gold" />
-                            <h3 className="text-[10px] font-black uppercase tracking-widest text-white/40">Gourmet Courier</h3>
-                        </div>
+                    <section aria-labelledby="track-rider-heading" className="space-y-4">
+                        <h2 id="track-rider-heading" className="flex items-center gap-2 text-sm font-black uppercase tracking-widest text-muted">
+                            <UserCheck className="w-4 h-4 text-gold" aria-hidden="true" /> Your rider
+                        </h2>
                         {order.rider ? (
-                            <div className="bg-gold/5 p-6 rounded-[2rem] border border-gold/20 flex flex-col sm:flex-row items-center gap-6 relative group">
-                                <div className={`absolute -top-3 -right-3 px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest shadow-lg ${
-                                    order.status === 'DELIVERED' ? 'bg-green-500 text-white' : 'bg-gold text-charcoal'
-                                }`}>
-                                    {order.status === 'DELIVERED' ? 'Delivered' : 'En Route'}
+                            <div className="bg-gold/5 p-5 rounded-2xl border border-gold/20">
+                                <div className="flex flex-wrap items-center gap-3 mb-3">
+                                    <p className="text-lg font-serif font-black text-white dx-break">{order.rider.name}</p>
+                                    <span className={order.status === 'DELIVERED' ? 'dx-badge dx-badge-success' : 'dx-badge dx-badge-warning'}>
+                                        {order.status === 'DELIVERED' ? 'Delivered' : 'On the way'}
+                                    </span>
                                 </div>
-                                <div className="w-16 h-16 bg-gold/10 rounded-2xl flex items-center justify-center border border-gold/20 overflow-hidden shrink-0">
-                                    <div className="w-full h-full flex items-center justify-center bg-gold/5">
-                                        <Truck className="w-8 h-8 text-gold" />
-                                    </div>
-                                </div>
-                                <div className="flex-1 text-center sm:text-left">
-                                    <p className="text-xl font-serif font-black text-white mb-1">{order.rider.name}</p>
-                                    <p className="text-[10px] font-black text-gold uppercase tracking-[0.2em] mb-4">Midnight Professional</p>
-                                    <a 
-                                        href={`tel:${order.rider.phone}`}
-                                        className="inline-flex items-center gap-2 bg-gold text-charcoal px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all shadow-lg shadow-gold/10"
-                                    >
-                                        <Phone className="w-3 h-3 fill-current" /> Contact Rider
+                                {order.rider.phone ? (
+                                    <a href={`tel:${order.rider.phone}`} className="dx-btn-primary w-full sm:w-auto dx-break">
+                                        <Phone className="w-4 h-4" aria-hidden="true" />
+                                        Call rider: {order.rider.phone}
                                     </a>
-                                </div>
+                                ) : (
+                                    <p className="dx-help">The rider’s phone number is not available yet.</p>
+                                )}
                             </div>
                         ) : (
-                            <div className="bg-white/[0.02] p-8 rounded-[2rem] border border-white/5 border-dashed flex flex-col items-center justify-center text-center h-full">
-                                <div className="w-12 h-12 bg-white/5 rounded-full flex items-center justify-center mb-4 border border-white/10">
-                                    <Clock className="w-5 h-5 text-gray-500" />
-                                </div>
-                                <p className="text-[10px] text-gray-500 font-black uppercase tracking-widest max-w-[200px]">
-                                    Assigning courier...
-                                </p>
+                            <div className="bg-white/[0.02] p-6 rounded-2xl border border-dashed border-white/10 text-center">
+                                <Clock className="w-6 h-6 text-muted mx-auto mb-3" aria-hidden="true" />
+                                <p className="dx-help">A rider has not been assigned yet. We will update this page when one is.</p>
                             </div>
                         )}
-                    </div>
+                    </section>
                 </div>
             </div>
-
-            {/* Footer space */}
-            <div className="h-20"></div>
         </div>
     );
 };

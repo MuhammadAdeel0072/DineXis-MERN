@@ -80,7 +80,8 @@ const getAdminStats = asyncHandler(async (req, res) => {
 // @route   GET /api/admin/users
 // @access  Private/Admin
 const getAllUsers = asyncHandler(async (req, res) => {
-  const users = await User.find({}).lean();
+  // Never expose password hashes or password-reset OTPs, even to admins.
+  const users = await User.find({}).select('-password -resetPasswordOTP -resetPasswordExpires').lean();
   res.json(users);
 });
 
@@ -89,6 +90,14 @@ const getAllUsers = asyncHandler(async (req, res) => {
 // @access  Private/Admin
 const updateUserRole = asyncHandler(async (req, res) => {
   const { role } = req.body;
+  if (!['customer', 'admin', 'chef', 'rider'].includes(role)) {
+    res.status(400);
+    throw new Error('Invalid role');
+  }
+  if (req.params.id === req.user._id.toString() && role !== 'admin') {
+    res.status(400);
+    throw new Error('You cannot remove your own admin role');
+  }
   const user = await User.findById(req.params.id);
 
   if (user) {
@@ -109,8 +118,8 @@ const Subscription = require('../models/Subscription');
 const getAllSubscriptions = asyncHandler(async (req, res) => {
     const { status, day } = req.query;
     const query = {};
-    if (status) query.status = status;
-    if (day) query['schedule.day'] = day;
+    if (typeof status === 'string' && status) query.status = status;
+    if (typeof day === 'string' && day) query['schedule.day'] = day;
 
     const subscriptions = await Subscription.find(query)
         .populate('user', 'firstName lastName email')
@@ -123,6 +132,10 @@ const getAllSubscriptions = asyncHandler(async (req, res) => {
 // @access  Private/Admin
 const updateSubscriptionStatus = asyncHandler(async (req, res) => {
     const { status } = req.body;
+    if (!['PENDING', 'ACTIVE', 'PAUSED', 'COMPLETED', 'EXPIRED', 'CANCELLED'].includes(status)) {
+        res.status(400);
+        throw new Error('Invalid subscription status');
+    }
     const subscription = await Subscription.findById(req.params.id);
 
     if (subscription) {

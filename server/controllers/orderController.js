@@ -10,136 +10,98 @@ const { deductStock } = require('../services/inventoryService');
 const { calculateETA } = require('../services/ETAService');
 const { awardPoints } = require('../services/LoyaltyService');
 const Transaction = require('../models/Transaction');
+const { priceOrderItems, computeOrderTotals } = require('../services/pricingService');
 const asyncHandler = require('express-async-handler');
 
 // @desc    Create new order
 // @route   POST /api/orders
 // @access  Private
 const addOrderItems = asyncHandler(async (req, res) => {
-  // 📝 Structured Diagnostic Log
-  console.log('--- Incoming Order Protocol ---');
-  console.log('Timestamp:', new Date().toISOString());
-  console.log('Payload:', JSON.stringify(req.body, null, 2));
-
-  // 🛡️ Pre-emptive Destructuring with Defaults
   const {
     orderItems = [],
     shippingAddress = {},
     paymentMethod = 'cod',
-    itemsPrice = 0,
-    taxPrice = 0,
-    shippingPrice = 0,
-    totalPrice = 0,
     paymentReference = ''
   } = req.body;
 
-  // 🧹 Data Normalization (Mongoose Numeric Cast Protection)
-  const normalizedTotalPrice = Number(totalPrice);
-  const normalizedItemsPrice = Number(itemsPrice);
-  const normalizedTaxPrice = Number(taxPrice);
-  const normalizedShippingPrice = Number(shippingPrice);
-
-  // 🛡️ Data Integrity Check (Phase 2 - Ultra Defensive)
   if (!orderItems || !Array.isArray(orderItems) || orderItems.length === 0) {
     res.status(400);
-    throw new Error('Mission Aborted: No order items detected in payload');
+    throw new Error('No order items provided');
   }
-
-  // Validate each item for required product ID and name
-  const isItemsValid = orderItems.every(item => item.product && item.name && item.qty > 0);
-  if (!isItemsValid) {
+  if (orderItems.length > 100) {
     res.status(400);
-    throw new Error('Data Corruption: One or more order items are missing critical identifiers (Product ID/Name)');
+    throw new Error('Too many order items');
   }
-
-  // 🛡️ Guard: Ensure all product IDs are valid MongoDB ObjectIDs
   for (const item of orderItems) {
-    if (!mongoose.Types.ObjectId.isValid(item.product)) {
+    if (!item || !mongoose.Types.ObjectId.isValid(item.product)) {
       res.status(400);
-      throw new Error(`Protocol Violation: Invalid Product Identity detected (${item.product}). Only MongoDB ObjectIDs are permitted.`);
+      throw new Error('One or more order items are missing a valid product');
     }
   }
-
-  if (!shippingAddress.phoneNumber || !shippingAddress.address) {
+  if (!shippingAddress || typeof shippingAddress !== 'object'
+      || typeof shippingAddress.phoneNumber !== 'string' || !shippingAddress.phoneNumber.trim()
+      || typeof shippingAddress.address !== 'string' || !shippingAddress.address.trim()) {
     res.status(400);
-    throw new Error('Identity Verification Failed: Phone and Address are required protocol');
+    throw new Error('Phone and Address are required');
   }
-
   if (!req.user) {
     res.status(401);
-    throw new Error('Security Breach: Authentication required for order placement');
+    throw new Error('Authentication required for order placement');
   }
 
+  // Prices and totals are recomputed server-side from Product/Deal records
+  // (see pricingService). Client-sent item prices, itemsPrice/taxPrice/
+  // shippingPrice/totalPrice and isPaid are ignored: a stale or tampered
+  // cart is charged the current menu price shown in the response, and an
+  // order is only marked paid by an admin (PUT /:id/pay), by the rider
+  // collecting COD, or by admin status update to DELIVERED for COD.
+  // paymentReference is kept so an admin can verify a manual transfer.
+  const { items, itemsPrice } = await priceOrderItems(orderItems);
+  const totals = computeOrderTotals(itemsPrice);
+
+  const orderNumber = `DX-${Math.floor(100000 + Math.random() * 899999)}`;
+  const order = new Order({
+    orderItems: items,
+    user: req.user._id,
+    shippingAddress: {
+      fullName: typeof shippingAddress.fullName === 'string' && shippingAddress.fullName.trim()
+        ? shippingAddress.fullName.trim().slice(0, 100)
+        : (req.user.firstName + ' ' + (req.user.lastName || '')).trim(),
+      phoneNumber: shippingAddress.phoneNumber.trim().slice(0, 30),
+      address: shippingAddress.address.trim().slice(0, 500),
+      streetAddress: typeof shippingAddress.streetAddress === 'string'
+        ? shippingAddress.streetAddress.slice(0, 500) : shippingAddress.address.trim().slice(0, 500),
+      city: typeof shippingAddress.city === 'string' ? shippingAddress.city.slice(0, 100) : 'isb',
+      area: typeof shippingAddress.area === 'string' ? shippingAddress.area.slice(0, 100) : 'isb',
+      postalCode: typeof shippingAddress.postalCode === 'string' ? shippingAddress.postalCode.slice(0, 20) : '44000',
+      landmark: typeof shippingAddress.landmark === 'string' ? shippingAddress.landmark.slice(0, 200) : '',
+    },
+    paymentMethod: typeof paymentMethod === 'string' && paymentMethod.trim()
+      ? paymentMethod.trim().slice(0, 50) : 'cod',
+    itemsPrice: totals.itemsPrice,
+    taxPrice: totals.taxPrice,
+    shippingPrice: totals.shippingPrice,
+    totalPrice: totals.totalPrice,
+    paymentReference: typeof paymentReference === 'string' ? paymentReference.trim().slice(0, 200) : '',
+    isPaid: false,
+    paidAt: null,
+    orderNumber,
+    status: 'PENDING',
+    statusHistory: [{ status: 'PENDING', timestamp: Date.now() }]
+  });
+
+  const createdOrder = await order.save();
+
+  calculateETA(createdOrder._id).catch(err => console.error('ETA Calculation Failure:', err));
+  res.status(201).json(createdOrder);
+
   try {
-    const orderNumber = `DX-${Math.floor(100000 + Math.random() * 899999)}`;
-
-    const order = new Order({
-      orderItems: orderItems.map(item => ({
-        ...item,
-        product: item.product,
-        name: item.name,
-        qty: item.qty,
-        image: item.image,
-        price: item.price,
-        variantName: item.variantName || (item.selectedVariant ? item.selectedVariant.name : undefined)
-      })),
-      user: req.user._id,
-      shippingAddress: {
-        fullName: shippingAddress.fullName || (req.user.firstName + ' ' + (req.user.lastName || '')).trim(),
-        phoneNumber: shippingAddress.phoneNumber,
-        address: shippingAddress.address,
-        streetAddress: shippingAddress.streetAddress || shippingAddress.address,
-        city: shippingAddress.city || 'isb',
-        area: shippingAddress.area || 'isb',
-        postalCode: shippingAddress.postalCode || '44000',
-        landmark: shippingAddress.landmark || '',
-      },
-      paymentMethod,
-      itemsPrice: normalizedItemsPrice,
-      taxPrice: normalizedTaxPrice,
-      shippingPrice: normalizedShippingPrice,
-      totalPrice: normalizedTotalPrice,
-      paymentReference,
-      isPaid: req.body.isPaid || false,
-      paidAt: (req.body.isPaid || paymentMethod !== 'cod' && req.body.isPaid) ? Date.now() : null,
-      orderNumber,
-      status: 'PENDING',
-      statusHistory: [{ status: 'PENDING', timestamp: Date.now() }]
-    });
-
-    const createdOrder = await order.save();
-
-    // 📡 Trigger Smart ETA calculation
-    calculateETA(createdOrder._id).catch(err => console.error('ETA Calculation Failure:', err));
-
-    // 📡 Immediate Response
-    res.status(201).json(createdOrder);
-
-    // --- Loyalty Sync & Real-time Sockets (Background Phase) ---
-    // This allows the client to receive confirmation instantly while we finish bookkeeping
-    try {
-      // Award points on order placement (initial deposit)
-      await awardPoints(req.user._id, normalizedTotalPrice);
-
-      // 📡 Real-time Synchronization
-      // 📡 Real-time Synchronization (Staff Alert)
-      emitEvent('kitchen', 'NEW_ORDER', createdOrder);
-      // 🔥 Adding new wildcard event globally as requested
-      emitEvent(null, 'newOrder', createdOrder);
-
-      // 🧹 Post-Mission Cleanup (Clear Backend Cart)
-      await Cart.findOneAndDelete({ user: req.user._id });
-      console.log('Cart Synchronization: Purged for user', req.user._id);
-
-    } catch (loyaltyError) {
-      console.warn('Loyalty Sync Protocol Jammed (Non-critical):', loyaltyError.message);
-    }
-  } catch (error) {
-    console.error('System Exception [Order Save]:', error);
-    res.status(500).json({
-      message: error.name === 'ValidationError' ? 'Database Validation Breach' : 'Internal System Exception',
-      details: error.name === 'ValidationError' ? Object.values(error.errors).map(e => e.message) : error.message
-    });
+    await awardPoints(req.user._id, totals.totalPrice);
+    emitEvent('kitchen', 'NEW_ORDER', createdOrder);
+    emitEvent(null, 'newOrder', createdOrder);
+    await Cart.findOneAndDelete({ user: req.user._id });
+  } catch (loyaltyError) {
+    console.warn('Loyalty Sync Protocol Jammed (Non-critical):', loyaltyError.message);
   }
 });
 
@@ -149,7 +111,8 @@ const addOrderItems = asyncHandler(async (req, res) => {
 const getOrderReceipt = asyncHandler(async (req, res) => {
   const order = await Order.findById(req.params.id).populate('user', 'firstName lastName email').lean();
 
-  if (order) {
+  const ownerId = order?.user?._id?.toString();
+  if (order && (ownerId === req.user._id.toString() || req.user.role === 'admin')) {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename=receipt-${order.orderNumber}.pdf`);
     generateReceipt(order, res);
@@ -168,7 +131,9 @@ const getOrderById = asyncHandler(async (req, res) => {
     .populate('rider', 'firstName lastName phoneNumber')
     .lean();
 
-  if (order) {
+  const ownerId = order?.user?._id?.toString();
+  const isAssignedRider = order?.rider?._id?.toString() === req.user._id.toString();
+  if (order && (ownerId === req.user._id.toString() || req.user.role === 'admin' || req.user.role === 'chef' || isAssignedRider)) {
     // Return a clean structure for the tracking system
     res.json({
       orderId: order._id,
@@ -191,16 +156,18 @@ const getOrderById = asyncHandler(async (req, res) => {
   }
 });
 
-// @desc    Update order to paid
+// @desc    Mark order paid after verifying a manual payment
 // @route   PUT /api/orders/:id/pay
-// @access  Private
+// @access  Private/Admin (customers cannot mark their own order paid)
 const updateOrderToPaid = asyncHandler(async (req, res) => {
   const order = await Order.findById(req.params.id);
 
-  if (order) {
+  if (order && req.user.role === 'admin') {
     order.isPaid = true;
     order.paidAt = Date.now();
-    order.paymentReference = req.body.id || order.paymentReference;
+    if (typeof req.body.id === 'string' && req.body.id.trim()) {
+      order.paymentReference = req.body.id.trim().slice(0, 200);
+    }
 
     const updatedOrder = await order.save();
     res.json(updatedOrder);
@@ -213,35 +180,59 @@ const updateOrderToPaid = asyncHandler(async (req, res) => {
 // @desc    Update order status
 // @route   PUT /api/orders/:id/status
 // @access  Private/Staff
+const ORDER_STATUSES = [
+  'SCHEDULED', 'PENDING', 'RECEIVED', 'PREPARING', 'COOKED', 'PACKED',
+  'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED', 'READY_FOR_DELIVERY',
+  'DISPATCHED', 'ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED'
+];
+// The admin panel sends lowercase workflow labels; map them onto the
+// schema enum (previously every admin status change failed validation).
+const STATUS_ALIASES = {
+  placed: 'PENDING',
+  confirmed: 'RECEIVED',
+  preparing: 'PREPARING',
+  ready: 'READY_FOR_DELIVERY',
+  'out-for-delivery': 'OUT_FOR_DELIVERY',
+  delivered: 'DELIVERED',
+  cancelled: 'CANCELLED',
+  canceled: 'CANCELLED',
+};
+const normalizeOrderStatus = (status) => {
+  if (typeof status !== 'string') return null;
+  const key = status.trim().toLowerCase();
+  if (STATUS_ALIASES[key]) return STATUS_ALIASES[key];
+  const upper = status.trim().toUpperCase();
+  return ORDER_STATUSES.includes(upper) ? upper : null;
+};
+
 const updateOrderStatus = asyncHandler(async (req, res) => {
-  const { status } = req.body;
+  const status = normalizeOrderStatus(req.body.status);
+  if (!status) {
+    res.status(400);
+    throw new Error('Invalid order status');
+  }
   const order = await Order.findById(req.params.id);
 
   if (order) {
     order.status = status;
     order.statusHistory.push({ status });
 
-    if (status === 'delivered' || status === 'DELIVERED') {
+    if (status === 'DELIVERED') {
       order.deliveredAt = Date.now();
-      if (order.paymentMethod === 'cod') {
+      if (order.paymentMethod && order.paymentMethod.toLowerCase() === 'cod') {
         order.isPaid = true;
         order.paidAt = Date.now();
       }
-      
-      // Award additional loyalty points on successful delivery completion
       awardPoints(order.user, order.totalPrice).catch(err => console.error('Loyalty Award Failure:', err));
     }
 
     const updatedOrder = await order.save();
 
-    // 🏆 ENTERPRISE LOGIC: Stock & Finance Orchestration
-    if (status === 'confirmed' || status === 'preparing') {
-        // Trigger background stock deduction
+    if (status === 'RECEIVED' || status === 'PREPARING') {
         deductStock(order.orderItems).catch(err => console.error('Stock Deduction Failure:', err));
     }
 
-    if (status === 'delivered') {
-        // Create Income Transaction Ledger Entry
+    if (status === 'DELIVERED') {
         Transaction.create({
             type: 'income',
             amount: order.totalPrice,
@@ -252,12 +243,10 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
         }).catch(err => console.error('Financial Ledger Error:', err));
     }
 
-    // Trigger Smart ETA recalculation on status change
-    if (!['DELIVERED', 'CANCELLED'].includes(status.toUpperCase())) {
+    if (!['DELIVERED', 'CANCELLED'].includes(status)) {
         calculateETA(order._id).catch(err => console.error('ETA Recalculation Failure:', err));
     }
 
-    // Emit real-time status update to user and admin
     emitEvent(order.user.toString(), 'orderStatusUpdated', {
       orderId: order._id,
       status: order.status,
@@ -288,8 +277,8 @@ const getMyOrders = asyncHandler(async (req, res) => {
 const getOrders = asyncHandler(async (req, res) => {
   console.log('Order Route Hit (Admin/Chef Orders)');
   const filter = {};
-  if (req.query.status) {
-    filter.status = req.query.status;
+  if (typeof req.query.status === 'string' && req.query.status) {
+    filter.status = normalizeOrderStatus(req.query.status) || req.query.status;
   }
   
   const orders = await Order.find(filter).populate('user', 'firstName lastName').sort({ createdAt: -1 }).lean();
@@ -301,6 +290,10 @@ const getOrders = asyncHandler(async (req, res) => {
 // @access  Private
 const startCooking = asyncHandler(async (req, res) => {
   const order = await Order.findById(req.params.id);
+  if (order && ['DELIVERED', 'CANCELLED'].includes(order.status)) {
+    res.status(400);
+    throw new Error('Order is already completed or cancelled');
+  }
   if (order) {
     order.status = 'PREPARING';
     order.statusHistory.push({ status: 'PREPARING', timestamp: Date.now() });
@@ -319,6 +312,10 @@ const startCooking = asyncHandler(async (req, res) => {
 // @access  Private
 const markReady = asyncHandler(async (req, res) => {
   const order = await Order.findById(req.params.id);
+  if (order && ['DELIVERED', 'CANCELLED'].includes(order.status)) {
+    res.status(400);
+    throw new Error('Order is already completed or cancelled');
+  }
   if (order) {
     order.status = 'READY_FOR_DELIVERY';
     order.statusHistory.push({ status: 'READY_FOR_DELIVERY', timestamp: Date.now() });
@@ -347,14 +344,18 @@ const markReady = asyncHandler(async (req, res) => {
 const dispatchOrder = asyncHandler(async (req, res) => {
   const { chefFeedback } = req.body;
   const order = await Order.findById(req.params.id);
+  if (order && ['DELIVERED', 'CANCELLED'].includes(order.status)) {
+    res.status(400);
+    throw new Error('Order is already completed or cancelled');
+  }
   if (order) {
     // If chef manually dispatches, it means the order is moving out of the kitchen
     order.status = 'DISPATCHED';
     order.statusHistory.push({ status: 'DISPATCHED', timestamp: Date.now() });
     order.dispatchReadyAt = Date.now();
     
-    if (chefFeedback) {
-      order.chefFeedback = chefFeedback;
+    if (typeof chefFeedback === 'string' && chefFeedback.trim()) {
+      order.chefFeedback = chefFeedback.trim().slice(0, 500);
     }
     
     const updatedOrder = await order.save();

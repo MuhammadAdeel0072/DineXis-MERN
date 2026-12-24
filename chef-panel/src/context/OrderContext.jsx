@@ -3,6 +3,7 @@ import socket, { joinKitchen } from "../services/socket";
 import api from "../services/api";
 import { useAuth } from "./AuthContext";
 import toast from "react-hot-toast";
+import soundService from "../services/soundService";
 
 const OrderContext = createContext();
 
@@ -18,7 +19,7 @@ export const OrderProvider = ({ children }) => {
     const [orders, setOrders] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const { isLoaded, isSignedIn, user } = useAuth();
+    const { isLoaded, isSignedIn } = useAuth();
     
     const isFetchingRef = useRef(false);
     const lastFetchRef = useRef(0);
@@ -48,10 +49,11 @@ export const OrderProvider = ({ children }) => {
         }
         
         if (settings.sound) {
-            try {
-                const audio = new Audio('/alert.mp3');
-                audio.play().catch(() => {});
-            } catch(e) {}
+            // Was: new Audio('/alert.mp3') — no such asset exists (no public/ dir),
+            // so every alert 404'd. Reuse the existing sound service; it already
+            // swallows autoplay/network failures.
+            if (type === 'NEW_ORDER') soundService.playNewOrder();
+            else soundService.playAlert();
         }
     }, [getSettings]);
 

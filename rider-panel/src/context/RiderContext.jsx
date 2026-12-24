@@ -1,6 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useState, useEffect, useCallback, useRef } from 'react';
 import { 
-    getAvailableOrders, 
     getMyOrders, 
     getRiderStats, 
     getNearbyOrders,
@@ -101,6 +100,7 @@ export const RiderProvider = ({ children }) => {
     const [myOrders, setMyOrders] = useState([]);
     const [stats, setStats] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
     const [location, setLocation] = useState(null);
     const [routeInfo, setRouteInfo] = useState({ sequence: [], totalDistance: 0 });
     
@@ -143,6 +143,7 @@ export const RiderProvider = ({ children }) => {
                 getRiderStats()
             ]);
 
+            setError(null);
             setStats(currentStats);
             setNearbyOrders(nearby);
 
@@ -158,6 +159,7 @@ export const RiderProvider = ({ children }) => {
             }
         } catch (error) {
             console.error("Fetch Failure:", error);
+            setError('Could not load deliveries. Check your connection and retry.');
         } finally {
             setLoading(false);
             isFetchingRef.current = false;
@@ -319,6 +321,7 @@ export const RiderProvider = ({ children }) => {
         myOrders,
         stats,
         loading,
+        error,
         location,
         routeInfo,
         refreshData: fetchData,

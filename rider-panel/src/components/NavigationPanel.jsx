@@ -1,108 +1,104 @@
 import React from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { 
-    Navigation, 
-    Clock, 
-    Map as MapIcon, 
-    ChevronRight, 
+import {
+    Navigation,
+    Map as MapIcon,
+    ChevronRight,
     RotateCcw,
-    MapPin,
-    AlertCircle
+    MapPin
 } from 'lucide-react';
 
+// Route summary over the map. Time/distance are shown only when the routing
+// service actually returned them — never invented.
 const NavigationPanel = ({ routeInfo, nextStop, onRecalculate, onCenter }) => {
-    if (!routeInfo) return null;
+    const hasDuration = routeInfo && Number.isFinite(parseFloat(routeInfo.duration));
+    const hasDistance = routeInfo && Number.isFinite(parseFloat(routeInfo.distance));
+    const hasDestination = Number.isFinite(nextStop?.lat) && Number.isFinite(nextStop?.lng);
 
     return (
-        <motion.div
-            initial={{ y: 50, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            className="absolute bottom-10 left-1/2 -translate-x-1/2 z-[2000] w-[95%] max-w-md pointer-events-none"
+        <div
+            role="region"
+            aria-label="Route summary"
+            className="relative z-[2000] w-full max-w-md mx-auto mt-3 sm:absolute sm:bottom-4 sm:left-1/2 sm:-translate-x-1/2 sm:mt-0 sm:w-[calc(100%-1.5rem)]"
         >
-            <div className="glass p-5 rounded-[2.5rem] border border-white/10 shadow-2xl backdrop-blur-2xl pointer-events-auto">
-                <div className="flex flex-col gap-5">
-                    
-                    {/* Top Section: Real-time Stats */}
-                    <div className="flex items-center justify-between border-b border-white/5 pb-4">
-                        <div className="flex items-center gap-4">
-                            <div className="w-12 h-12 rounded-2xl bg-gold/10 flex items-center justify-center border border-gold/20">
-                                <Navigation className="w-6 h-6 text-gold animate-pulse" />
+            <div className="glass p-4 sm:p-5 rounded-[1.5rem] min-w-0 border border-white/10 shadow-2xl backdrop-blur-2xl bg-charcoal/90">
+                <div className="flex flex-col gap-4">
+                    <div className="flex items-center justify-between gap-3 border-b border-white/5 pb-4">
+                        <div className="flex items-center gap-3 min-w-0">
+                            <div className="hidden min-[420px]:flex w-12 h-12 rounded-2xl bg-gold/10 items-center justify-center border border-gold/20 shrink-0">
+                                <Navigation className="w-6 h-6 text-gold" aria-hidden="true" />
                             </div>
-                            <div>
-                                <p className="text-[10px] font-black text-gold uppercase tracking-[0.2em] mb-0.5">Estimated Arrival</p>
-                                <div className="flex items-center gap-2">
-                                    <h3 className="text-2xl font-sans font-bold text-white tracking-tight">{routeInfo.duration} min</h3>
-                                    <span className="text-soft-white/30 font-bold text-sm">({routeInfo.distance} km)</span>
-                                </div>
+                            <div className="min-w-0">
+                                <p className="text-xs font-bold text-gold uppercase tracking-wide">Estimated travel time</p>
+                                {hasDuration ? (
+                                    <p className="text-xl font-bold text-soft-white">
+                                        {routeInfo.duration} min
+                                        {hasDistance && <span className="text-muted font-semibold text-sm"> ({routeInfo.distance} km)</span>}
+                                    </p>
+                                ) : (
+                                    <p role="status" className="text-sm text-muted">
+                                        {routeInfo ? 'Route time not available.' : 'Finding the best road route…'}
+                                    </p>
+                                )}
                             </div>
                         </div>
-                        <button 
+                        <button
+                            type="button"
                             onClick={onRecalculate}
-                            className="p-3 rounded-xl bg-white/5 text-soft-white/40 hover:bg-white/10 hover:text-white transition-all active:scale-95"
-                            title="Recalculate Route"
+                            disabled={!onRecalculate}
+                            aria-label="Recalculate route"
+                            className="min-h-[48px] min-w-[48px] shrink-0 flex items-center justify-center rounded-xl bg-white/5 text-muted hover:bg-white/10 hover:text-soft-white transition-all disabled:opacity-50"
                         >
-                            <RotateCcw className="w-5 h-5" />
+                            <RotateCcw className="w-5 h-5" aria-hidden="true" />
                         </button>
                     </div>
 
-                    {/* Middle Section: Next Stop Info */}
-                    <div className="bg-white/[0.02] p-4 rounded-2xl border border-white/5 flex items-center justify-between group">
-                        <div className="flex items-center gap-4">
-                            <div className="w-10 h-10 rounded-xl bg-crimson/10 flex items-center justify-center border border-crimson/20">
-                                <MapPin className="w-5 h-5 text-crimson" />
+                    <div className="bg-white/[0.02] p-4 rounded-2xl border border-white/5 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-crimson/10 flex items-center justify-center border border-crimson/20 shrink-0">
+                                <MapPin className="w-5 h-5 text-crimson" aria-hidden="true" />
                             </div>
-                            <div>
-                                <p className="text-[9px] font-black text-soft-white/30 uppercase tracking-widest mb-0.5">Next Stop</p>
-                                <h4 className="text-sm font-bold text-white leading-none">
-                                    {nextStop?.name || 'Loading next stop...'}
-                                </h4>
-                                <p className="text-[10px] text-white/40 mt-1 truncate max-w-[150px]">
-                                    {nextStop?.address || 'Calculating route...'}
+                            <div className="min-w-0">
+                                <p className="text-xs font-bold text-muted uppercase tracking-wide">Next stop</p>
+                                <p className="text-sm font-bold text-soft-white break-words">
+                                    {nextStop?.name || 'No next stop'}
+                                </p>
+                                <p className="text-sm text-muted break-words">
+                                    {nextStop?.address || 'Address not available'}
                                 </p>
                             </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                             <button 
-                                onClick={onCenter}
-                                className="w-10 h-10 rounded-xl bg-gold text-charcoal flex items-center justify-center shadow-lg shadow-gold/20 hover:scale-105 active:scale-95 transition-all"
-                            >
-                                <MapIcon className="w-5 h-5" />
-                            </button>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={onCenter}
+                            disabled={!onCenter}
+                            aria-label="Centre map on my location"
+                            className="min-h-[48px] min-w-[48px] shrink-0 rounded-xl bg-gold text-charcoal flex items-center justify-center shadow-lg shadow-gold/20 disabled:opacity-50"
+                        >
+                            <MapIcon className="w-5 h-5" aria-hidden="true" />
+                        </button>
                     </div>
 
-                    {/* Bottom Section: Start Button (Redirect to Google) */}
-                    <button 
+                    <button
+                        type="button"
+                        disabled={!hasDestination}
                         onClick={() => {
-                            const url = `https://www.google.com/maps/dir/?api=1&destination=${nextStop?.lat},${nextStop?.lng}&travelmode=driving`;
-                            window.open(url, '_blank');
+                            const url = `https://www.google.com/maps/dir/?api=1&destination=${nextStop.lat},${nextStop.lng}&travelmode=driving`;
+                            window.open(url, '_blank', 'noopener,noreferrer');
                         }}
-                        className="w-full btn-gold py-4 rounded-2xl flex items-center justify-center gap-3 group/btn"
+                        className="dx-btn dx-btn-primary w-full min-h-[52px] disabled:opacity-50"
                     >
-                        <Navigation className="w-5 h-5 group-hover/btn:translate-x-1 group-hover/btn:-translate-y-1 transition-transform" />
-                        <span className="text-[11px] font-black uppercase tracking-[0.2em]">Open Google Navigation</span>
-                        <ChevronRight className="w-4 h-4 ml-auto opacity-40" />
+                        <Navigation className="w-5 h-5" aria-hidden="true" />
+                        <span>Open Google navigation</span>
+                        <ChevronRight className="w-4 h-4" aria-hidden="true" />
                     </button>
+                    {!hasDestination && (
+                        <p className="text-sm text-muted text-center">
+                            Directions need the customer location, which is not available for this stop.
+                        </p>
+                    )}
                 </div>
             </div>
-
-            {/* Floating Status Warning (Recalculating...) */}
-            <AnimatePresence>
-                {!routeInfo.distance && (
-                    <motion.div 
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 10 }}
-                        className="absolute -top-12 left-1/2 -translate-x-1/2 w-full max-w-xs"
-                    >
-                        <div className="bg-charcoal/90 border border-gold/20 backdrop-blur-xl px-4 py-2 rounded-full flex items-center gap-2 shadow-2xl justify-center">
-                            <div className="w-2 h-2 rounded-full bg-gold animate-ping" />
-                            <span className="text-[9px] font-black text-gold uppercase tracking-widest">Optimizing Road Path...</span>
-                        </div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
-        </motion.div>
+        </div>
     );
 };
 

@@ -35,7 +35,7 @@ const getCategories = asyncHandler(async (req, res) => {
 const addCategory = asyncHandler(async (req, res) => {
     const { name } = req.body;
 
-    if (!name || !name.trim()) {
+    if (typeof name !== 'string' || !name.trim()) {
         res.status(400);
         throw new Error('Category name is required');
     }

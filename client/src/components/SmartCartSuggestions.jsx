@@ -1,143 +1,110 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Sparkles, TrendingUp, X } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { Plus, Sparkles } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import toast from 'react-hot-toast';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api');
 
+/**
+ * "Complete your meal" suggestions for the cart.
+ * The previous idle-time pop-up was removed: it interrupted checkout
+ * after 15 seconds with no dialog semantics or way to dismiss it for good.
+ */
 const SmartCartSuggestions = () => {
     const { state, dispatch } = useCart();
     const [recommendations, setRecommendations] = useState([]);
     const [loading, setLoading] = useState(false);
-    const [showPopup, setShowPopup] = useState(false);
-    const [idleTime, setIdleTime] = useState(0);
+    const [loadError, setLoadError] = useState(false);
 
-    useEffect(() => {
-        const fetchRecommendations = async () => {
-            if (state.cartItems.length === 0) {
-                setRecommendations([]);
-                return;
-            }
+    const cartItemIds = state.cartItems.map((item) => item.product).filter(Boolean).join(',');
 
-            try {
-                setLoading(true);
-                const itemIds = state.cartItems.map(item => item.product).join(',');
-                const response = await fetch(`${API_BASE_URL}/recommendations?cartItems=${itemIds}`);
-                if (response.ok) {
-                    const data = await response.json();
-                    setRecommendations(data);
-                }
-            } catch (error) {
-                console.error('Failed to fetch recommendations:', error);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchRecommendations();
-    }, [state.cartItems.length]);
-
-    // Idle detection for anti-abandonment popup
-    useEffect(() => {
-        const interval = setInterval(() => {
-            setIdleTime(prev => prev + 1);
-        }, 1000);
-
-        const resetIdle = () => setIdleTime(0);
-        window.addEventListener('mousemove', resetIdle);
-        window.addEventListener('keydown', resetIdle);
-
-        return () => {
-            clearInterval(interval);
-            window.removeEventListener('mousemove', resetIdle);
-            window.removeEventListener('keydown', resetIdle);
-        };
-    }, []);
-
-    useEffect(() => {
-        if (idleTime >= 15 && state.cartItems.length > 0 && !showPopup) {
-            setShowPopup(true);
+    const fetchRecommendations = useCallback(async () => {
+        if (!cartItemIds) {
+            setRecommendations([]);
+            return;
         }
-    }, [idleTime, state.cartItems.length]);
+        try {
+            setLoading(true);
+            setLoadError(false);
+            const response = await fetch(`${API_BASE_URL}/recommendations?cartItems=${encodeURIComponent(cartItemIds)}`);
+            if (!response.ok) throw new Error('Recommendations unavailable');
+            const data = await response.json();
+            setRecommendations(Array.isArray(data) ? data : []);
+        } catch {
+            setRecommendations([]);
+            setLoadError(true);
+        } finally {
+            setLoading(false);
+        }
+    }, [cartItemIds]);
+
+    useEffect(() => { fetchRecommendations(); }, [fetchRecommendations]);
 
     const addToCart = (product) => {
         dispatch({
             type: 'ADD_TO_CART',
-            payload: {
-                ...product,
-                product: product._id,
-                qty: 1,
-                customizations: []
-            }
+            payload: { ...product, product: product._id, qty: 1, customizations: [] },
         });
-        toast.success(`Great choice! ${product.name} added.`, { icon: '✨' });
-        setShowPopup(false);
+        toast.success(`${product.name} added to cart`);
     };
+
+    if (state.cartItems.length === 0) return null;
+
+    if (loading) {
+        return (
+            <div role="status" aria-label="Loading meal suggestions" className="mt-8">
+                <div className="dx-skeleton h-5 w-48 mb-4" />
+                <div className="flex gap-4 overflow-hidden max-w-full">
+                    {[0, 1, 2].map((i) => <div key={i} className="dx-skeleton h-48 w-[min(180px,72vw)] shrink-0" />)}
+                </div>
+            </div>
+        );
+    }
+
+    if (loadError) {
+        return (
+            <div className="mt-8 dx-alert-error" role="alert">
+                <p className="flex-1">We could not load meal suggestions right now. Your cart is unchanged.</p>
+                <button type="button" onClick={fetchRecommendations} className="dx-btn-ghost shrink-0">Retry</button>
+            </div>
+        );
+    }
 
     if (recommendations.length === 0) return null;
 
     return (
-        <div className="mt-8 space-y-6">
-            <div className="flex items-center gap-3">
-                <Sparkles className="w-5 h-5 text-gold animate-pulse" />
-                <h3 className="text-sm font-black uppercase tracking-widest text-white/60">Complete Your Meal</h3>
+        <section aria-labelledby="cart-suggestions-heading" className="mt-8">
+            <div className="flex items-center gap-3 mb-4">
+                <Sparkles className="w-5 h-5 text-gold" aria-hidden="true" />
+                <h3 id="cart-suggestions-heading" className="text-sm font-black uppercase tracking-widest text-white">
+                    Complete your meal
+                </h3>
             </div>
-
-            <div className="flex gap-4 overflow-x-auto pb-4 no-scrollbar">
-                {recommendations.map((item, idx) => (
-                    <motion.div
+            <ul className="flex gap-4 overflow-x-auto overscroll-x-contain snap-x pb-4 max-w-full">
+                {recommendations.map((item) => (
+                    <li
                         key={item._id}
-                        initial={{ opacity: 0, x: 20 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: idx * 0.1 }}
-                        className="min-w-[200px] bg-white/[0.03] border border-white/5 rounded-3xl p-4 flex flex-col gap-3 group hover:border-gold/30 transition-all"
+                        className="w-[min(200px,72vw)] shrink-0 snap-start dx-card p-4 flex flex-col gap-3"
                     >
-                        <div className="h-28 rounded-2xl overflow-hidden">
-                            <img src={item.image} alt={item.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
-                        </div>
-                        <div>
-                            <h4 className="text-xs font-bold text-white truncate">{item.name}</h4>
+                        {item.image && (
+                            <img src={item.image} alt="" className="h-28 w-full rounded-2xl object-cover" />
+                        )}
+                        <div className="flex-1">
+                            <p className="text-sm font-bold text-white dx-break">{item.name}</p>
                             <p className="text-gold font-black text-sm mt-1">Rs. {item.price}</p>
                         </div>
                         <button
+                            type="button"
                             onClick={() => addToCart(item)}
-                            className="w-full py-2 bg-white/5 hover:bg-gold text-white hover:text-charcoal rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2"
+                            aria-label={`Add ${item.name} to cart for Rs. ${item.price}`}
+                            className="dx-btn-ghost w-full"
                         >
-                            <Plus className="w-3 h-3" /> Add Now
+                            <Plus className="w-4 h-4" aria-hidden="true" /> Add to cart
                         </button>
-                    </motion.div>
+                    </li>
                 ))}
-            </div>
-
-            <AnimatePresence>
-                {showPopup && recommendations.length > 0 && (
-                    <motion.div
-                        initial={{ opacity: 0, y: 50, scale: 0.9 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 50, scale: 0.9 }}
-                        className="fixed bottom-8 right-8 z-[1000] max-w-xs bg-charcoal/90 backdrop-blur-2xl border border-gold/40 rounded-[2.5rem] p-8 shadow-[0_40px_80px_rgba(0,0,0,0.8)]"
-                    >
-                        <div className="flex justify-between items-start mb-6">
-                            <div className="p-3 bg-gold/10 rounded-2xl border border-gold/20">
-                                <TrendingUp className="w-6 h-6 text-gold" />
-                            </div>
-                            <button onClick={() => setShowPopup(false)} className="text-white/40 hover:text-white">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-                        <h4 className="text-xl font-serif font-black text-white mb-2 leading-tight">Don't miss out!</h4>
-                        <p className="text-gray-400 text-sm mb-6 font-medium">Your cart is waiting. Why not add our best-selling <span className="text-gold font-bold">{recommendations[0].name}</span> for just Rs. {recommendations[0].price}?</p>
-                        <button
-                            onClick={() => addToCart(recommendations[0])}
-                            className="w-full bg-gold text-charcoal font-black py-4 rounded-2xl text-xs tracking-widest shadow-lg hover:scale-105 active:scale-95 transition-all"
-                        >
-                            YES, ADD IT!
-                        </button>
-                    </motion.div>
-                )}
-            </AnimatePresence>
-        </div>
+            </ul>
+        </section>
     );
 };
 

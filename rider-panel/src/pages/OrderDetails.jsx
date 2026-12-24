@@ -1,380 +1,407 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import { 
-    ArrowLeft, 
-    MapPin, 
-    Phone, 
-    User, 
-    Clock, 
-    ShoppingBag, 
-    Navigation, 
+import { useState } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import {
+    ArrowLeft,
+    MapPin,
+    Phone,
+    User,
+    Clock,
+    ShoppingBag,
+    Navigation,
     CheckCircle,
     Truck,
     AlertCircle,
     Banknote,
-    CreditCard
+    CreditCard,
+    PackageCheck,
+    RefreshCw
 } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { useRider } from '../hooks/useRider';
 import toast from 'react-hot-toast';
 import RiderMap from '../components/RiderMap';
+import ConfirmDialog from '../components/ConfirmDialog';
+
+const STATUS_BADGES = {
+    READY_FOR_DELIVERY: { label: 'Ready — not assigned yet', badge: 'dx-badge-gold' },
+    DISPATCHED: { label: 'Ready — not assigned yet', badge: 'dx-badge-gold' },
+    ASSIGNED: { label: 'Assigned to you', badge: 'dx-badge-info' },
+    ACCEPTED: { label: 'Accepted — pick up from kitchen', badge: 'dx-badge-info' },
+    PICKED_UP: { label: 'Out for delivery', badge: 'dx-badge-warning' },
+    ARRIVED: { label: 'Arrived at customer', badge: 'dx-badge-warning' },
+    DELIVERED: { label: 'Delivered', badge: 'dx-badge-success' },
+    CANCELLED: { label: 'Cancelled', badge: 'dx-badge-error' },
+};
 
 const OrderDetails = () => {
     const { id } = useParams();
-    const navigate = useNavigate();
-    const { 
-        myOrders, 
-        availableOrders, 
+    const {
+        myOrders,
+        availableOrders,
+        loading: contextLoading,
+        error: contextError,
         refreshData,
         claim,
         accept,
         pickup,
         arrive,
+        collect,
         deliver,
         location
     } = useRider();
-    
-    const [order, setOrder] = useState(null);
-    const [loading, setLoading] = useState(true);
+
     const [actionLoading, setActionLoading] = useState(false);
-    const [codConfirmed, setCodConfirmed] = useState(false);
+    const [actionError, setActionError] = useState('');
+    const [confirmAction, setConfirmAction] = useState(null); // 'collect' | 'deliver'
 
-    useEffect(() => {
-        const foundOrder = [...myOrders, ...availableOrders].find(o => o._id === id);
-        if (foundOrder) {
-            setOrder(foundOrder);
-            setLoading(false);
-        } else if (!loading) {
-            toast.error('Mission data not found');
-            navigate('/orders');
-        }
-    }, [id, myOrders, availableOrders, navigate, loading]);
+    // Derive from context lists so status updates show immediately
+    // (previously a stale local copy + a loading flag that never cleared
+    // left deep links / refreshes on an endless spinner).
+    const order = [...myOrders, ...availableOrders].find((o) => o._id === id) || null;
 
-    const handleCollectCash = () => {
-        setCodConfirmed(true);
-        toast.success(`Rs. ${order.totalPrice} collected successfully! ✅`, {
-            duration: 3000,
-            style: { background: '#121212', color: '#D4AF37', border: '1px solid #D4AF37' }
-        });
-    };
+    const backLink = (
+        <Link to="/orders" className="dx-btn dx-btn-ghost w-full sm:w-auto min-h-[52px]">
+            <ArrowLeft className="w-5 h-5" aria-hidden="true" /> Back to deliveries
+        </Link>
+    );
 
-    const handleAction = async (type) => {
+    if (!order && contextLoading) return (
+        <div role="status" aria-label="Loading order details" className="space-y-6 max-w-4xl mx-auto">
+            <div className="dx-skeleton h-14 w-72 max-w-full" />
+            <div className="dx-skeleton h-64" />
+            <div className="dx-skeleton h-48" />
+            <p className="text-sm text-muted">Loading order details…</p>
+        </div>
+    );
+
+    if (!order) return (
+        <div className="max-w-2xl mx-auto space-y-6">
+            <h1 className="text-3xl font-serif font-black tracking-tighter">
+                {contextError ? 'Could not load deliveries' : 'Order not found'}
+            </h1>
+            <div className="dx-alert-error" role="alert">
+                <AlertCircle className="w-6 h-6 text-error shrink-0" aria-hidden="true" />
+                <p className="text-sm">
+                    {contextError || 'This order is not in your deliveries. It may already be delivered or assigned to another rider.'}
+                </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+                <button type="button" className="dx-btn dx-btn-primary" onClick={refreshData}>
+                    <RefreshCw className="w-4 h-4" aria-hidden="true" /> Retry
+                </button>
+                {backLink}
+            </div>
+        </div>
+    );
+
+    const isCOD = (order.paymentMethod || '').toLowerCase() === 'cod';
+    const cashCollected = Boolean(order.codCollected);
+    const statusInfo = STATUS_BADGES[order.status] ||
+        { label: (order.status || 'Unknown status').replaceAll('_', ' '), badge: '' };
+    const customerName = [order.user?.firstName, order.user?.lastName].filter(Boolean).join(' ');
+    const phone = order.shippingAddress?.phoneNumber;
+    const address = order.shippingAddress?.address;
+    const items = Array.isArray(order.orderItems) ? order.orderItems : [];
+    const history = Array.isArray(order.statusHistory) ? order.statusHistory : [];
+
+    const runAction = async (type) => {
+        if (actionLoading) return;
         setActionLoading(true);
-        const loadingToast = toast.loading(`Processing...`);
+        setActionError('');
+        const labels = {
+            claim: 'Order accepted. It is now assigned to you.',
+            accept: 'Assignment accepted. Pick up the order from the kitchen.',
+            pickup: 'Delivery started.',
+            arrive: 'Marked as arrived.',
+            collect: `Rs. ${order.totalPrice} cash collected.`,
+            deliver: 'Order delivered. Well done!',
+        };
         try {
-            switch(type) {
+            switch (type) {
                 case 'claim': await claim(order._id); break;
                 case 'accept': await accept(order._id); break;
                 case 'pickup': await pickup(order._id); break;
                 case 'arrive': await arrive(order._id); break;
-                case 'deliver': await deliver(order._id, codConfirmed); break;
-                default: throw new Error("Invalid action");
+                // Record collection on the server (POST /rider/collect-cash/:id);
+                // previously this page only flipped local state.
+                case 'collect': await collect(order._id); break;
+                case 'deliver': await deliver(order._id, cashCollected); break;
+                default: throw new Error('Unknown action');
             }
-            toast.dismiss(loadingToast);
-            if (type === 'deliver') {
-                toast.success('Successfully Delivered! 🎉', {
-                    duration: 5000,
-                    style: { background: '#121212', color: '#22c55e', border: '1px solid #22c55e' }
-                });
-            } else {
-                toast.success(`Order ${type} complete!`);
-            }
+            toast.success(labels[type] || 'Done.');
+            setConfirmAction(null);
         } catch (error) {
-            toast.dismiss(loadingToast);
-            toast.error(error.response?.data?.message || 'Action failed');
+            const message = error.response?.data?.message || 'That action failed. Check your connection and retry.';
+            setActionError(message);
+            toast.error(message);
+            setConfirmAction(null);
         } finally {
             setActionLoading(false);
         }
     };
 
-    if (loading) return (
-        <div className="flex items-center justify-center min-h-[50vh]">
-            <div className="w-10 h-10 border-4 border-gold border-t-transparent rounded-full animate-spin" />
-        </div>
+    const openNavigation = () => {
+        const { lat, lng } = order.shippingAddress || {};
+        const destination = (lat && lng) ? `${lat},${lng}` : encodeURIComponent(address || '');
+        if (!destination) return;
+        window.open(
+            `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=driving`,
+            '_blank',
+            'noopener,noreferrer'
+        );
+    };
+
+    const actionButton = (type, label, busyLabel, Icon, primary = true) => (
+        <button
+            type="button"
+            onClick={() => (type === 'collect' || type === 'deliver' ? setConfirmAction(type) : runAction(type))}
+            disabled={actionLoading}
+            aria-busy={actionLoading}
+            className={`dx-btn w-full min-h-[56px] text-base ${primary ? 'dx-btn-primary' : 'dx-btn-ghost'}`}
+        >
+            <Icon className="w-5 h-5" aria-hidden="true" />
+            {actionLoading ? busyLabel : label}
+        </button>
     );
 
-    if (!order) return null;
-
-    const openNavigation = () => {
-        if (order.shippingAddress?.lat && order.shippingAddress?.lng) {
-            window.open(`https://www.google.com/maps/dir/?api=1&destination=${order.shippingAddress.lat},${order.shippingAddress.lng}`, '_blank');
-        } else {
-            const addr = encodeURIComponent(order.shippingAddress.address);
-            window.open(`https://www.google.com/maps/dir/?api=1&destination=${addr}`, '_blank');
-        }
-    };
-
-    const getStatusBadge = (status) => {
-        const map = {
-            'READY_FOR_DELIVERY': { label: 'Dispatch Ready', style: 'bg-gold/10 text-gold border-gold/20' },
-            'DISPATCHED': { label: 'Dispatched', style: 'bg-gold/10 text-gold border-gold/20' },
-            'ASSIGNED': { label: 'Assigned', style: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },
-            'ACCEPTED': { label: 'Accepted', style: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' },
-            'PICKED_UP': { label: 'Out for Delivery', style: 'bg-orange-500/10 text-orange-400 border-orange-500/20' },
-            'ARRIVED': { label: 'Arrived', style: 'bg-purple-500/10 text-purple-400 border-purple-500/20' },
-            'DELIVERED': { label: 'Delivered', style: 'bg-green-500/10 text-green-500 border-green-500/20' },
-        };
-        return map[status] || { label: status, style: 'bg-white/5 text-white/40 border-white/10' };
-    };
-
-    const currentBadge = getStatusBadge(order.status);
-
     return (
-        <div className="max-w-4xl mx-auto space-y-8 pb-20">
-            {/* Header */}
-            <header className="flex items-center gap-6">
-                <Link to="/orders" className="btn-close-gold w-12 h-12 flex items-center justify-center rounded-xl">
-                    <ArrowLeft className="w-5 h-5" />
-                </Link>
-                <div className="flex-1">
-                    <h1 className="text-3xl font-serif font-black tracking-tighter text-white">
-                        Order <span className="text-gold">Details</span>
-                    </h1>
-                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-soft-white/40 mt-1">
-                        #{order.orderNumber || order._id.slice(-6).toUpperCase()}
-                    </p>
+        <div className="max-w-4xl mx-auto space-y-6 min-w-0">
+            <header className="space-y-4">
+                {backLink}
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                        <h1 className="text-3xl font-serif font-black tracking-tighter text-soft-white">
+                            Order <span className="text-gold">details</span>
+                        </h1>
+                        <p className="text-sm text-muted mt-1">
+                            Order #{order.orderNumber || order._id.slice(-6).toUpperCase()}
+                        </p>
+                    </div>
+                    <span className={`dx-badge ${statusInfo.badge}`}>Status: {statusInfo.label}</span>
                 </div>
-                <span className={`px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest border ${currentBadge.style}`}>
-                    {currentBadge.label}
-                </span>
             </header>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-                {/* Left Column — Order Items + Timeline */}
-                <div className="lg:col-span-8 space-y-8">
+            {order.status === 'DELIVERED' && (
+                <p role="status" className="dx-alert-success text-sm">
+                    <CheckCircle className="w-5 h-5 text-success shrink-0" aria-hidden="true" />
+                    This order has been delivered. No further action is needed.
+                </p>
+            )}
+            {actionError && (
+                <p role="alert" className="dx-alert-error text-sm">
+                    <AlertCircle className="w-5 h-5 text-error shrink-0" aria-hidden="true" /> {actionError}
+                </p>
+            )}
 
-                    {/* Order Items */}
-                    <section className="glass rounded-[2rem] border border-white/5 p-6 md:p-8">
-                        <h3 className="text-[10px] font-black uppercase tracking-[0.3em] mb-6 text-gold flex items-center gap-2">
-                            <ShoppingBag className="w-4 h-4" /> Order Items
-                        </h3>
-                        <div className="space-y-3">
-                            {order.orderItems?.map((item, idx) => (
-                                <div key={idx} className="flex items-center justify-between p-4 bg-white/[0.02] rounded-2xl border border-white/5 group hover:border-gold/20 transition-all">
-                                    <div className="flex items-center gap-4">
-                                        <img src={item.image} alt={item.name} className="w-12 h-12 rounded-xl object-cover border border-white/10" />
-                                        <div>
-                                            <p className="text-sm font-bold text-white tracking-tight">{item.name}</p>
-                                            <div className="flex items-center gap-2 mt-0.5">
-                                                <p className="text-[9px] text-gold/40 font-black uppercase tracking-widest">Qty: {item.qty}</p>
-                                                {item.variantName && (
-                                                    <span className="text-[8px] text-soft-white/20 font-bold uppercase tracking-widest bg-white/5 px-2 py-0.5 rounded-full border border-white/5">
-                                                        {item.variantName}
-                                                    </span>
+            <div className="flex flex-col lg:grid lg:grid-cols-12 gap-6 lg:items-start">
+                <div className="order-2 lg:order-none lg:col-span-8 space-y-6 min-w-0 w-full">
+                    <section aria-labelledby="rider-order-items" className="dx-card">
+                        <h2 id="rider-order-items" className="text-lg font-serif font-bold text-gold flex items-center gap-2 mb-5">
+                            <ShoppingBag className="w-5 h-5" aria-hidden="true" /> Order items
+                        </h2>
+                        {items.length === 0 ? (
+                            <div className="dx-empty">
+                                <p className="font-bold text-soft-white">No items listed</p>
+                                <p className="text-sm mt-1">Check with the kitchen before leaving.</p>
+                            </div>
+                        ) : (
+                            <ul className="space-y-3">
+                                {items.map((item, idx) => (
+                                    <li key={item._id || idx} className="flex items-center justify-between gap-3 p-3 sm:p-4 bg-white/[0.02] rounded-2xl border border-white/5 min-w-0">
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl overflow-hidden border border-white/10 bg-surface-2 shrink-0" aria-hidden="true">
+                                                {item.image && (
+                                                    <img src={item.image} alt="" className="w-full h-full object-cover"
+                                                        onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                                                 )}
                                             </div>
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-bold text-soft-white break-words">{item.name}</p>
+                                                <p className="text-xs text-muted mt-0.5">
+                                                    Qty: {item.qty ?? 1}
+                                                    {item.variantName ? ` · ${item.variantName}` : ''}
+                                                </p>
+                                            </div>
                                         </div>
-                                    </div>
-                                    <p className="text-sm font-serif font-black text-gold">Rs. {item.price * item.qty}</p>
-                                </div>
-                            ))}
-                        </div>
+                                        {Number.isFinite(item.price) && (
+                                            <p className="text-sm font-bold text-gold shrink-0">Rs. {item.price * (item.qty ?? 1)}</p>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
 
-                        {/* Total + Payment */}
-                        <div className="mt-6 pt-6 border-t border-white/5 flex justify-between items-end">
+                        <div className="mt-6 pt-5 border-t border-white/5 flex flex-wrap justify-between items-end gap-4">
                             <div>
-                                <p className="text-[9px] font-black uppercase tracking-widest mb-2 text-soft-white/30">Payment</p>
-                                <div className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest border ${
-                                    order.isPaid 
-                                        ? 'bg-green-500/10 text-green-500 border-green-500/20' 
-                                        : 'bg-gold/10 text-gold border-gold/20'
-                                }`}>
-                                    {order.isPaid 
-                                        ? <><CreditCard className="w-3.5 h-3.5" /> Prepaid</>
-                                        : <><Banknote className="w-3.5 h-3.5" /> Cash on Delivery</>
-                                    }
-                                </div>
+                                <p className="text-xs font-bold uppercase tracking-wide text-muted mb-2">Payment</p>
+                                <span className={`dx-badge ${isCOD && !cashCollected ? 'dx-badge-warning' : 'dx-badge-success'}`}>
+                                    {isCOD
+                                        ? <><Banknote className="w-3.5 h-3.5" aria-hidden="true" /> {cashCollected ? 'Cash collected' : 'Cash on delivery — collect cash'}</>
+                                        : <><CreditCard className="w-3.5 h-3.5" aria-hidden="true" /> {order.isPaid ? 'Paid online' : 'Prepaid'}</>}
+                                </span>
                             </div>
                             <div className="text-right">
-                                <p className="text-[9px] font-black uppercase tracking-widest mb-1 text-soft-white/30">Total</p>
-                                <p className="text-3xl font-serif font-black text-white">Rs. {order.totalPrice}</p>
+                                <p className="text-xs font-bold uppercase tracking-wide text-muted mb-1">Order total</p>
+                                <p className="text-2xl sm:text-3xl font-serif font-black text-soft-white break-words">
+                                    {Number.isFinite(order.totalPrice) ? `Rs. ${order.totalPrice}` : 'Not recorded'}
+                                </p>
                             </div>
                         </div>
                     </section>
 
-                    {/* Timeline */}
-                    <section className="glass rounded-[2rem] border border-white/5 p-6 md:p-8">
-                        <h3 className="text-[10px] font-black uppercase tracking-[0.3em] mb-6 text-gold flex items-center gap-2">
-                            <Clock className="w-4 h-4" /> Status Timeline
-                        </h3>
-                        <div className="space-y-5 relative ml-4">
-                            <div className="absolute left-[-17px] top-2 bottom-2 w-0.5 bg-white/5" />
-                            {order.statusHistory?.map((entry, idx) => (
-                                <div key={idx} className="relative flex flex-col gap-1">
-                                    <div className={`absolute left-[-21px] top-1.5 w-2.5 h-2.5 rounded-full border ${
-                                        idx === order.statusHistory.length - 1 
-                                            ? 'bg-gold border-gold/40 animate-pulse' 
-                                            : 'bg-white/10 border-white/5'
-                                    }`} />
-                                    <p className="text-[10px] font-black text-white uppercase tracking-widest">
-                                        {entry.status.replace(/_/g, ' ')}
-                                    </p>
-                                    <p className="text-[9px] font-bold text-soft-white/20 uppercase">
-                                        {new Date(entry.timestamp).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
-                                    </p>
-                                </div>
-                            ))}
-                        </div>
+                    <section aria-labelledby="rider-order-timeline" className="dx-card">
+                        <h2 id="rider-order-timeline" className="text-lg font-serif font-bold text-gold flex items-center gap-2 mb-5">
+                            <Clock className="w-5 h-5" aria-hidden="true" /> Status history
+                        </h2>
+                        {history.length === 0 ? (
+                            <p className="text-sm text-muted">No status updates recorded yet.</p>
+                        ) : (
+                            <ol className="space-y-4">
+                                {history.map((entry, idx) => {
+                                    const when = entry.timestamp ? new Date(entry.timestamp) : null;
+                                    const isLatest = idx === history.length - 1;
+                                    return (
+                                        <li key={idx} className="flex gap-3 min-w-0">
+                                            <span aria-hidden="true" className={`mt-1.5 w-3 h-3 rounded-full shrink-0 border ${isLatest ? 'bg-gold border-gold' : 'bg-white/15 border-white/20'}`} />
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-bold text-soft-white">
+                                                    {(entry.status || '').replaceAll('_', ' ')}
+                                                    {isLatest && <span className="dx-badge dx-badge-gold ml-2">Latest</span>}
+                                                </p>
+                                                {when && !Number.isNaN(when.getTime()) && (
+                                                    <p className="text-xs text-muted">
+                                                        <time dateTime={when.toISOString()}>
+                                                            {when.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                                                        </time>
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </li>
+                                    );
+                                })}
+                            </ol>
+                        )}
                     </section>
                 </div>
 
-                {/* Right Column — Customer + Actions */}
-                <div className="lg:col-span-4 space-y-6">
+                <div className="contents lg:block lg:col-span-4 lg:space-y-6 min-w-0">
+                    <section aria-labelledby="rider-customer" className="order-3 lg:order-none dx-card space-y-5 w-full min-w-0">
+                        <h2 id="rider-customer" className="text-lg font-serif font-bold text-gold flex items-center gap-2">
+                            <User className="w-5 h-5" aria-hidden="true" /> Customer
+                        </h2>
+                        <p className="text-lg font-bold text-soft-white break-words">{customerName || 'Name not provided'}</p>
 
-                    {/* Customer Info */}
-                    <section className="glass rounded-[2rem] border border-white/5 p-6 md:p-8 space-y-6">
-                        <div className="text-center pb-6 border-b border-white/5">
-                            <div className="w-14 h-14 bg-white/5 rounded-full flex items-center justify-center mx-auto mb-4 border border-white/5">
-                                <User className="w-7 h-7 text-gold/40" />
-                            </div>
-                            <h4 className="text-lg font-serif font-black text-white uppercase tracking-tighter leading-none">
-                                {order.user?.firstName} {order.user?.lastName}
-                            </h4>
-                        </div>
-                        
-                        <div className="space-y-4">
-                            <div className="flex items-start gap-3">
-                                <MapPin className="w-4 h-4 text-crimson shrink-0 mt-0.5" />
-                                <div>
-                                    <p className="text-[8px] font-black uppercase tracking-widest text-soft-white/30 mb-0.5">Address</p>
-                                    <p className="text-xs font-bold text-white leading-relaxed">{order.shippingAddress?.address}</p>
-                                </div>
-                            </div>
-                            <div className="flex items-center gap-3">
-                                <Phone className="w-4 h-4 text-gold shrink-0" />
-                                <div>
-                                    <p className="text-[8px] font-black uppercase tracking-widest text-soft-white/30 mb-0.5">Phone</p>
-                                    <p className="text-xs font-bold text-white">{order.shippingAddress?.phoneNumber}</p>
-                                </div>
+                        <div className="flex items-start gap-3">
+                            <MapPin className="w-5 h-5 text-error shrink-0 mt-0.5" aria-hidden="true" />
+                            <div className="min-w-0">
+                                <p className="text-xs font-bold uppercase tracking-wide text-muted">Delivery address</p>
+                                <p className="text-sm font-semibold text-soft-white break-words">
+                                    {address || 'Address not provided'}
+                                    {order.shippingAddress?.area ? ` (${order.shippingAddress.area})` : ''}
+                                </p>
                             </div>
                         </div>
 
-                        {/* Advanced Map Integration */}
+                        <div className="flex items-start gap-3">
+                            <Phone className="w-5 h-5 text-gold shrink-0 mt-0.5" aria-hidden="true" />
+                            <div className="min-w-0">
+                                <p className="text-xs font-bold uppercase tracking-wide text-muted">Phone</p>
+                                <p className="text-sm font-semibold text-soft-white break-all">{phone || 'Phone not provided'}</p>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3">
+                            <button
+                                type="button"
+                                onClick={openNavigation}
+                                disabled={!address && !(order.shippingAddress?.lat && order.shippingAddress?.lng)}
+                                className="dx-btn dx-btn-ghost w-full"
+                            >
+                                <Navigation className="w-5 h-5" aria-hidden="true" /> Open directions
+                            </button>
+                            {phone && (
+                                <a
+                                    href={`tel:${phone.replace(/[^0-9+]/g, '')}`}
+                                    aria-label={`Call customer at ${phone}`}
+                                    className="dx-btn dx-btn-ghost w-full"
+                                >
+                                    <Phone className="w-5 h-5" aria-hidden="true" /> Call customer
+                                </a>
+                            )}
+                        </div>
+
                         <div className="pt-4 border-t border-white/5">
-                            <h5 className="text-[9px] font-black uppercase tracking-[0.2em] text-gold/40 mb-4 flex items-center gap-2">
-                                <MapPin className="w-3 h-3" /> Live Delivery Route
-                            </h5>
+                            <h3 className="text-sm font-bold text-gold mb-3">Delivery map</h3>
                             <RiderMap order={order} riderLoc={location} allOrders={myOrders} />
-                        </div>
-                    </section>
-
-                    {/* Action Panel — ALL buttons use btn-gold */}
-                    <div className="space-y-4">
-                        {order.status === 'READY_FOR_DELIVERY' && (
-                            <button 
-                                onClick={() => handleAction('claim')} 
-                                disabled={actionLoading}
-                                className="btn-gold w-full py-5 rounded-2xl text-[10px] flex items-center justify-center gap-3"
-                            >
-                                {actionLoading ? <div className="w-5 h-5 border-2 border-charcoal/30 border-t-charcoal rounded-full animate-spin" /> : (
-                                    <><PackageCheck className="w-5 h-5" /> Accept Order</>
-                                )}
-                            </button>
-                        )}
-
-                        {order.status === 'ASSIGNED' && (
-                            <button 
-                                onClick={() => handleAction('accept')} 
-                                disabled={actionLoading}
-                                className="btn-gold w-full py-5 rounded-2xl text-[10px] flex items-center justify-center gap-3"
-                            >
-                                {actionLoading ? <div className="w-5 h-5 border-2 border-charcoal/30 border-t-charcoal rounded-full animate-spin" /> : (
-                                    <><CheckCircle className="w-5 h-5" /> Confirm Assignment</>
-                                )}
-                            </button>
-                        )}
-
-                        {order.status === 'ACCEPTED' && (
-                            <button 
-                                onClick={() => handleAction('pickup')} 
-                                disabled={actionLoading}
-                                className="btn-gold w-full py-5 rounded-2xl text-[10px] flex items-center justify-center gap-3"
-                            >
-                                {actionLoading ? <div className="w-5 h-5 border-2 border-charcoal/30 border-t-charcoal rounded-full animate-spin" /> : (
-                                    <><Truck className="w-5 h-5" /> Start Delivery</>
-                                )}
-                            </button>
-                        )}
-
-                        {order.status === 'PICKED_UP' && (
-                            <button 
-                                onClick={() => handleAction('arrive')} 
-                                disabled={actionLoading}
-                                className="btn-gold w-full py-5 rounded-2xl text-[10px] flex items-center justify-center gap-3"
-                            >
-                                {actionLoading ? <div className="w-5 h-5 border-2 border-charcoal/30 border-t-charcoal rounded-full animate-spin" /> : (
-                                    <><Navigation className="w-5 h-5" /> Mark Arrived</>
-                                )}
-                            </button>
-                        )}
-
-                        {order.status === 'ARRIVED' && (
-                            <div className="space-y-4">
-                                {/* COD Flow: Step 1 — Collect Cash */}
-                                {order.paymentMethod === 'cod' && !codConfirmed && (
-                                    <>
-                                        <div className="glass-gold p-6 rounded-2xl border border-gold/20 flex items-center gap-4">
-                                            <div className="w-12 h-12 bg-gold/10 rounded-xl flex items-center justify-center border border-gold/20">
-                                                <Banknote className="w-6 h-6 text-gold" />
-                                            </div>
-                                            <div>
-                                                <p className="text-[10px] font-black text-gold uppercase tracking-[0.2em] mb-1">Payment to Collect</p>
-                                                <h4 className="text-2xl font-serif font-black text-white leading-none">Rs. {order.totalPrice}</h4>
-                                            </div>
-                                        </div>
-                                        <button 
-                                            onClick={handleCollectCash} 
-                                            className="w-full py-6 rounded-2xl text-[11px] font-black uppercase tracking-[0.2em] flex items-center justify-center gap-3 transition-all shadow-2xl bg-gold text-charcoal shadow-gold/20 hover:bg-gold/90 hover:scale-[1.02] active:scale-95"
-                                        >
-                                            <Banknote className="w-5 h-5" /> Collect Rs. {order.totalPrice}
-                                        </button>
-                                    </>
-                                )}
-
-                                {/* COD Flow: Step 2 — Mark Delivered (after collection) */}
-                                {order.paymentMethod === 'cod' && codConfirmed && (
-                                    <>
-                                        <div className="glass p-4 rounded-2xl border border-green-500/20 flex items-center gap-3">
-                                            <CheckCircle className="w-5 h-5 text-green-500" />
-                                            <p className="text-[10px] font-black text-green-500 uppercase tracking-widest">Rs. {order.totalPrice} Collected</p>
-                                        </div>
-                                        <button 
-                                            onClick={() => handleAction('deliver')} 
-                                            disabled={actionLoading}
-                                            className="w-full py-6 rounded-2xl text-[11px] font-black uppercase tracking-[0.2em] flex items-center justify-center gap-3 transition-all shadow-2xl bg-green-500 text-white shadow-green-500/20 hover:bg-green-600 hover:scale-[1.02] active:scale-95"
-                                        >
-                                            {actionLoading ? <div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : (
-                                                <><CheckCircle className="w-5 h-5" /> Mark Delivered</>
-                                            )}
-                                        </button>
-                                    </>
-                                )}
-
-                                {/* Non-COD: Direct Deliver */}
-                                {order.paymentMethod !== 'cod' && (
-                                    <button 
-                                        onClick={() => handleAction('deliver')} 
-                                        disabled={actionLoading}
-                                        className="w-full py-6 rounded-2xl text-[11px] font-black uppercase tracking-[0.2em] flex items-center justify-center gap-3 transition-all shadow-2xl bg-green-500 text-white shadow-green-500/20 hover:bg-green-600 hover:scale-[1.02] active:scale-95"
-                                    >
-                                        {actionLoading ? <div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : (
-                                            <><CheckCircle className="w-5 h-5" /> Mark Delivered</>
-                                        )}
-                                    </button>
-                                )}
-                            </div>
-                        )}
-
-                        {/* Info Notice */}
-                        <div className="glass rounded-2xl border border-white/5 p-5 text-center">
-                            <AlertCircle className="w-5 h-5 text-soft-white/15 mx-auto mb-2" />
-                            <p className="text-[8px] text-soft-white/30 font-black uppercase tracking-widest leading-relaxed">
-                                Verify customer identity before completing delivery
+                            <p className="dx-hint">
+                                If the map does not load, use the address above with Open directions.
                             </p>
                         </div>
-                    </div>
+                    </section>
+
+                    <section aria-labelledby="rider-next-action" className="order-1 lg:order-none space-y-4 w-full min-w-0">
+                        <h2 id="rider-next-action" className="sr-only">Next action</h2>
+
+                        {(order.status === 'READY_FOR_DELIVERY' || order.status === 'DISPATCHED') &&
+                            actionButton('claim', 'Accept this order', 'Accepting…', PackageCheck)}
+                        {order.status === 'ASSIGNED' &&
+                            actionButton('accept', 'Accept assignment', 'Accepting…', CheckCircle)}
+                        {order.status === 'ACCEPTED' &&
+                            actionButton('pickup', 'Picked up — start delivery', 'Starting…', Truck)}
+                        {order.status === 'PICKED_UP' &&
+                            actionButton('arrive', 'I have arrived', 'Saving…', Navigation)}
+
+                        {order.status === 'ARRIVED' && isCOD && !cashCollected && (
+                            <>
+                                <div className="dx-card border-gold/30 flex flex-wrap items-center gap-4">
+                                    <Banknote className="w-8 h-8 text-gold shrink-0" aria-hidden="true" />
+                                    <div>
+                                        <p className="text-xs font-bold uppercase tracking-wide text-muted">Cash to collect</p>
+                                        <p className="text-2xl font-serif font-black text-soft-white">Rs. {order.totalPrice}</p>
+                                    </div>
+                                </div>
+                                {actionButton('collect', `Collect Rs. ${order.totalPrice}`, 'Saving…', Banknote)}
+                            </>
+                        )}
+
+                        {order.status === 'ARRIVED' && (!isCOD || cashCollected) && (
+                            <>
+                                {isCOD && (
+                                    <p role="status" className="dx-alert-success text-sm">
+                                        <CheckCircle className="w-5 h-5 text-success shrink-0" aria-hidden="true" />
+                                        Rs. {order.totalPrice} cash collected.
+                                    </p>
+                                )}
+                                {actionButton('deliver', 'Mark delivered', 'Saving…', CheckCircle)}
+                            </>
+                        )}
+
+                        <p className="text-sm text-muted text-center px-2">
+                            Check the customer name before handing over the order.
+                        </p>
+                    </section>
                 </div>
             </div>
+
+            <ConfirmDialog
+                open={confirmAction === 'collect'}
+                title={`Collect Rs. ${order.totalPrice} cash?`}
+                message="Confirm the customer has paid you the full amount in cash. This is recorded on the order."
+                confirmLabel="Yes, cash collected"
+                busy={actionLoading}
+                onConfirm={() => runAction('collect')}
+                onCancel={() => setConfirmAction(null)}
+            />
+            <ConfirmDialog
+                open={confirmAction === 'deliver'}
+                title="Mark this order delivered?"
+                message={isCOD
+                    ? 'This completes the delivery and cannot be undone. Make sure the customer has the order and the cash is collected.'
+                    : 'This completes the delivery and cannot be undone. Make sure the customer has the order.'}
+                confirmLabel="Yes, delivered"
+                busy={actionLoading}
+                onConfirm={() => runAction('deliver')}
+                onCancel={() => setConfirmAction(null)}
+            />
         </div>
     );
 };

@@ -48,11 +48,20 @@ const getReadyOrders = asyncHandler(async (req, res) => {
 // @access  Private/Chef
 const updateOrderStatus = asyncHandler(async (req, res) => {
   const { id, status } = req.body;
+  if (!id || typeof status !== 'string' || !status.trim()) {
+    res.status(400);
+    throw new Error('Order id and status are required');
+  }
   const order = await Order.findById(id);
 
   if (!order) {
     res.status(404);
     throw new Error('Order not found');
+  }
+
+  if (['DELIVERED', 'CANCELLED'].includes(order.status)) {
+    res.status(400);
+    throw new Error('Order is already completed or cancelled');
   }
 
   // Define allowed transitions for Chef
@@ -108,11 +117,20 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
 // @access  Private/Chef
 const updateItemStatus = asyncHandler(async (req, res) => {
   const { orderId, itemId, status } = req.body;
+  if (!orderId || !itemId || !['pending', 'preparing', 'cooking', 'ready'].includes(status)) {
+    res.status(400);
+    throw new Error('Order id, item id and a valid item status are required');
+  }
   const order = await Order.findById(orderId);
 
   if (!order) {
     res.status(404);
     throw new Error('Order not found');
+  }
+
+  if (['DELIVERED', 'CANCELLED'].includes(order.status)) {
+    res.status(400);
+    throw new Error('Order is already completed or cancelled');
   }
 
   const item = order.orderItems.id(itemId);

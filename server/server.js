@@ -38,10 +38,15 @@ app.set('trust proxy', 1);
 // ======================
 // ⚙️ CORE BRIDGE & HANDSHAKE (ABSOLUTE TOP)
 // ======================
-app.use(cors({
-  origin: "*",
-  credentials: true,
-}));
+// CORS: wildcard origin must not be combined with credentials (browsers
+// reject it, and it would be unsafe if they didn't). Auth is Bearer-token
+// based, not cookies, so wildcard without credentials is sufficient for
+// dev; set CORS_ORIGINS (comma-separated) to allow credentialed origins.
+const corsOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',').map((o) => o.trim()).filter(Boolean);
+app.use(cors(corsOrigins.length
+  ? { origin: corsOrigins, credentials: true }
+  : { origin: '*', credentials: false }));
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
@@ -117,6 +122,12 @@ console.log('--- Initializing Dynamic Route Protocols ---');
 });
 
 app.use('/api/auth', authRoutes);
+// Alias: admin UserManagement calls GET /api/users; canonical route is
+// GET /api/admin/users. Same admin-only handler either way.
+const { protect: protectRoute } = require('./middleware/authMiddleware');
+const { onlyAdmin: onlyAdminRoute } = require('./middleware/adminMiddleware');
+const { getAllUsers: getAllUsersHandler } = require('./controllers/adminController');
+app.get('/api/users', protectRoute, onlyAdminRoute, getAllUsersHandler);
 app.use('/api/cart', cartRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/analytics', analyticsRoutes);

@@ -1,234 +1,256 @@
-import React, { useEffect, useState } from 'react';
-import { 
-    Calendar, Clock, Plus, Trash2, Play, Pause, 
-    CalendarDays, Zap, Settings, Info, Package
+import { useEffect, useState, useCallback } from 'react';
+import {
+    Calendar, Clock, Plus, Play, Pause, CalendarDays, UtensilsCrossed, CreditCard, Loader2,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
 import apiClient from '../services/apiClient';
-import { motion, AnimatePresence } from 'framer-motion';
+
+const STATUS = {
+    ACTIVE: { label: 'Active', badge: 'dx-badge dx-badge-success' },
+    PAUSED: { label: 'Paused', badge: 'dx-badge dx-badge-warning' },
+    PENDING: { label: 'Waiting for payment', badge: 'dx-badge dx-badge-warning' },
+    CANCELLED: { label: 'Stopped', badge: 'dx-badge dx-badge-error' },
+    EXPIRED: { label: 'Finished', badge: 'dx-badge' },
+    COMPLETED: { label: 'Finished', badge: 'dx-badge' },
+};
 
 const PlansPage = () => {
-  const { user } = useAuth();
-  const { socket } = useSocket();
-  const [subscriptions, setSubscriptions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const navigate = useNavigate();
+    const { socket } = useSocket();
+    const [subscriptions, setSubscriptions] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
+    const [busyId, setBusyId] = useState(null);
+    const navigate = useNavigate();
 
-  useEffect(() => {
-    fetchSubscriptions();
-    
-    if (socket) {
-        socket.on('subscriptionUpdated', (updatedSub) => {
-            setSubscriptions(prev => prev.map(s => s._id === updatedSub._id ? updatedSub : s));
-        });
-        
-        socket.on('subscriptionPaused', (updatedSub) => {
-            setSubscriptions(prev => prev.map(s => s._id === updatedSub._id ? updatedSub : s));
-            toast.success('Plan paused');
-        });
+    const fetchSubscriptions = useCallback(async () => {
+        try {
+            setLoading(true);
+            setLoadError(false);
+            const { data } = await apiClient.get('/subscriptions');
+            setSubscriptions(Array.isArray(data) ? data : []);
+        } catch {
+            setLoadError(true);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
 
-        socket.on('subscriptionResumed', (updatedSub) => {
-            setSubscriptions(prev => prev.map(s => s._id === updatedSub._id ? updatedSub : s));
-            toast.success('Plan active');
-        });
+    useEffect(() => { fetchSubscriptions(); }, [fetchSubscriptions]);
 
-        socket.on('subscriptionCompleted', ({ message }) => {
+    useEffect(() => {
+        if (!socket) return undefined;
+        const upsert = (updated) => {
+            if (!updated?._id) return;
+            setSubscriptions((prev) => prev.map((s) => (s._id === updated._id ? updated : s)));
+        };
+        const onPaused = (updated) => { upsert(updated); toast.success('Meal plan paused'); };
+        const onResumed = (updated) => { upsert(updated); toast.success('Meal plan resumed'); };
+        const onCompleted = ({ message } = {}) => {
             fetchSubscriptions();
-            toast.success(message);
-        });
-    }
-    
-    return () => {
-        if (socket) {
-            socket.off('subscriptionUpdated');
-            socket.off('subscriptionPaused');
-            socket.off('subscriptionResumed');
-            socket.off('subscriptionCompleted');
+            if (message) toast.success(message);
+        };
+        socket.on('subscriptionUpdated', upsert);
+        socket.on('subscriptionPaused', onPaused);
+        socket.on('subscriptionResumed', onResumed);
+        socket.on('subscriptionCompleted', onCompleted);
+        return () => {
+            socket.off('subscriptionUpdated', upsert);
+            socket.off('subscriptionPaused', onPaused);
+            socket.off('subscriptionResumed', onResumed);
+            socket.off('subscriptionCompleted', onCompleted);
+        };
+    }, [socket, fetchSubscriptions]);
+
+    const runAction = async (plan, action, successMessage) => {
+        if (busyId) return;
+        setBusyId(plan._id);
+        try {
+            await action();
+            toast.success(successMessage);
+            await fetchSubscriptions();
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'That did not work. Please try again.');
+        } finally {
+            setBusyId(null);
         }
     };
-  }, [socket]);
 
-  const fetchSubscriptions = async () => {
-    try {
-      setLoading(true);
-      const { data } = await apiClient.get('/subscriptions');
-      setSubscriptions(data || []);
-    } catch (err) {
-      toast.error('Failed to load plans');
-    } finally {
-      setLoading(false);
-    }
-  };
+    const handlePause = (plan) => runAction(
+        plan,
+        () => apiClient.put(`/subscriptions/${plan._id}/pause`),
+        'Meal plan paused. No deliveries will be made until you resume it.'
+    );
 
-  const handlePause = async (id) => {
-    try {
-      await apiClient.put(`/subscriptions/${id}/pause`);
-      fetchSubscriptions();
-    } catch (err) {
-      toast.error('Failed to pause');
-    }
-  };
+    const handleResume = (plan) => runAction(
+        plan,
+        () => apiClient.put(`/subscriptions/${plan._id}/resume`),
+        'Meal plan resumed.'
+    );
 
-  const handleResume = async (id) => {
-    try {
-      await apiClient.put(`/subscriptions/${id}/resume`);
-      fetchSubscriptions();
-    } catch (err) {
-      toast.error('Failed to resume');
-    }
-  };
+    // "Pay now" previously linked to /checkout/:id, which is not a route.
+    // Activation is the existing payment-confirmation endpoint PlanEditor uses.
+    const handlePayNow = (plan) => {
+        if (!window.confirm(
+            `Confirm payment of Rs. ${plan.totalPrice?.toLocaleString() ?? ''} and start this meal plan?`
+        )) return;
+        runAction(
+            plan,
+            () => apiClient.post(`/subscriptions/${plan._id}/activate`),
+            'Payment confirmed. Your meal plan is now active.'
+        );
+    };
 
-  const deletePlan = async (id) => {
-    if (!window.confirm('Cancel this meal plan?')) return;
-    try {
-      await apiClient.put(`/subscriptions/${id}/cancel`, { reason: 'User request' });
-      fetchSubscriptions();
-    } catch (err) {
-      toast.error('Failed to cancel');
-    }
-  };
+    const handleStop = (plan) => {
+        if (!window.confirm(
+            'Stop this meal plan? Future deliveries will be cancelled. This cannot be undone.'
+        )) return;
+        runAction(
+            plan,
+            () => apiClient.put(`/subscriptions/${plan._id}/cancel`, { reason: 'User request' }),
+            'Meal plan stopped.'
+        );
+    };
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'ACTIVE': return 'text-green-400 bg-green-400/10 border-green-400/20';
-      case 'PAUSED': return 'text-orange-400 bg-orange-400/10 border-orange-400/20';
-      case 'CANCELLED': return 'text-red-400 bg-red-400/10 border-red-400/20';
-      case 'EXPIRED': return 'text-gray-500 bg-gray-500/10 border-gray-500/20';
-      case 'PENDING': return 'text-gold bg-gold/10 border-gold/20';
-      default: return 'text-gray-400 bg-white/5 border-white/10';
-    }
-  };
-
-  return (
-    <div className="container mx-auto px-6 py-12 max-w-6xl">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-12 gap-6">
-        <div>
-          <h1 className="text-5xl font-serif font-bold text-white mb-2">My Food Plans</h1>
-          <p className="text-gold/60 font-medium tracking-widest uppercase text-xs">Your active plans</p>
-        </div>
-        
-        <button
-          onClick={() => navigate('/plans/new')}
-          className="bg-gold hover:bg-yellow-400 text-charcoal px-8 py-3.5 rounded-2xl font-bold text-sm uppercase tracking-widest flex items-center gap-2 transition-all active:scale-95 shadow-lg"
-        >
-          <Plus className="w-4 h-4" /> Start New Plan
-        </button>
-      </div>
-
-      {loading ? (
-        <div className="space-y-6">
-          {[...Array(2)].map((_, i) => (
-            <div key={i} className="h-40 bg-white/[0.03] rounded-3xl animate-pulse border border-white/5" />
-          ))}
-        </div>
-      ) : subscriptions.length === 0 ? (
-        <div className="bg-white/[0.02] border border-white/5 p-20 rounded-[3rem] text-center backdrop-blur-xl">
-          <div className="w-20 h-20 bg-gold/10 rounded-full flex items-center justify-center mx-auto mb-6">
-            <Calendar className="w-10 h-10 text-gold/40" />
-          </div>
-          <p className="text-xl text-white font-serif mb-6">No plans found</p>
-          <button 
-            onClick={() => navigate('/plans/new')}
-            className="text-gold font-bold underline underline-offset-8 decoration-gold/30 hover:decoration-gold transition-all text-sm uppercase tracking-widest font-black"
-          >
-            Start your plan
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-6">
-          {subscriptions.map((plan) => (
-            <motion.div 
-                key={plan._id} 
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="bg-white/[0.02] hover:bg-white/[0.04] border border-white/5 hover:border-gold/20 rounded-[2.5rem] p-6 flex flex-col md:flex-row items-start md:items-center gap-6 transition-all duration-300 group"
-            >
-              {/* Days Left Indicator */}
-              <div className="w-20 h-20 bg-white/5 rounded-2xl flex flex-col items-center justify-center border border-white/10 shrink-0">
-                <span className="text-gold font-bold text-2xl leading-none">{plan.remainingDays}</span>
-                <span className="text-gray-500 text-[8px] font-bold uppercase tracking-widest mt-1">Days</span>
-              </div>
-
-              {/* Main Info */}
-              <div className="flex-1 min-w-0 w-full">
-                <div className="flex flex-wrap items-center gap-3 mb-2">
-                  <h3 className="text-lg font-bold text-white">
-                    {plan.duration} Food Plan
-                  </h3>
-                  <div className={`px-3 py-1 rounded-full border text-[9px] font-black uppercase tracking-widest ${getStatusColor(plan.status)}`}>
-                    {plan.status === 'ACTIVE' ? 'Active' : plan.status === 'PAUSED' ? 'Paused' : plan.status === 'PENDING' ? 'Unpaid' : plan.status === 'CANCELLED' ? 'Stopped' : 'Done'}
-                  </div>
+    return (
+        <div className="container mx-auto px-4 sm:px-6 py-8 sm:py-12 max-w-6xl">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-10 gap-6">
+                <div>
+                    <h1 className="text-4xl sm:text-5xl font-serif font-bold text-white mb-2">My meal plans</h1>
+                    <p className="dx-help">
+                        Regular deliveries of your chosen dishes. Pause, resume, edit, or stop a plan here.
+                    </p>
                 </div>
-                
-                <div className="flex flex-wrap gap-6 text-sm text-gray-400">
-                  <span className="flex items-center gap-1.5">
-                    <CalendarDays className="w-4 h-4 text-gray-500" />
-                    {plan.deliveryDays?.join(', ')}
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <Clock className="w-4 h-4 text-gray-500" />
-                    {plan.deliveryTime}
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <Zap className="w-4 h-4 text-gray-500" />
-                    {plan.mealsPerDay} Meals / Day
-                  </span>
-                </div>
-                <div className="mt-3 flex gap-4 text-xs">
-                    <span className="text-white/60 font-bold">Price: <span className="text-gold ml-1">Rs. {plan.totalPrice?.toLocaleString()}</span></span>
-                    <span className="text-white/30">Ends on: {new Date(plan.endDate).toLocaleDateString()}</span>
-                </div>
-              </div>
+                <button type="button" onClick={() => navigate('/plans/new')} className="dx-btn-primary shrink-0 w-full md:w-auto min-h-[48px]">
+                    <Plus className="w-4 h-4" aria-hidden="true" /> Start a new plan
+                </button>
+            </div>
 
-              {/* Simple Actions */}
-              <div className="flex items-center gap-3 w-full md:w-auto">
-                {plan.status === 'ACTIVE' ? (
-                  <button
-                    onClick={() => handlePause(plan._id)}
-                    className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3.5 bg-white/5 hover:bg-orange-500/20 text-orange-400 border border-white/10 rounded-2xl font-bold text-xs transition-all"
-                  >
-                    <Pause className="w-4 h-4" /> Pause
-                  </button>
-                ) : plan.status === 'PAUSED' ? (
-                  <button
-                    onClick={() => handleResume(plan._id)}
-                    className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3.5 bg-green-500/10 hover:bg-green-500/20 text-green-400 border border-green-500/20 rounded-2xl font-bold text-xs transition-all"
-                  >
-                    <Play className="w-4 h-4" /> Resume
-                  </button>
-                ) : plan.status === 'PENDING' ? (
-                  <button
-                    onClick={() => navigate(`/checkout/${plan._id}`)}
-                    className="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3.5 bg-gold text-charcoal rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-lg shadow-gold/20"
-                  >
-                    <ShoppingCart className="w-4 h-4" /> Pay Now
-                  </button>
-                ) : null}
-
-                <div className="flex gap-2">
-                    <button
-                        onClick={() => navigate(`/plans/edit/${plan._id}`)}
-                        className="px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 text-white rounded-lg transition-all text-[10px] font-bold uppercase tracking-widest"
-                    >
-                        Edit
-                    </button>
-                    <button
-                        onClick={() => deletePlan(plan._id)}
-                        className="px-4 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 rounded-lg transition-all text-[10px] font-bold uppercase tracking-widest"
-                    >
-                        Stop
+            {loading ? (
+                <div role="status" aria-label="Loading meal plans" className="space-y-4">
+                    {[0, 1].map((i) => <div key={i} className="dx-skeleton h-40" />)}
+                    <p className="dx-help">Loading your meal plans…</p>
+                </div>
+            ) : loadError ? (
+                <div role="alert" className="dx-alert-error">
+                    <p className="flex-1">We could not load your meal plans. Please check your connection and try again.</p>
+                    <button type="button" onClick={fetchSubscriptions} className="dx-btn-ghost shrink-0">Retry</button>
+                </div>
+            ) : subscriptions.length === 0 ? (
+                <div className="dx-empty">
+                    <div className="w-16 h-16 bg-gold/10 rounded-full flex items-center justify-center mx-auto mb-5">
+                        <Calendar className="w-8 h-8 text-gold" aria-hidden="true" />
+                    </div>
+                    <h2 className="text-xl text-white font-serif font-bold mb-2">No meal plans yet</h2>
+                    <p className="mb-6">
+                        Pick your dishes, delivery days, and time once — we will bring your food
+                        on schedule for a week up to two months.
+                    </p>
+                    <button type="button" onClick={() => navigate('/plans/new')} className="dx-btn-primary">
+                        Start your first plan
                     </button>
                 </div>
-              </div>
-            </motion.div>
-          ))}
+            ) : (
+                <ul className="space-y-4">
+                    {subscriptions.map((plan) => {
+                        const status = STATUS[plan.status] || { label: plan.status || 'Unknown', badge: 'dx-badge' };
+                        const busy = busyId === plan._id;
+                        const canStop = !['CANCELLED', 'EXPIRED', 'COMPLETED'].includes(plan.status);
+                        return (
+                            <li key={plan._id} className="dx-card p-5 sm:p-6 flex flex-col md:flex-row min-w-0 items-start md:items-center gap-5">
+                                <div className="w-16 h-16 sm:w-20 sm:h-20 bg-white/5 rounded-2xl flex flex-col items-center justify-center border border-white/10 shrink-0" aria-label={`${plan.remainingDays ?? 0} days remaining`}>
+                                    <span className="text-gold font-bold text-2xl leading-none">{plan.remainingDays ?? '—'}</span>
+                                    <span className="text-muted text-[10px] font-bold uppercase tracking-widest mt-1">Days left</span>
+                                </div>
+
+                                <div className="flex-1 min-w-0 w-full">
+                                    <div className="flex flex-wrap items-center gap-3 mb-2">
+                                        <h2 className="text-lg font-bold text-white dx-break">{plan.duration} meal plan</h2>
+                                        <span className={status.badge}>Status: {status.label}</span>
+                                    </div>
+                                    <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted">
+                                        {plan.deliveryDays?.length > 0 && (
+                                            <span className="flex items-center gap-1.5">
+                                                <CalendarDays className="w-4 h-4" aria-hidden="true" />
+                                                {plan.deliveryDays.join(', ')}
+                                            </span>
+                                        )}
+                                        {plan.deliveryTime && (
+                                            <span className="flex items-center gap-1.5">
+                                                <Clock className="w-4 h-4" aria-hidden="true" />
+                                                Delivery at {plan.deliveryTime}
+                                            </span>
+                                        )}
+                                        {plan.mealsPerDay != null && (
+                                            <span className="flex items-center gap-1.5">
+                                                <UtensilsCrossed className="w-4 h-4" aria-hidden="true" />
+                                                {plan.mealsPerDay} meal{plan.mealsPerDay === 1 ? '' : 's'} per day
+                                            </span>
+                                        )}
+                                    </div>
+                                    <p className="mt-2 text-sm text-muted">
+                                        Price: <span className="text-gold font-bold">Rs. {plan.totalPrice?.toLocaleString() ?? '—'}</span>
+                                        {plan.endDate && (
+                                            <> · Ends on {new Date(plan.endDate).toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' })}</>
+                                        )}
+                                    </p>
+                                    {plan.status === 'PENDING' && (
+                                        <p className="mt-2 text-sm text-warning">
+                                            This plan has not started yet. Confirm payment to activate it.
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                                    {plan.status === 'ACTIVE' && (
+                                        <button type="button" disabled={busy} onClick={() => handlePause(plan)} className="dx-btn-ghost flex-1 md:flex-none" aria-label={`Pause ${plan.duration} meal plan`}>
+                                            {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Pause className="w-4 h-4" aria-hidden="true" />}
+                                            Pause
+                                        </button>
+                                    )}
+                                    {plan.status === 'PAUSED' && (
+                                        <button type="button" disabled={busy} onClick={() => handleResume(plan)} className="dx-btn-primary flex-1 md:flex-none" aria-label={`Resume ${plan.duration} meal plan`}>
+                                            {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
+                                            Resume
+                                        </button>
+                                    )}
+                                    {plan.status === 'PENDING' && (
+                                        <button type="button" disabled={busy} onClick={() => handlePayNow(plan)} className="dx-btn-primary flex-1 md:flex-none" aria-label={`Pay and activate ${plan.duration} meal plan`}>
+                                            {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <CreditCard className="w-4 h-4" aria-hidden="true" />}
+                                            {busy ? 'Confirming…' : 'Pay and start'}
+                                        </button>
+                                    )}
+                                    {canStop && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                disabled={busy}
+                                                onClick={() => navigate(`/plans/edit/${plan._id}`)}
+                                                className="dx-btn-ghost flex-1 md:flex-none"
+                                                aria-label={`Edit ${plan.duration} meal plan`}
+                                            >
+                                                Edit
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={busy}
+                                                onClick={() => handleStop(plan)}
+                                                className="dx-btn-danger flex-1 md:flex-none"
+                                                aria-label={`Stop ${plan.duration} meal plan`}
+                                            >
+                                                Stop plan
+                                            </button>
+                                        </>
+                                    )}
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
         </div>
-      )}
-    </div>
-  );
+    );
 };
 
 export default PlansPage;

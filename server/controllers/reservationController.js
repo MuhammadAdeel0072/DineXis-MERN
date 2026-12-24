@@ -24,6 +24,12 @@ const createReservation = asyncHandler(async (req, res) => {
   
   const resDate = new Date(reservationDate);
 
+  if (Number.isNaN(resDate.getTime()) || !reservationTime
+      || !Number.isFinite(Number(numberOfGuests)) || Number(numberOfGuests) < 1 || Number(numberOfGuests) > 50) {
+    res.status(400);
+    throw new Error('Valid reservation date, time and guest count (1-50) are required');
+  }
+
   if (resDate < today) {
     res.status(400);
     throw new Error('You cannot book for a past date');
@@ -32,6 +38,15 @@ const createReservation = asyncHandler(async (req, res) => {
   if (resDate > maxDate) {
     res.status(400);
     throw new Error('You can only book for the next 7 days');
+  }
+  if (typeof phone !== 'string' || !phone.trim()) {
+    res.status(400);
+    throw new Error('Phone number is required');
+  }
+  if (paymentMethod !== undefined
+      && !['EasyPaisa', 'JazzCash', 'Bank Transfer'].includes(paymentMethod)) {
+    res.status(400);
+    throw new Error('Invalid payment method');
   }
 
   const reservation = new Reservation({
@@ -43,8 +58,11 @@ const createReservation = asyncHandler(async (req, res) => {
     occasion,
     phone,
     paymentMethod,
-    paymentReference,
-    paymentStatus: paymentReference ? 'Paid' : 'Pending',
+    paymentReference: typeof paymentReference === 'string'
+      ? paymentReference.trim().slice(0, 200) : undefined,
+    // A client-supplied reference is not proof of payment; an admin marks
+    // it Paid via PUT /:id/status after verifying the transfer.
+    paymentStatus: 'Pending',
     status: 'Pending',
     advanceAmount: 1000
   });
@@ -78,11 +96,24 @@ const getReservations = asyncHandler(async (req, res) => {
 // @route   PUT /api/reservations/:id/status
 // @access  Private/Staff
 const updateReservationStatus = asyncHandler(async (req, res) => {
-  const { status } = req.body;
+  const { status, paymentStatus } = req.body;
+  if (status !== undefined && !['Pending', 'Confirmed', 'Cancelled', 'Completed'].includes(status)) {
+    res.status(400);
+    throw new Error('Invalid reservation status');
+  }
+  if (paymentStatus !== undefined && !['Pending', 'Paid'].includes(paymentStatus)) {
+    res.status(400);
+    throw new Error('Invalid payment status');
+  }
+  if (status === undefined && paymentStatus === undefined) {
+    res.status(400);
+    throw new Error('Nothing to update');
+  }
   const reservation = await Reservation.findById(req.params.id);
 
   if (reservation) {
-    reservation.status = status;
+    if (status !== undefined) reservation.status = status;
+    if (paymentStatus !== undefined) reservation.paymentStatus = paymentStatus;
     const updatedReservation = await reservation.save();
 
     // Notify user and admin
