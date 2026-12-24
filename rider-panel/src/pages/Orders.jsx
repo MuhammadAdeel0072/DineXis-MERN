@@ -107,30 +107,39 @@ const Orders = () => {
 
     const completedOrders = myOrders.filter(o => o.status === 'DELIVERED');
 
+    const navigableOrders = activeOrders.filter(
+        (o) => Number.isFinite(o.shippingAddress?.lat) && Number.isFinite(o.shippingAddress?.lng)
+    );
     const handleNavigateAll = () => {
-        if (!location || activeOrders.length === 0) return;
-        
-        const lastOrder = activeOrders[activeOrders.length - 1];
-        const waypoints = activeOrders
+        if (!location || navigableOrders.length === 0) return;
+
+        const lastOrder = navigableOrders[navigableOrders.length - 1];
+        const waypoints = navigableOrders
             .slice(0, -1)
             .map(o => `${o.shippingAddress.lat},${o.shippingAddress.lng}`)
             .join('|');
 
-        const url = `https://www.google.com/maps/dir/?api=1&origin=${location.lat},${location.lng}&destination=${lastOrder.shippingAddress.lat},${lastOrder.shippingAddress.lng}&waypoints=${waypoints}&travelmode=driving`;
-        
-        window.open(url, '_blank');
+        const params = new URLSearchParams({
+            api: '1',
+            origin: `${location.lat},${location.lng}`,
+            destination: `${lastOrder.shippingAddress.lat},${lastOrder.shippingAddress.lng}`,
+            travelmode: 'driving',
+        });
+        if (waypoints) params.set('waypoints', waypoints);
+
+        window.open(`https://www.google.com/maps/dir/?${params.toString()}`, '_blank', 'noopener,noreferrer');
     };
 
     if (loading) return (
-        <div role="status" aria-label="Loading deliveries" className="space-y-6 px-4 pt-6">
-            <div className="dx-skeleton h-14 w-56" />
+        <div role="status" aria-label="Loading deliveries" className="space-y-6">
+            <div className="dx-skeleton h-14 w-56 max-w-full" />
             <div className="dx-skeleton h-48" />
             <div className="dx-skeleton h-48" />
         </div>
     );
 
     if (error) return (
-        <div className="dx-alert-error m-4" role="alert">
+        <div className="dx-alert-error" role="alert">
             <ShoppingBag className="w-6 h-6 text-error shrink-0" aria-hidden="true" />
             <div className="space-y-3">
                 <p className="font-bold">Could not load deliveries.</p>
@@ -144,17 +153,17 @@ const Orders = () => {
         <motion.div 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="space-y-6 md:space-y-10 pb-24 max-w-7xl mx-auto px-4 pt-6"
+            className="space-y-6 md:space-y-10 max-w-7xl mx-auto min-w-0"
         >
             <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div>
                     <h1 className="text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">
                         Deliveries
                     </h1>
-                    <p className="text-muted mt-1 sm:mt-2 uppercase text-[10px] font-bold tracking-[0.2em]">Operational Route Logistics</p>
+                    <p className="text-muted text-sm mt-1">Ready, active and completed deliveries.</p>
                 </div>
 
-                <div className="flex bg-white/5 p-1.5 rounded-2xl border border-white/5 shadow-2xl">
+                <div className="flex bg-white/5 p-1.5 rounded-2xl border border-white/5 shadow-2xl" role="group" aria-label="Delivery lists">
                     {[
                         { id: 'new', label: 'Queue', icon: ShoppingBag },
                         { id: 'active', label: 'Active', icon: Navigation },
@@ -165,11 +174,11 @@ const Orders = () => {
                             key={t.id}
                             onClick={() => setTab(t.id)}
                             aria-pressed={tab === t.id}
-                            className={`min-h-[48px] px-4 md:px-5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-widest transition-all flex items-center justify-center gap-2 ${
+                            className={`flex-1 min-w-0 min-h-[52px] px-2 md:px-5 py-2 rounded-xl text-[11px] sm:text-xs font-bold uppercase tracking-wide transition-all flex items-center justify-center gap-1.5 sm:gap-2 ${
                                 tab === t.id ? 'bg-gold text-charcoal shadow-lg' : 'text-soft-white/40 hover:text-soft-white'
                             }`}
                         >
-                            <t.icon className="w-4 h-4" />
+                            <t.icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                             {t.label}
                         </button>
                     ))}
@@ -185,18 +194,18 @@ const Orders = () => {
                         exit={{ opacity: 0, x: 20 }}
                         className="space-y-6"
                     >
-                        <div className="flex items-center justify-between">
-                            <h2 className="text-[10px] font-bold uppercase tracking-[0.3em] text-gold flex items-center gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="text-[10px] font-bold uppercase tracking-[0.15em] text-gold flex items-center gap-2">
                                 <Zap className="w-4 h-4" /> Available Orders
                             </h2>
-                            <span className="px-4 py-1.5 rounded-full bg-white/5 border border-white/10 text-[9px] font-bold text-soft-white/60 uppercase tracking-widest">
+                            <span className="dx-badge">
                                 {availableOrders.length} Ready Orders
                             </span>
                         </div>
 
                         <div className="grid grid-cols-1 gap-6">
                             {availableOrders.length === 0 ? (
-                                <div className="py-24 glass rounded-[2.5rem] border border-dashed border-white/10 flex flex-col items-center justify-center text-center px-6">
+                                <div className="py-14 sm:py-24 glass rounded-[2rem] sm:rounded-[2.5rem] border border-dashed border-white/10 flex flex-col items-center justify-center text-center px-6">
                                     <ShoppingBag className="w-16 h-16 text-white/5 mb-6" />
                                     <h3 className="text-xl font-serif text-soft-white uppercase tracking-widest">No Ready Orders</h3>
                                     <p className="text-sm text-muted mt-4">Waiting for the kitchen to dispatch an order.</p>
@@ -225,33 +234,36 @@ const Orders = () => {
                         className="space-y-6"
                     >
                         {activeOrders.length > 0 && (
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-                                <div className="glass p-6 rounded-2xl border border-white/5 bg-gold/5 flex flex-col items-center text-center hover:border-gold/30 transition-all">
-                                    <p className="text-[10px] font-bold text-gold uppercase tracking-widest mb-2">Total Route</p>
-                                    <h4 className="text-3xl font-serif font-bold text-soft-white leading-none">{routeInfo.totalDistance} <span className="text-sm font-sans text-gold/40">KM</span></h4>
+                            <div className="grid grid-cols-2 gap-3 sm:gap-6 mb-8">
+                                <div className="glass p-4 sm:p-6 rounded-2xl border border-white/5 bg-gold/5 min-w-0 flex flex-col items-center text-center hover:border-gold/30 transition-all">
+                                    <p className="text-[11px] font-bold text-gold uppercase tracking-wide mb-2">Total Route</p>
+                                    <h4 className="text-2xl sm:text-3xl font-serif font-bold text-soft-white leading-none break-words">{routeInfo.totalDistance} <span className="text-sm font-sans text-muted">km</span></h4>
                                 </div>
-                                <div className="glass p-6 rounded-2xl border border-white/5 flex flex-col items-center text-center hover:border-gold/30 transition-all">
-                                    <p className="text-[10px] font-bold text-soft-white/40 uppercase tracking-widest mb-2">Stops Remaining</p>
-                                    <h4 className="text-3xl font-serif font-bold text-soft-white leading-none">{activeOrders.length} <span className="text-sm font-sans text-soft-white/20">STOPS</span></h4>
+                                <div className="glass p-4 sm:p-6 rounded-2xl border border-white/5 min-w-0 flex flex-col items-center text-center hover:border-gold/30 transition-all">
+                                    <p className="text-[11px] font-bold text-soft-white/40 uppercase tracking-wide mb-2">Stops Remaining</p>
+                                    <h4 className="text-2xl sm:text-3xl font-serif font-bold text-soft-white leading-none break-words">{activeOrders.length} <span className="text-sm font-sans text-muted">stops</span></h4>
                                 </div>
                             </div>
                         )}
 
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/5 pb-4">
                             <div className="flex items-center gap-4">
-                                <h2 className="text-[10px] font-bold uppercase tracking-[0.3em] text-gold flex items-center gap-2">
+                                <h2 className="text-[10px] font-bold uppercase tracking-[0.15em] text-gold flex items-center gap-2">
                                     <RouteIcon className="w-4 h-4" /> Optimized Deployment
                                 </h2>
                             </div>
                             
                             <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
                                 {activeOrders.length > 0 && (
-                                    <button 
+                                    <button
+                                        type="button"
                                         onClick={handleNavigateAll}
-                                        className="btn-gold min-h-[48px] px-4 py-2 flex items-center gap-2 rounded-lg text-[11px] shadow-none"
+                                        disabled={!location || navigableOrders.length === 0}
+                                        aria-label="Open directions for all active stops (opens in new tab)"
+                                        className="dx-btn dx-btn-primary flex-1 sm:flex-none min-h-[52px] px-4 text-sm disabled:opacity-50"
                                     >
-                                        <Compass className="w-3.5 h-3.5" />
-                                        <span className="uppercase tracking-widest">Navigate</span>
+                                        <Compass className="w-4 h-4" aria-hidden="true" />
+                                        <span>Directions</span>
                                     </button>
                                 )}
                                 
@@ -261,7 +273,7 @@ const Orders = () => {
                                         onClick={() => setViewMode('list')}
                                         aria-pressed={viewMode === 'list'}
                                         aria-label="List view"
-                                        className={`min-h-[48px] min-w-[48px] flex items-center justify-center rounded-lg transition-all ${viewMode === 'list' ? 'bg-gold text-charcoal shadow-lg' : 'text-muted hover:text-soft-white'}`}
+                                        className={`min-h-[52px] min-w-[52px] flex items-center justify-center rounded-lg transition-all ${viewMode === 'list' ? 'bg-gold text-charcoal shadow-lg' : 'text-muted hover:text-soft-white'}`}
                                     >
                                         <LayoutList className="w-5 h-5" aria-hidden="true" />
                                     </button>
@@ -270,7 +282,7 @@ const Orders = () => {
                                         onClick={() => setViewMode('map')}
                                         aria-pressed={viewMode === 'map'}
                                         aria-label="Map view"
-                                        className={`min-h-[48px] min-w-[48px] flex items-center justify-center rounded-lg transition-all ml-1 ${viewMode === 'map' ? 'bg-gold text-charcoal shadow-lg' : 'text-muted hover:text-soft-white'}`}
+                                        className={`min-h-[52px] min-w-[52px] flex items-center justify-center rounded-lg transition-all ml-1 ${viewMode === 'map' ? 'bg-gold text-charcoal shadow-lg' : 'text-muted hover:text-soft-white'}`}
                                     >
                                         <MapIcon className="w-5 h-5" aria-hidden="true" />
                                     </button>
@@ -279,25 +291,25 @@ const Orders = () => {
                         </div>
 
                         {activeOrders.length === 0 ? (
-                            <div className="py-24 glass rounded-[2.5rem] border border-dashed border-white/10 flex flex-col items-center justify-center text-center px-6">
+                            <div className="py-14 sm:py-24 glass rounded-[2rem] sm:rounded-[2.5rem] border border-dashed border-white/10 flex flex-col items-center justify-center text-center px-6">
                                 <Navigation className="w-16 h-16 text-white/5 mb-6" />
                                 <p className="text-sm font-bold text-soft-white">No active deliveries</p><p className="text-sm text-muted mt-2">Accept a ready order from the Queue tab to start.</p>
                             </div>
                         ) : (
                             <div className="space-y-8">
                                 {viewMode === 'map' && (
-                                    <div className="h-[250px] md:h-[300px] glass rounded-2xl overflow-hidden border border-white/5 shadow-lg relative p-1">
+                                    <div className="h-[340px] md:h-[380px] glass rounded-2xl overflow-hidden border border-white/5 shadow-lg relative p-1">
                                         <div className="w-full h-full rounded-xl overflow-hidden relative">
                                             <DeliveryMap riderLoc={location} activeOrders={activeOrders} />
                                         </div>
-                                        <div className="absolute top-4 left-4 z-[1000] pointer-events-none">
-                                            <div className="glass p-3 rounded-xl border border-gold/20 flex items-center gap-3 backdrop-blur-xl">
+                                        <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-[1000] pointer-events-none max-w-[calc(100%-6rem)]">
+                                            <div className="glass p-2.5 sm:p-3 rounded-xl border border-gold/20 flex items-center gap-2.5 sm:gap-3 backdrop-blur-xl bg-charcoal/80">
                                                 <div className="w-8 h-8 rounded-lg bg-gold text-charcoal flex items-center justify-center font-bold text-xs">
                                                     {activeOrders.length}
                                                 </div>
                                                 <div>
-                                                    <p className="text-[9px] font-bold text-gold uppercase tracking-widest">Live Route</p>
-                                                    <p className="text-[10px] font-bold text-soft-white uppercase mt-0.5">{routeInfo.totalDistance} KM Total</p>
+                                                    <p className="text-xs font-bold text-gold uppercase tracking-wide">Active route</p>
+                                                    <p className="text-sm font-bold text-soft-white mt-0.5">{Number(routeInfo.totalDistance) > 0 ? `${routeInfo.totalDistance} km total` : 'Route distance not available'}</p>
                                                 </div>
                                             </div>
                                         </div>
@@ -306,7 +318,7 @@ const Orders = () => {
 
                                 <div className="grid grid-cols-1 gap-8 relative">
                                     {activeOrders.map((order, idx) => (
-                                        <div key={order._id} className="relative pl-12">
+                                        <div key={order._id} className="relative pl-10 sm:pl-12 min-w-0">
                                             {/* Step Indicator */}
                                             <div className="absolute left-0 top-0 bottom-0 flex flex-col items-center">
                                                 <div className={`w-8 h-8 rounded-full flex items-center justify-center font-black text-[10px] shadow-xl z-10 border-2 ${
@@ -320,7 +332,7 @@ const Orders = () => {
                                             </div>
 
                                             {idx === 0 && (
-                                                <div className="absolute -top-4 left-14 bg-green-500/20 text-green-500 text-[7px] font-bold px-2 py-0.5 rounded border border-green-500/30 uppercase tracking-[0.2em] animate-pulse">
+                                                <div className="absolute -top-3 left-12 sm:left-14 bg-green-500/20 text-green-500 text-[10px] font-bold px-2 py-1 rounded border border-green-500/30 uppercase tracking-wide">
                                                     Current Priority
                                                 </div>
                                             )}
@@ -347,40 +359,40 @@ const Orders = () => {
                         exit={{ opacity: 0, y: -20 }}
                         className="space-y-6"
                     >
-                        <div className="flex items-center justify-between">
-                            <h2 className="text-[10px] font-bold uppercase tracking-[0.3em] text-soft-white/40 flex items-center gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="text-[10px] font-bold uppercase tracking-[0.15em] text-soft-white/40 flex items-center gap-2">
                                 <CheckCircle2 className="w-4 h-4" /> Delivery Logs
                             </h2>
-                            <span className="px-4 py-1.5 rounded-full bg-white/5 border border-white/10 text-[9px] font-bold text-soft-white/60 uppercase tracking-widest">
+                            <span className="dx-badge">
                                 {completedOrders.length} Successful
                             </span>
                         </div>
                         <div className="grid grid-cols-1 gap-6">
                             {completedOrders.length === 0 ? (
-                                <div className="py-24 glass rounded-[2.5rem] border border-dashed border-white/10 flex flex-col items-center justify-center text-center px-6">
+                                <div className="py-14 sm:py-24 glass rounded-[2rem] sm:rounded-[2.5rem] border border-dashed border-white/10 flex flex-col items-center justify-center text-center px-6">
                                     <CheckCircle2 className="w-16 h-16 text-white/5 mb-6" />
                                     <p className="text-sm font-bold text-soft-white">No delivery history yet</p><p className="text-sm text-muted mt-2">Completed deliveries will appear here.</p>
                                 </div>
                             ) : (
                                 completedOrders.map((order) => (
-                                    <div key={order._id} className="glass p-6 rounded-[2rem] border border-white/5 flex flex-col gap-6 group hover:bg-white/[0.04] transition-all duration-500">
-                                        <div className="flex items-center justify-between">
-                                            <div className="flex items-center gap-5">
-                                                <div className="w-14 h-14 rounded-2xl bg-green-500/5 flex items-center justify-center border border-green-500/10">
+                                    <div key={order._id} className="glass p-4 sm:p-6 rounded-[2rem] border border-white/5 flex flex-col gap-5 sm:gap-6 min-w-0 group hover:bg-white/[0.04] transition-all duration-500">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex items-center gap-3 sm:gap-5 min-w-0 flex-1">
+                                                <div className="w-11 h-11 sm:w-14 sm:h-14 shrink-0 rounded-2xl bg-green-500/5 flex items-center justify-center border border-green-500/10">
                                                     <CheckCircle2 className="w-7 h-7 text-green-500" />
                                                 </div>
                                                 <div>
-                                                    <h4 className="text-xl font-bold text-soft-white uppercase tracking-tight">
+                                                    <h4 className="text-lg sm:text-xl font-bold text-soft-white uppercase tracking-tight break-words">
                                                         {order.user?.firstName} {order.user?.lastName}
                                                     </h4>
-                                                    <p className="text-[10px] font-bold text-soft-white/40 uppercase tracking-[0.2em] mt-1">
+                                                    <p className="text-[11px] font-bold text-soft-white/40 uppercase tracking-wide mt-1 break-all">
                                                         ID: {order.orderNumber || order._id.slice(-6).toUpperCase()}
                                                     </p>
                                                 </div>
                                             </div>
-                                            <div className="text-right">
-                                                <p className="text-2xl font-serif font-bold text-gold">Rs. {order.totalPrice}</p>
-                                                <p className="text-[9px] font-bold text-soft-white/40 uppercase tracking-widest mt-2">
+                                            <div className="text-right shrink-0">
+                                                <p className="text-xl sm:text-2xl font-serif font-bold text-gold">Rs. {order.totalPrice}</p>
+                                                <p className="text-xs font-semibold text-muted mt-2">
                                                     {order.deliveredAt ? new Date(order.deliveredAt).toLocaleDateString() : 'Date not recorded'}
                                                 </p>
                                             </div>
@@ -388,16 +400,16 @@ const Orders = () => {
                                         
                                         <div className="h-px bg-gradient-to-r from-transparent via-white/5 to-transparent w-full" />
                                         
-                                        <div className="flex items-center justify-between gap-4">
-                                            <div className="flex items-center gap-3">
+                                        <div className="flex flex-wrap items-center justify-between gap-3">
+                                            <div className="flex items-center gap-3 min-w-0 flex-1">
                                                 <MapPin className="w-4 h-4 text-white/20" />
-                                                <p className="text-sm font-medium text-white/60">
+                                                <p className="text-sm font-medium text-white/60 break-words min-w-0">
                                                     {order.shippingAddress?.area || 'Delivery Complete'}
                                                 </p>
                                             </div>
                                             <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 border border-white/5">
                                                 <Zap size={12} className="text-gold" />
-                                                <span className="text-[10px] font-bold text-soft-white/40 uppercase tracking-widest">Delivery Complete</span>
+                                                <span className="text-[11px] font-bold text-soft-white/40 uppercase tracking-wide">Delivery Complete</span>
                                             </div>
                                         </div>
                                     </div>

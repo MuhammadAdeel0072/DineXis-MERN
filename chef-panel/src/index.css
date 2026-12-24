@@ -24,7 +24,7 @@
     color: var(--color-soft-white);
     font-family: var(--font-sans);
     margin: 0;
-    overflow-x: hidden;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -126,4 +126,37 @@
   background: rgba(220, 20, 60, 0.05);
   backdrop-filter: blur(12px);
   border: 1px solid rgba(220, 20, 60, 0.1);
+}
+
+/* Round 2: form feedback + invalid state (shared dx-* vocabulary) */
+.dx-alert-success {
+  display: flex; gap: .75rem; align-items: flex-start;
+  background: rgba(52,211,153,.08); border: 1px solid rgba(52,211,153,.4);
+  color: var(--color-soft-white); border-radius: .75rem; padding: 1rem;
+}
+.dx-field-error { color: var(--color-error); font-size: .875rem; font-weight: 600; margin-top: .375rem; }
+.dx-hint { color: var(--color-muted); font-size: .875rem; margin-top: .375rem; }
+.dx-input[aria-invalid="true"] { border-color: var(--color-error); }
+.dx-input::placeholder { color: rgba(224,224,224,.55); }
+.dx-btn-danger:hover:not(:disabled) { background: #b30f32; }
+img { max-width: 100%; }
+
+/* Mobile responsiveness pass: root-cause fixes, not masking.
+   overflow-x:clip (not hidden) avoids creating a scroll container,
+   so position:sticky headers keep working. */
+html, body { overflow-x: clip; max-width: 100%; }
+img, video, canvas { max-width: 100%; }
+.dx-input { font-size: 1rem; }
+.dx-badge { max-width: 100%; white-space: normal; text-align: center; overflow-wrap: anywhere; }
+.dx-btn { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
+dialog.dx-card { max-width: calc(100vw - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 767px) {
+  /* Prevent iOS Safari focus zoom on any form control */
+  input, select, textarea { font-size: 16px !important; }
+  .dx-card { padding: 1rem; }
+}
+
+/* Tablet: keep form text at 16px (readability + no iOS focus zoom on iPad) */
+@media (max-width: 1023px) {
+  input, select, textarea { font-size: 16px !important; }
 }

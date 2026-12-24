@@ -21,15 +21,15 @@ const ConfirmDialog = ({ open, title, message, confirmLabel = "Confirm", cancelL
       aria-labelledby="dx-confirm-title"
       aria-describedby="dx-confirm-message"
       onCancel={(e) => { e.preventDefault(); if (!busy) onCancel(); }}
-      className="dx-card w-[calc(100%-2rem)] max-w-md m-auto backdrop:bg-black/70 text-soft-white"
+      className="dx-card w-[calc(100vw-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain m-auto backdrop:bg-black/70 text-soft-white"
     >
-      <h2 id="dx-confirm-title" className="text-lg font-bold mb-2">{title}</h2>
-      <p id="dx-confirm-message" className="text-sm text-muted mb-6">{message}</p>
+      <h2 id="dx-confirm-title" className="text-lg font-bold mb-2 break-words">{title}</h2>
+      <p id="dx-confirm-message" className="text-sm text-muted mb-6 break-words">{message}</p>
       <div className="flex flex-col-reverse sm:flex-row gap-3 sm:justify-end">
-        <button type="button" className="dx-btn dx-btn-ghost" onClick={onCancel} disabled={busy} autoFocus>
+        <button type="button" className="dx-btn dx-btn-ghost flex-1 min-h-[52px]" onClick={onCancel} disabled={busy} autoFocus>
           {cancelLabel}
         </button>
-        <button type="button" className="dx-btn dx-btn-primary" onClick={onConfirm} disabled={busy} aria-busy={busy}>
+        <button type="button" className="dx-btn dx-btn-primary flex-1 min-h-[52px]" onClick={onConfirm} disabled={busy} aria-busy={busy}>
           {busy ? "Working…" : confirmLabel}
         </button>
       </div>

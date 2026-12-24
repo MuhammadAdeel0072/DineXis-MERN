@@ -118,8 +118,8 @@ const Subscription = require('../models/Subscription');
 const getAllSubscriptions = asyncHandler(async (req, res) => {
     const { status, day } = req.query;
     const query = {};
-    if (status) query.status = status;
-    if (day) query['schedule.day'] = day;
+    if (typeof status === 'string' && status) query.status = status;
+    if (typeof day === 'string' && day) query['schedule.day'] = day;
 
     const subscriptions = await Subscription.find(query)
         .populate('user', 'firstName lastName email')

@@ -341,22 +341,22 @@ const MenuManagement = () => {
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div>
           <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Menu <span className="text-gold">Management</span></h1>
-          <p className="text-soft-white/50 mt-1 sm:mt-2 uppercase text-[7px] sm:text-[9px] md:text-[10px] font-bold tracking-[0.2em]">DINEXIS MENU MANAGEMENT</p>
+          <p className="text-muted mt-2 text-sm">Add, edit and organise the dishes customers can order.</p>
         </div>
         <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
           <button
             onClick={() => setIsCategoryModalOpen(true)}
-            className="btn-gold flex items-center justify-center space-x-2 py-3 px-6 rounded-2xl w-full sm:w-auto"
+            className="btn-gold flex items-center justify-center gap-2 min-h-[44px] py-3 px-4 sm:px-6 rounded-2xl w-full sm:w-auto"
           >
             <Plus className="w-5 h-5" />
-            <span className="text-sm font-bold uppercase tracking-widest">Add Category</span>
+            <span className="text-xs sm:text-sm font-bold uppercase tracking-wider sm:tracking-widest break-words">Add Category</span>
           </button>
           <button
             onClick={() => handleOpenModal()}
-            className="btn-gold flex items-center justify-center space-x-2 py-3 px-6 rounded-2xl w-full sm:w-auto"
+            className="btn-gold flex items-center justify-center gap-2 min-h-[44px] py-3 px-4 sm:px-6 rounded-2xl w-full sm:w-auto"
           >
             <Plus className="w-5 h-5" />
-            <span className="text-sm font-bold uppercase tracking-widest">Add Menu Item</span>
+            <span className="text-xs sm:text-sm font-bold uppercase tracking-wider sm:tracking-widest break-words">Add Menu Item</span>
           </button>
         </div>
       </header>
@@ -370,8 +370,8 @@ const MenuManagement = () => {
       )}
 
       <div className="glass rounded-3xl border border-white/5 overflow-hidden">
-        <div className="p-6 border-b border-white/5 bg-white/5">
-          <div className="relative max-w-md">
+        <div className="p-4 sm:p-6 border-b border-white/5 bg-white/5">
+          <div className="relative w-full max-w-md">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gold w-5 h-5 opacity-70" aria-hidden="true" />
             <label htmlFor="menu-search" className="sr-only">Search menu items</label>
             <input
@@ -424,8 +424,8 @@ const MenuManagement = () => {
                           )}
                           <div className="absolute inset-0 bg-gold/10 opacity-0 group-hover/img:opacity-100 transition-opacity rounded-xl sm:rounded-2xl pointer-events-none"></div>
                         </div>
-                        <div>
-                          <p className="font-bold text-soft-white group-hover:text-gold transition-colors text-base sm:text-lg">{item.name}</p>
+                        <div className="min-w-0">
+                          <p className="font-bold text-soft-white group-hover:text-gold transition-colors text-base sm:text-lg break-words">{item.name}</p>
                           <div className="flex flex-wrap gap-1 sm:gap-2 mt-1 sm:mt-2">
                             {item.isVegetarian && <span className="dx-badge dx-badge-success !px-2 !py-0.5">VEG</span>}
                             {item.isSpecial && <span className="dx-badge dx-badge-gold !px-2 !py-0.5">SPECIAL</span>}
@@ -435,15 +435,15 @@ const MenuManagement = () => {
                       </div>
                     </td>
                     <td className="px-4 sm:px-8 py-4 sm:py-6 text-[10px] sm:text-sm">
-                      <span className="text-soft-white/60 font-medium">
+                      <span className="text-soft-white/60 font-medium break-words">
                         {item.category}
                       </span>
                     </td>
                     <td className="px-4 sm:px-8 py-4 sm:py-6 font-bold text-gold text-center text-base sm:text-lg">
                       <div className="flex flex-col items-center gap-1">
-                        <span>Rs. {item.price}</span>
+                        <span className="whitespace-nowrap">Rs. {item.price}</span>
                         {item.hasVariants && item.variants?.length > 0 && (
-                          <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[8px] sm:text-[10px] font-bold bg-gold/10 text-gold border border-gold/20 uppercase tracking-tighter">
+                          <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-gold/10 text-gold border border-gold/20 uppercase tracking-tighter">
                             <Layers className="w-3 h-3" />
                             {item.variants.length} Variants
                           </span>
@@ -495,10 +495,10 @@ const MenuManagement = () => {
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.9, opacity: 0, y: 50 }}
               role="dialog" aria-modal="true" aria-label={editingItem ? 'Edit menu item' : 'New menu item'}
-              className="glass rounded-[32px] w-full max-w-4xl max-h-full overflow-y-auto relative z-10 shadow-[0_32px_128px_rgba(0,0,0,0.5)] border border-white/10"
+              className="glass rounded-[32px] w-[min(56rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] lg:max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain relative z-10 shadow-[0_32px_128px_rgba(0,0,0,0.5)] border border-white/10"
             >
-              <div className="sticky top-0 bg-charcoal p-5 md:p-8 border-b border-white/5 flex items-center justify-between z-20">
-                <h2 className="text-xl md:text-3xl font-serif font-bold text-gold tracking-tighter">
+              <div className="sticky top-0 bg-charcoal p-5 md:p-8 border-b border-white/5 flex items-center justify-between gap-3 z-20">
+                <h2 className="text-xl md:text-3xl font-serif font-bold text-gold tracking-tighter min-w-0 break-words">
                   {editingItem ? 'Edit Menu Item' : 'New Menu Item'}
                 </h2>
                 <button type="button" onClick={handleCloseModal} aria-label="Close" className="btn-close-gold">
@@ -506,15 +506,15 @@ const MenuManagement = () => {
                 </button>
               </div>
 
-              <form onSubmit={handleSubmit} className="p-8 lg:p-12 space-y-10">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
+              <form onSubmit={handleSubmit} className="p-5 sm:p-8 lg:p-12 space-y-8 sm:space-y-10">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-10">
                   <div className="space-y-4 md:col-span-2">
                     <label htmlFor="menu-item-name" className="dx-label">Item Name</label>
                     <input
                       id="menu-item-name"
                       required
                       placeholder="e.g., Truffle-Infused Risotto"
-                      className="w-full px-6 py-4 rounded-2xl bg-white/5 border border-white/10 text-soft-white focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all text-xl"
+                      className="w-full min-w-0 px-4 sm:px-6 py-4 rounded-2xl bg-white/5 border border-white/10 text-soft-white focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all text-lg sm:text-xl"
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     />
@@ -543,7 +543,7 @@ const MenuManagement = () => {
                       step="0.01"
                       required
                       placeholder="0.00"
-                      className="w-full px-6 py-4 rounded-2xl bg-white/5 border border-white/10 font-bold text-gold focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all text-xl"
+                      className="w-full min-w-0 px-4 sm:px-6 py-4 rounded-2xl bg-white/5 border border-white/10 font-bold text-gold focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all text-lg sm:text-xl"
                       value={formData.price}
                       onChange={(e) => setFormData({ ...formData, price: e.target.value })}
                     />
@@ -564,32 +564,32 @@ const MenuManagement = () => {
 
                   <div className="space-y-4 md:col-span-2">
                     <label htmlFor="menu-item-image" className="dx-label">Visual Identity (Image URL)</label>
-                    <div className="flex gap-4 items-center">
+                    <div className="flex gap-3 sm:gap-4 items-center">
                       <input
                         id="menu-item-image"
                         type="url"
                         placeholder="https://images.unsplash.com/..."
-                        className="flex-1 min-w-0 min-h-[44px] px-6 py-4 rounded-2xl bg-white/5 border border-white/10 text-soft-white text-sm focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all"
+                        className="flex-1 min-w-0 min-h-[44px] px-4 sm:px-6 py-4 rounded-2xl bg-white/5 border border-white/10 text-soft-white focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all"
                         value={formData.image}
                         onChange={(e) => setFormData({ ...formData, image: e.target.value })}
                       />
-                      <div className="w-16 h-16 rounded-2xl glass-gold p-1 flex items-center justify-center border border-white/10 overflow-hidden flex-shrink-0">
+                      <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl glass-gold p-1 flex items-center justify-center border border-white/10 overflow-hidden flex-shrink-0">
                         {formData.image ? <img src={formData.image} alt="Menu item preview" onError={(e) => { e.currentTarget.style.display = 'none'; }} className="object-cover w-full h-full rounded-xl" /> : <ImageIcon className="text-gold/30 w-8 h-8" aria-hidden="true" />}
                       </div>
                     </div>
                   </div>
 
-                  <div className="space-y-6 glass p-6 rounded-2xl border border-white/5">
+                  <div className="space-y-6 glass p-4 sm:p-6 rounded-2xl border border-white/5">
                     <label className="text-xs font-bold uppercase tracking-widest text-gold opacity-70 block mb-4">Culinary Traits</label>
                     <div className="flex flex-col gap-5">
-                      <label className="flex items-center space-x-4 cursor-pointer group">
+                      <label className="flex items-center gap-4 min-h-[44px] cursor-pointer group">
                         <div className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${formData.isVegetarian ? 'bg-gold border-gold' : 'border-white/20'}`}>
                           {formData.isVegetarian && <div className="w-2 h-2 bg-charcoal rounded-full"></div>}
                         </div>
                         <input type="checkbox" className="hidden" checked={formData.isVegetarian} onChange={(e) => setFormData({ ...formData, isVegetarian: e.target.checked })} />
                         <span className="text-soft-white/70 group-hover:text-soft-white transition-colors">Vegetarian Mastery</span>
                       </label>
-                      <label className="flex items-center space-x-4 cursor-pointer group">
+                      <label className="flex items-center gap-4 min-h-[44px] cursor-pointer group">
                         <div className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${formData.isSpecial ? 'bg-gold border-gold' : 'border-white/20'}`}>
                           {formData.isSpecial && <div className="w-2 h-2 bg-charcoal rounded-full"></div>}
                         </div>
@@ -599,7 +599,7 @@ const MenuManagement = () => {
                     </div>
                   </div>
 
-                  <div className="space-y-6 glass p-6 rounded-2xl border border-white/5">
+                  <div className="space-y-6 glass p-4 sm:p-6 rounded-2xl border border-white/5">
                     <label className="text-xs font-bold uppercase tracking-widest text-gold opacity-70 block mb-4">Master Metrics</label>
                     <div className="grid grid-cols-1 gap-6">
                       <div className="space-y-2">
@@ -615,10 +615,10 @@ const MenuManagement = () => {
                   </div>
 
                   {/* Product Variations Section */}
-                  <div className="md:col-span-2 space-y-6 glass p-6 rounded-2xl border border-white/5">
-                    <div className="flex items-center justify-between mb-4">
+                  <div className="md:col-span-2 space-y-6 glass p-4 sm:p-6 rounded-2xl border border-white/5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                       <label className="text-xs font-bold uppercase tracking-widest text-gold opacity-70">Product Variations</label>
-                      <label className="flex items-center space-x-3 cursor-pointer group">
+                      <label className="flex items-center gap-3 min-h-[44px] cursor-pointer group">
                         <div className={`w-10 h-5 rounded-full transition-all relative ${formData.hasVariants ? 'bg-gold' : 'bg-white/10'}`}>
                           <div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-all ${formData.hasVariants ? 'left-6' : 'left-1'}`}></div>
                         </div>
@@ -629,7 +629,7 @@ const MenuManagement = () => {
 
                     {formData.hasVariants && (
                       <div className="space-y-4">
-                        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_44px] gap-4 text-[10px] font-black uppercase tracking-widest text-soft-white/30 px-4">
+                        <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_44px] gap-4 text-[10px] font-black uppercase tracking-widest text-soft-white/30 px-4">
                           <span>Variant Name</span>
                           <span>Price (Rs.)</span>
                           <span>Prep Time (min)</span>
@@ -638,11 +638,11 @@ const MenuManagement = () => {
                         {formData.variants.map((variant, idx) => {
                           const isDuplicateName = formData.variants.filter((v, i) => i !== idx && v.name.toLowerCase().trim() === variant.name.toLowerCase().trim() && v.name.trim() !== '').length > 0;
                           return (
-                            <div key={idx} className={`grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_44px] gap-4 items-center bg-white/5 p-3 rounded-xl border transition-all ${isDuplicateName ? 'border-crimson/40' : 'border-white/5'}`}>
+                            <div key={idx} className={`flex flex-col gap-3 sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_44px] sm:gap-4 sm:items-center bg-white/5 p-3 rounded-xl border transition-all ${isDuplicateName ? 'border-crimson/40' : 'border-white/5'}`}>
                               <div className="relative">
                                 <input
                                   aria-label={`Variant ${idx + 1} name`} placeholder="e.g. Small"
-                                  className="bg-transparent border-none text-soft-white focus:outline-none font-bold w-full"
+                                  className="bg-transparent border-none text-soft-white focus:outline-none font-bold w-full min-w-0 max-sm:min-h-[44px] max-sm:px-3 max-sm:rounded-lg max-sm:bg-white/5 max-sm:border max-sm:border-white/10"
                                   value={variant.name}
                                   onChange={(e) => {
                                     const newVariants = [...formData.variants];
@@ -655,7 +655,7 @@ const MenuManagement = () => {
                               <input
                                 type="number"
                                 aria-label={`Variant ${idx + 1} price in rupees`} placeholder="Price"
-                                className="bg-transparent border-none text-gold font-bold focus:outline-none w-full"
+                                className="bg-transparent border-none text-gold font-bold focus:outline-none w-full min-w-0 max-sm:min-h-[44px] max-sm:px-3 max-sm:rounded-lg max-sm:bg-white/5 max-sm:border max-sm:border-white/10"
                                 value={variant.price}
                                 onChange={(e) => {
                                   const newVariants = [...formData.variants];
@@ -666,7 +666,7 @@ const MenuManagement = () => {
                               <input
                                 type="number"
                                 aria-label={`Variant ${idx + 1} prep time in minutes`} placeholder="Min"
-                                className="bg-transparent border-none text-soft-white/60 focus:outline-none text-center w-full"
+                                className="bg-transparent border-none text-soft-white/60 focus:outline-none sm:text-center w-full min-w-0 max-sm:min-h-[44px] max-sm:px-3 max-sm:rounded-lg max-sm:bg-white/5 max-sm:border max-sm:border-white/10"
                                 value={variant.prepTime}
                                 onChange={(e) => {
                                   const newVariants = [...formData.variants];
@@ -685,7 +685,7 @@ const MenuManagement = () => {
                                   setFormData({ ...formData, variants: newVariants });
                                 }}
                                 aria-label={`Remove variant ${variant.name || idx + 1}`}
-                                className="dx-touch inline-flex items-center justify-center p-1.5 text-soft-white/30 hover:text-crimson hover:bg-crimson/10 rounded-lg transition-all"
+                                className="dx-touch inline-flex items-center justify-center self-end sm:self-auto p-1.5 text-soft-white/30 hover:text-crimson hover:bg-crimson/10 rounded-lg transition-all"
                                 title="Remove variant"
                               >
                                 <Trash2 className="w-4 h-4" />
@@ -696,19 +696,19 @@ const MenuManagement = () => {
                         <button
                           type="button"
                           onClick={() => setFormData({ ...formData, variants: [...formData.variants, { name: '', price: '', prepTime: 15 }] })}
-                          className="text-[10px] font-black text-gold/60 hover:text-gold uppercase tracking-[0.2em] pt-2 transition-colors"
+                          className="min-h-[44px] px-2 text-[10px] font-black text-gold/60 hover:text-gold uppercase tracking-[0.2em] transition-colors"
                         >
                           + Add Another Variant
                         </button>
                       </div>
                     )}
                     {!formData.hasVariants && (
-                      <p className="text-[10px] text-soft-white/20">Standard pricing will be used for this item.</p>
+                      <p className="text-xs text-muted">Standard pricing will be used for this item.</p>
                     )}
                   </div>
                 </div>
 
-                <div className="pt-10 flex flex-col-reverse sm:flex-row justify-end gap-4 md:gap-6 sticky bottom-0 bg-charcoal p-5 md:p-8 border-t border-white/5">
+                <div className="flex flex-col-reverse sm:flex-row justify-end gap-3 md:gap-6 sticky bottom-0 z-20 bg-charcoal/95 backdrop-blur -mx-5 -mb-5 px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:-mb-8 sm:px-8 md:p-8 lg:-mx-12 lg:-mb-12 lg:px-12 border-t border-white/5">
                   <button
                     type="button"
                     onClick={handleCloseModal}
@@ -720,7 +720,7 @@ const MenuManagement = () => {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="flex-1 sm:flex-none btn-gold min-h-[44px] px-12 py-3 text-sm md:text-lg flex items-center justify-center gap-3 rounded-2xl"
+                    className="flex-1 sm:flex-none btn-gold min-h-[44px] px-6 sm:px-12 py-3 text-sm md:text-lg flex items-center justify-center gap-3 rounded-2xl"
                   >
                     <Save className="w-5 h-5 md:w-6 md:h-6" aria-hidden="true" />
                     <span>{submitting ? 'SAVING…' : editingItem ? 'UPDATE' : 'CREATE'}</span>
@@ -749,9 +749,9 @@ const MenuManagement = () => {
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.9, opacity: 0, y: 50 }}
               role="dialog" aria-modal="true" aria-label="Manage categories"
-              className="glass rounded-[32px] w-full max-w-2xl max-h-[90vh] overflow-y-auto relative z-10 shadow-[0_32px_128px_rgba(0,0,0,0.5)] border border-white/10"
+              className="glass rounded-[32px] w-[min(42rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] lg:max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain relative z-10 shadow-[0_32px_128px_rgba(0,0,0,0.5)] border border-white/10"
             >
-              <div className="bg-charcoal p-5 md:p-8 border-b border-white/5 flex items-center justify-between sticky top-0 z-20">
+              <div className="bg-charcoal p-5 md:p-8 border-b border-white/5 flex items-center justify-between gap-3 sticky top-0 z-20">
                 <h2 className="text-xl md:text-2xl font-serif font-bold text-gold tracking-tighter">
                   Manage Categories
                 </h2>
@@ -768,9 +768,9 @@ const MenuManagement = () => {
                 </button>
               </div>
 
-              <div className="p-8 space-y-8">
+              <div className="p-5 sm:p-8 space-y-6 sm:space-y-8">
                 {/* Add New Category Section */}
-                <div className="glass p-6 rounded-2xl border border-white/5">
+                <div className="glass p-4 sm:p-6 rounded-2xl border border-white/5">
                   <h3 className="text-sm font-bold uppercase tracking-widest text-gold opacity-70 mb-4">Add New Category</h3>
                   <form onSubmit={handleAddCategory} className="flex flex-col sm:flex-row gap-4">
                     <label htmlFor="new-category-name" className="sr-only">New category name</label>
@@ -778,7 +778,7 @@ const MenuManagement = () => {
                       id="new-category-name"
                       required
                       placeholder="e.g., Appetizers, Desserts"
-                      className="flex-1 min-w-0 min-h-[44px] px-6 py-3 rounded-2xl bg-white/5 border border-white/10 text-soft-white focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all"
+                      className="flex-1 min-w-0 min-h-[44px] px-4 sm:px-6 py-3 rounded-2xl bg-white/5 border border-white/10 text-soft-white focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all"
                       value={newCategoryName}
                       onChange={(e) => setNewCategoryName(e.target.value)}
                     />
@@ -806,7 +806,7 @@ const MenuManagement = () => {
                           initial={{ opacity: 0 }}
                           animate={{ opacity: 1 }}
                           exit={{ opacity: 0 }}
-                          className="py-8 text-center text-soft-white/30  glass p-6 rounded-2xl border border-white/5"
+                          className="dx-empty glass rounded-2xl border border-white/5"
                         >
                           No categories yet. Create one to get started.
                         </motion.div>
@@ -818,9 +818,9 @@ const MenuManagement = () => {
                             initial={{ opacity: 0, x: -20 }}
                             animate={{ opacity: 1, x: 0 }}
                             exit={{ opacity: 0, x: 20 }}
-                            className="glass p-5 rounded-2xl border border-white/5 hover:border-gold/20 transition-all group flex items-center justify-between"
+                            className="glass p-4 sm:p-5 rounded-2xl border border-white/5 hover:border-gold/20 transition-all group flex items-center justify-between gap-3"
                           >
-                            <div className="flex-1">
+                            <div className="flex-1 min-w-0">
                               {editingCategoryId === index ? (
                                 <div className="flex items-center gap-3">
                                   <input
@@ -828,7 +828,7 @@ const MenuManagement = () => {
                                     type="text"
                                     value={editingCategoryName}
                                     onChange={(e) => setEditingCategoryName(e.target.value)}
-                                    className="flex-1 px-4 py-2 rounded-lg bg-white/5 border border-gold/30 text-soft-white focus:outline-none focus:ring-2 focus:ring-gold/30 transition-all"
+                                    className="flex-1 min-w-0 min-h-[44px] px-4 py-2 rounded-lg bg-white/5 border border-gold/30 text-soft-white focus:outline-none focus:ring-2 focus:ring-gold/30 transition-all"
                                     placeholder="Category name"
                                   />
                                   <button
@@ -853,12 +853,12 @@ const MenuManagement = () => {
                                   </button>
                                 </div>
                               ) : (
-                                <div className="flex items-center gap-4">
-                                  <div className="w-10 h-10 rounded-lg bg-gold/10 border border-gold/20 flex items-center justify-center text-gold font-bold text-sm">
+                                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                                  <div className="w-10 h-10 shrink-0 rounded-lg bg-gold/10 border border-gold/20 flex items-center justify-center text-gold font-bold text-sm">
                                     {index + 1}
                                   </div>
-                                  <span className="text-soft-white font-medium group-hover:text-gold transition-colors">{category}</span>
-                                  <span className="text-[10px] text-soft-white/40 font-bold uppercase tracking-tighter ml-auto">
+                                  <span className="text-soft-white font-medium group-hover:text-gold transition-colors min-w-0 break-words">{category}</span>
+                                  <span className="text-[10px] text-soft-white/40 font-bold uppercase tracking-tighter ml-auto shrink-0 whitespace-nowrap">
                                     ({items.filter(item => item.category === category).length} products)
                                   </span>
                                 </div>
@@ -866,7 +866,7 @@ const MenuManagement = () => {
                             </div>
 
                             {editingCategoryId !== index && (
-                              <div className="flex gap-2 ml-4 shrink-0">
+                              <div className="flex gap-2 shrink-0">
                                 <button
                                   type="button"
                                   onClick={() => handleEditCategory(index, category)}
@@ -895,13 +895,13 @@ const MenuManagement = () => {
                 </div>
 
                 {/* Footer Actions */}
-                <div className="flex justify-end pt-4 border-t border-white/5">
+                <div className="sticky bottom-0 z-20 flex justify-end -mx-5 -mb-5 px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:-mb-8 sm:px-8 bg-charcoal/95 backdrop-blur border-t border-white/5">
                   <button
                     onClick={() => {
                       setIsCategoryModalOpen(false);
                       setEditingCategoryId(null);
                     }}
-                    className="px-8 py-3 bg-gold hover:bg-yellow-400 text-charcoal font-bold uppercase tracking-widest text-sm rounded-2xl transition-all"
+                    className="w-full sm:w-auto min-h-[44px] px-8 py-3 bg-gold hover:bg-yellow-400 text-charcoal font-bold uppercase tracking-widest text-sm rounded-2xl transition-all"
                   >
                     Done
                   </button>

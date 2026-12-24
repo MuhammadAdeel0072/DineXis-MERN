@@ -1,207 +1,185 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { getMyOrders } from '../services/orderService';
 import { Link } from 'react-router-dom';
-import { ShoppingBag, Clock, ChevronRight, Package, Calendar, RotateCcw, Loader2 } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { ShoppingBag, Clock, ChevronRight, Package, RotateCcw, Loader2 } from 'lucide-react';
 import { useSocket } from '../context/SocketContext';
 import OrderDetailModal from '../components/OrderDetailModal';
+import { statusLabel } from '../utils/statusLabel';
 import useReorder from '../hooks/useReorder';
+
+const groupOrdersByTime = (orders) => {
+  const now = new Date();
+  const groups = { 'This week': [], 'Last week': [], '2 weeks ago': [], '3 weeks ago': [] };
+  orders.forEach((order) => {
+    const createdAt = new Date(order.createdAt);
+    const diffDays = Math.ceil(Math.abs(now - createdAt) / (1000 * 60 * 60 * 24));
+    if (diffDays <= 7) groups['This week'].push(order);
+    else if (diffDays <= 14) groups['Last week'].push(order);
+    else if (diffDays <= 21) groups['2 weeks ago'].push(order);
+    else if (diffDays <= 28) groups['3 weeks ago'].push(order);
+    else {
+      const monthYear = createdAt.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      if (!groups[monthYear]) groups[monthYear] = [];
+      groups[monthYear].push(order);
+    }
+  });
+  Object.keys(groups).forEach((key) => {
+    if (groups[key].length === 0) delete groups[key];
+  });
+  return groups;
+};
 
 const OrderHistory = ({ hideHeader = false }) => {
   const [orders, setOrders] = useState([]);
-  const [groupedOrders, setGroupedOrders] = useState({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
   const { siteUpdate } = useSocket();
   const { handleReorder, reordering } = useReorder();
 
-  const groupOrdersByTime = (orders) => {
-    const now = new Date();
-    const groups = {
-      'This Week': [],
-      '1 Week Ago': [],
-      '2 Weeks Ago': [],
-      '3 Weeks Ago': [],
-    };
-
-    orders.forEach(order => {
-      const createdAt = new Date(order.createdAt);
-      const diffTime = Math.abs(now - createdAt);
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-      if (diffDays <= 7) {
-        groups['This Week'].push(order);
-      } else if (diffDays <= 14) {
-        groups['1 Week Ago'].push(order);
-      } else if (diffDays <= 21) {
-        groups['2 Weeks Ago'].push(order);
-      } else if (diffDays <= 28) {
-        groups['3 Weeks Ago'].push(order);
-      } else {
-        const monthYear = createdAt.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-        if (!groups[monthYear]) {
-          groups[monthYear] = [];
-        }
-        groups[monthYear].push(order);
-      }
-    });
-
-    Object.keys(groups).forEach(key => {
-      if (groups[key].length === 0 && ['This Week', '1 Week Ago', '2 Weeks Ago', '3 Weeks Ago'].includes(key)) {
-        delete groups[key];
-      }
-    });
-
-    return groups;
-  };
-
-  useEffect(() => {
-    const fetchOrders = async () => {
-      try {
-        setLoading(true);
-        const data = await getMyOrders();
-        const allOrders = data.orders || data || [];
-        const deliveredOrders = allOrders.filter(order => order.status === 'DELIVERED');
-        deliveredOrders.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-        setOrders(deliveredOrders);
-        setGroupedOrders(groupOrdersByTime(deliveredOrders));
-      } catch (err) {
-        console.error('Failed to load order history:', err);
-        toast.error('Failed to load order history');
-        setOrders([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchOrders();
-  }, [siteUpdate]);
-
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'DELIVERED': return 'text-green-400 bg-green-400/10 border-green-400/20';
-      case 'ARRIVED': return 'text-blue-400 bg-blue-400/10 border-blue-400/20';
-      case 'PICKED_UP': return 'text-orange-400 bg-orange-400/10 border-orange-400/20';
-      case 'ACCEPTED': return 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20';
-      case 'ASSIGNED': return 'text-blue-300 bg-blue-300/10 border-blue-300/20';
-      case 'READY_FOR_DELIVERY': return 'text-gold bg-gold/10 border-gold/20';
-      case 'PREPARING': return 'text-orange-300 bg-orange-300/10 border-orange-300/20';
-      case 'PENDING': return 'text-purple-400 bg-purple-400/10 border-purple-400/20';
-      case 'CANCELLED': return 'text-red-400 bg-red-400/10 border-red-400/20';
-      default: return 'text-gray-400 bg-white/5 border-white/10';
+  const fetchOrders = useCallback(async () => {
+    try {
+      setLoading(true);
+      setLoadError(false);
+      const data = await getMyOrders();
+      const allOrders = Array.isArray(data) ? data : data?.orders || [];
+      const delivered = allOrders
+        .filter((order) => order.status === 'DELIVERED')
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      setOrders(delivered);
+    } catch {
+      setOrders([]);
+      setLoadError(true);
+    } finally {
+      setLoading(false);
     }
-  };
+  }, []);
 
-  const handleViewDetails = (order) => {
-    setSelectedOrder(order);
-    setIsModalOpen(true);
-  };
+  useEffect(() => { fetchOrders(); }, [fetchOrders, siteUpdate]);
+
+  const groupedOrders = groupOrdersByTime(orders);
+  const Heading = hideHeader ? 'h2' : 'h1';
 
   return (
-    <div className={`container mx-auto ${hideHeader ? 'px-0 py-0' : 'px-6 py-12'} max-w-6xl`}>
+    <div className={`container mx-auto ${hideHeader ? 'px-4 sm:px-6 py-6' : 'px-4 sm:px-6 py-8 sm:py-12'} max-w-6xl`}>
       {!hideHeader && (
-        <div className="mb-12">
-          <h1 className="text-5xl font-serif font-bold text-white mb-2">Order History</h1>
-          <p className="text-gold/60 font-medium tracking-widest uppercase text-xs">Your Completed Orders</p>
+        <div className="mb-10">
+          <h1 className="text-4xl sm:text-5xl font-serif font-bold text-white mb-2">Order history</h1>
+          <p className="dx-help">Your completed orders. Reorder a favourite or open an order to see its details.</p>
         </div>
       )}
+      {hideHeader && <Heading className="sr-only">Completed orders</Heading>}
 
       {loading ? (
-        <div className="space-y-6">
-          {[...Array(3)].map((_, i) => (
-            <div key={i} className="h-32 bg-white/[0.03] rounded-3xl animate-pulse border border-white/5" />
-          ))}
+        <div role="status" aria-label="Loading order history" className="space-y-4">
+          {[0, 1, 2].map((i) => <div key={i} className="dx-skeleton h-32" />)}
+          <p className="dx-help">Loading your completed orders…</p>
+        </div>
+      ) : loadError ? (
+        <div role="alert" className="dx-alert-error">
+          <p className="flex-1">We could not load your order history. Please check your connection and try again.</p>
+          <button type="button" onClick={fetchOrders} className="dx-btn-ghost shrink-0">Retry</button>
         </div>
       ) : orders.length === 0 ? (
-        <div className={`bg-white/[0.02] border border-white/5 ${hideHeader ? 'p-12' : 'p-20'} rounded-[3rem] text-center backdrop-blur-xl`}>
-          <div className="w-20 h-20 bg-gold/10 rounded-full flex items-center justify-center mx-auto mb-6">
-            <Package className="w-10 h-10 text-gold/40" />
+        <div className="dx-empty">
+          <div className="w-16 h-16 bg-gold/10 rounded-full flex items-center justify-center mx-auto mb-5">
+            <Package className="w-8 h-8 text-gold" aria-hidden="true" />
           </div>
-          <p className="text-xl text-white font-serif mb-6">No completed orders yet</p>
-          <Link to="/menu" className="text-gold font-bold underline underline-offset-8 decoration-gold/30 hover:decoration-gold transition-all text-sm uppercase tracking-widest font-black">
-            Order Now
-          </Link>
+          <h2 className="text-xl text-white font-serif font-bold mb-2">No completed orders yet</h2>
+          <p className="mb-6">Once an order is delivered, it will appear here so you can reorder it easily.</p>
+          <Link to="/menu" className="dx-btn-primary">Browse the menu</Link>
         </div>
       ) : (
-        <div className="space-y-12">
+        <div className="space-y-10">
           {Object.entries(groupedOrders).map(([group, groupOrders]) => (
-            <div key={group} className="space-y-6">
+            <section key={group} aria-label={`Orders from ${group.toLowerCase()}`} className="space-y-4">
               <div className="flex items-center gap-4">
-                <div className="h-px bg-white/10 flex-1"></div>
-                <h3 className="text-xs font-black uppercase tracking-[0.4em] text-gold/40 flex items-center gap-2">
-                  <Calendar size={14} className="opacity-50" /> {group}
-                </h3>
-                <div className="h-px bg-white/10 flex-1"></div>
+                <div className="h-px bg-white/10 flex-1" aria-hidden="true" />
+                <h2 className="text-xs font-black uppercase tracking-[0.3em] text-gold">{group}</h2>
+                <div className="h-px bg-white/10 flex-1" aria-hidden="true" />
               </div>
 
-              <div className="grid grid-cols-1 gap-6">
-                {groupOrders.map((order) => (
-                  <div key={order._id} className="bg-white/[0.02] hover:bg-white/[0.04] border border-white/5 hover:border-gold/20 rounded-[2.5rem] p-6 flex flex-col sm:flex-row items-start sm:items-center gap-6 transition-all duration-300 group">
-                    <div className="flex gap-2 shrink-0">
-                      {order.orderItems.slice(0, 3).map((item, idx) => (
-                        <div key={idx} className="w-14 h-14 rounded-2xl overflow-hidden border border-white/10 shrink-0">
-                          <img src={item.image} alt={item.name} className="w-full h-full object-cover shadow-lg" />
-                        </div>
-                      ))}
-                      {order.orderItems.length > 3 && (
-                        <div className="w-14 h-14 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-xs text-gray-400 font-black shrink-0 shadow-lg">
-                          +{order.orderItems.length - 3}
-                        </div>
-                      )}
-                    </div>
+              <ul className="space-y-4">
+                {groupOrders.map((order) => {
+                  const orderNumber = order.orderNumber || order._id?.slice(-8).toUpperCase();
+                  const items = order.orderItems || [];
+                  return (
+                    <li key={order._id} className="dx-card p-5 sm:p-6 flex flex-col sm:flex-row min-w-0 items-start sm:items-center gap-5">
+                      <div className="flex flex-wrap gap-2 shrink-0 max-w-full" aria-hidden="true">
+                        {items.slice(0, 3).map((item, idx) => (
+                          item.image ? (
+                            <img key={idx} src={item.image} alt="" className="w-14 h-14 rounded-2xl object-cover border border-white/10" />
+                          ) : (
+                            <span key={idx} className="w-14 h-14 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
+                              <Package className="w-5 h-5 text-muted" />
+                            </span>
+                          )
+                        ))}
+                        {items.length > 3 && (
+                          <span className="w-14 h-14 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-xs text-muted font-black">
+                            +{items.length - 3}
+                          </span>
+                        )}
+                      </div>
 
-                    <div className="flex-1 min-w-0 w-full">
-                      <div className="flex flex-wrap items-center gap-3 mb-2">
-                        <span className="text-[10px] font-black uppercase tracking-[0.2em] text-gold/50">Order Number</span>
-                        <h3 className="text-lg font-bold text-white">#{order.orderNumber || order._id.slice(-8).toUpperCase()}</h3>
-                        <div className={`px-3 py-1 rounded-full border text-[9px] font-black uppercase tracking-widest ${getStatusColor(order.status)}`}>
-                          {order.status}
+                      <div className="flex-1 min-w-0 w-full">
+                        <div className="flex flex-wrap items-center gap-3 mb-2">
+                          <h3 className="text-lg font-bold text-white dx-break">Order #{orderNumber}</h3>
+                          <span className="dx-badge dx-badge-success">Status: {statusLabel(order.status)}</span>
+                        </div>
+                        <p className="text-sm text-muted mb-2 dx-break">
+                          {items.map((i) => `${i.qty} × ${i.name}`).join(', ')}
+                        </p>
+                        <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted">
+                          <span className="flex items-center gap-1.5">
+                            <Clock className="w-4 h-4" aria-hidden="true" />
+                            {new Date(order.createdAt).toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <ShoppingBag className="w-4 h-4" aria-hidden="true" />
+                            {items.length} item{items.length === 1 ? '' : 's'}
+                          </span>
+                          <span className="font-bold text-white">
+                            Total: <span className="text-gold">Rs. {order.totalPrice?.toFixed(0) ?? '—'}</span>
+                          </span>
                         </div>
                       </div>
-                      <div className="flex flex-wrap gap-6 text-sm text-gray-400">
-                        <span className="flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-gray-500" />
-                          {new Date(order.createdAt).toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' })}
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                          <ShoppingBag className="w-3.5 h-3.5 text-gray-500" />
-                          {order.orderItems.length} Items
-                        </span>
-                        <span className="font-bold text-white">
-                          Total: <span className="text-gold ml-1">Rs. {order.totalPrice?.toFixed(0)}</span>
-                        </span>
+
+                      <div className="flex flex-wrap gap-3 w-full sm:w-auto">
+                        <button
+                          type="button"
+                          onClick={() => handleReorder(order._id)}
+                          disabled={reordering}
+                          aria-label={`Reorder order ${orderNumber}`}
+                          className="dx-btn-primary flex-1 sm:flex-none"
+                        >
+                          {reordering
+                            ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                            : <RotateCcw className="w-4 h-4" aria-hidden="true" />}
+                          {reordering ? 'Adding…' : 'Reorder'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedOrder(order)}
+                          aria-label={`View details of order ${orderNumber}`}
+                          className="dx-btn-ghost flex-1 sm:flex-none"
+                        >
+                          Details <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                        </button>
                       </div>
-                    </div>
-
-                    <div className="flex flex-shrink-0 gap-3">
-                      <button
-                        onClick={() => handleReorder(order._id)}
-                        disabled={reordering}
-                        className="flex items-center gap-2 bg-gold/10 hover:bg-gold hover:text-charcoal border border-gold/20 hover:border-gold text-gold px-5 py-3.5 rounded-2xl font-bold text-sm transition-all active:scale-95 disabled:opacity-50"
-                      >
-                        {reordering ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
-                        Reorder
-                      </button>
-
-                      <button
-                        onClick={() => handleViewDetails(order)}
-                        className="flex items-center gap-2 bg-white/5 hover:bg-gold hover:text-charcoal border border-white/10 hover:border-gold px-6 py-3.5 rounded-2xl font-bold text-sm transition-all group/btn"
-                      >
-                        Details <ChevronRight className="w-4 h-4 group-hover/btn:translate-x-1 transition-transform" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           ))}
         </div>
       )}
 
       <OrderDetailModal
         order={selectedOrder}
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        isOpen={Boolean(selectedOrder)}
+        onClose={() => setSelectedOrder(null)}
       />
     </div>
   );

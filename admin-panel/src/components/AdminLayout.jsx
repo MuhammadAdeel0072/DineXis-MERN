@@ -28,11 +28,11 @@ const AdminLayout = () => {
   }, [isSidebarOpen]);
 
   return (
-    <div className="flex h-screen max-w-full bg-charcoal text-soft-white selection:bg-gold selection:text-charcoal overflow-hidden relative font-sans">
+    <div className="flex h-dvh w-full max-w-full bg-charcoal text-soft-white selection:bg-gold selection:text-charcoal overflow-hidden relative font-sans">
       <a href="#main" className="dx-skip-link">Skip to main content</a>
 
       {/* Admin header utilities */}
-      <header className="fixed top-0 left-0 right-0 h-20 bg-charcoal/50 backdrop-blur-xl border-b border-white/5 z-40 flex items-center justify-between px-4 sm:px-6 lg:px-10">
+      <header className="fixed top-0 left-0 right-0 h-[calc(5rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] bg-charcoal/50 backdrop-blur-xl border-b border-white/5 z-40 flex items-center justify-between gap-3 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-[max(2.5rem,env(safe-area-inset-left))] lg:pr-[max(2.5rem,env(safe-area-inset-right))]">
         <div className="flex items-center gap-4 min-w-0">
           <button
             ref={toggleRef}
@@ -47,9 +47,9 @@ const AdminLayout = () => {
           </button>
         </div>
 
-        <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+        <div className="flex items-center gap-3 sm:gap-6 min-w-0 shrink-0">
           <NotificationTray />
-          <div className="h-8 w-px bg-white/10" aria-hidden="true" />
+          <div className="h-8 w-px bg-white/10 hidden min-[400px]:block" aria-hidden="true" />
           <div className="flex items-center gap-3">
             <div className="text-right hidden sm:block">
               <p className="text-[10px] font-black uppercase tracking-widest text-gold leading-none pb-1">Operational Mode</p>
@@ -72,7 +72,7 @@ const AdminLayout = () => {
           type="button"
           aria-label="Close navigation menu"
           onClick={() => setIsSidebarOpen(false)}
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm lg:hidden cursor-default"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm lg:hidden cursor-default touch-none overscroll-contain"
         />
       )}
 
@@ -81,7 +81,7 @@ const AdminLayout = () => {
       <main
         id="main"
         tabIndex={-1}
-        className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 md:p-8 lg:p-10 bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.05),transparent)] relative mt-20 transition-all duration-300 focus:outline-none"
+        className="flex-1 min-w-0 overflow-y-auto overflow-x-clip overscroll-contain pt-4 sm:pt-6 md:pt-8 lg:pt-10 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] md:pb-[max(2rem,env(safe-area-inset-bottom))] lg:pb-[max(2.5rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] md:pl-[max(2rem,env(safe-area-inset-left))] md:pr-[max(2rem,env(safe-area-inset-right))] lg:pl-[max(2.5rem,env(safe-area-inset-left))] lg:pr-[max(2.5rem,env(safe-area-inset-right))] bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.05),transparent)] relative mt-[calc(5rem+env(safe-area-inset-top))] transition-all duration-300 focus:outline-none"
       >
         <div className="max-w-7xl mx-auto min-w-0">
           <Outlet />

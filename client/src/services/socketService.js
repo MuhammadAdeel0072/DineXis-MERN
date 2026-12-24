@@ -9,7 +9,7 @@ const createNoopSocket = () => ({
   connect: () => {}, disconnect: () => {},
 });
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || (import.meta.env.DEV ? 'http://localhost:5000' : null);
-const socket = SOCKET_URL ? io(SOCKET_URL, { autoConnect: false }) : createNoopSocket();
+const socket = SOCKET_URL ? io(SOCKET_URL, { autoConnect: false, auth: (cb) => cb({ token: localStorage.getItem('dinexis_token') }), }) : createNoopSocket();
 
 export const connectSocket = (userId) => {
   if (!socket.connected) {

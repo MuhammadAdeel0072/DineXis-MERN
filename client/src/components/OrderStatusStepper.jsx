@@ -1,100 +1,78 @@
-import React from 'react';
-import { motion } from 'framer-motion';
-import { Check, Package, Clock, ShoppingBag, Truck, MapPin, ClipboardCheck, UserCheck } from 'lucide-react';
+import { Check, Package, Clock, Truck, MapPin, UserCheck, XCircle } from 'lucide-react';
 
 const STAGES = [
     { status: 'PREPARING', label: 'Preparing', icon: Clock },
-    { status: 'READY_FOR_DELIVERY', label: 'Dispatch Ready', icon: Package },
-    { status: 'ASSIGNED', label: 'Rider Assigned', icon: UserCheck },
-    { status: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', icon: Truck },
+    { status: 'READY_FOR_DELIVERY', label: 'Ready to go', icon: Package },
+    { status: 'ASSIGNED', label: 'Rider assigned', icon: UserCheck },
+    { status: 'OUT_FOR_DELIVERY', label: 'Out for delivery', icon: Truck },
     { status: 'DELIVERED', label: 'Delivered', icon: MapPin },
 ];
 
-const OrderStatusStepper = ({ currentStatus }) => {
-    // Determine current index, handling fallbacks for transitional statuses
-    const getStatusIndex = (status) => {
-        const normalized = status?.toUpperCase();
-        const stageMap = {
-            'PENDING': 0,
-            'RECEIVED': 0,
-            'CONFIRMED': 0,
-            'PREPARING': 0,
-            'COOKING': 0,
-            'READY_FOR_DELIVERY': 1,
-            'READY': 1,
-            'PACKED': 1,
-            'ASSIGNED': 2,
-            'ACCEPTED': 2,
-            'RIDER_ASSIGNED': 2,
-            'PICKED_UP': 3,
-            'OUT_FOR_DELIVERY': 3,
-            'DISPATCHED': 3,
-            'ARRIVED': 3,
-            'CASH_COLLECTED': 3,
-            'DELIVERED': 4,
-            'COMPLETED': 4
-        };
-        return stageMap[normalized] ?? 0;
-    };
+const STAGE_MAP = {
+    PENDING: 0, RECEIVED: 0, CONFIRMED: 0, PREPARING: 0, COOKING: 0, COOKED: 1,
+    READY_FOR_DELIVERY: 1, READY: 1, PACKED: 1,
+    ASSIGNED: 2, ACCEPTED: 2, RIDER_ASSIGNED: 2,
+    PICKED_UP: 3, OUT_FOR_DELIVERY: 3, DISPATCHED: 3, ARRIVED: 3, CASH_COLLECTED: 3,
+    DELIVERED: 4, COMPLETED: 4,
+};
 
-    const currentIndex = getStatusIndex(currentStatus);
+const OrderStatusStepper = ({ currentStatus }) => {
+    const normalized = currentStatus?.toUpperCase();
+
+    if (normalized === 'CANCELLED') {
+        return (
+            <div role="status" className="dx-alert-error">
+                <XCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
+                <p><strong>This order was cancelled.</strong> If you paid online, please contact the restaurant about your payment.</p>
+            </div>
+        );
+    }
+
+    const currentIndex = STAGE_MAP[normalized] ?? 0;
+    const currentLabel = STAGES[currentIndex].label;
 
     return (
-        <div className="py-12 px-4">
-            <div className="relative flex justify-between">
-                {/* Progress Line */}
-                <div className="absolute top-[22px] left-0 right-0 h-[2px] bg-white/5 z-0">
-                    <motion.div 
-                        initial={{ width: 0 }}
-                        animate={{ width: `${(currentIndex / (STAGES.length - 1)) * 100}%` }}
-                        className="h-full bg-gold shadow-[0_0_15px_rgba(212,175,55,0.4)]"
+        <div className="py-6 sm:py-10 px-0 sm:px-4">
+            <p className="sr-only" role="status">Order status: {currentLabel}. Step {currentIndex + 1} of {STAGES.length}.</p>
+            <ol aria-label="Order progress" className="relative flex justify-between">
+                <li aria-hidden="true" className="absolute top-[22px] left-0 right-0 h-[2px] bg-white/10 z-0 list-none">
+                    <div
+                        className="h-full bg-gold transition-all duration-500"
+                        style={{ width: `${(currentIndex / (STAGES.length - 1)) * 100}%` }}
                     />
-                </div>
-
+                </li>
                 {STAGES.map((stage, idx) => {
                     const isCompleted = idx < currentIndex;
                     const isActive = idx === currentIndex;
                     const Icon = stage.icon;
-
+                    const stateText = isCompleted ? 'completed' : isActive ? 'current step' : 'not yet';
                     return (
-                        <div key={idx} className="relative z-10 flex flex-col items-center gap-4 group">
-                            <motion.div
-                                initial={false}
-                                animate={{
-                                    backgroundColor: isActive || isCompleted ? '#D4AF37' : 'rgba(255,255,255,0.05)',
-                                    scale: isActive ? 1.2 : 1,
-                                    borderColor: isActive ? '#D4AF37' : 'rgba(255,255,255,0.1)'
-                                }}
-                                className={`w-11 h-11 rounded-2xl flex items-center justify-center border-2 transition-all duration-500 ${
-                                    isActive ? 'text-charcoal shadow-[0_0_30px_rgba(212,175,55,0.3)]' : 
-                                    isCompleted ? 'text-charcoal' : 'text-gray-600'
+                        <li
+                            key={stage.status}
+                            aria-current={isActive ? 'step' : undefined}
+                            className="relative z-10 flex flex-1 flex-col items-center gap-2 sm:gap-3 min-w-0 px-0.5"
+                        >
+                            <span
+                                className={`w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-2xl flex items-center justify-center border-2 ${
+                                    isActive || isCompleted
+                                        ? 'bg-gold border-gold text-charcoal'
+                                        : 'bg-surface-2 border-white/10 text-muted'
                                 }`}
                             >
-                                {isCompleted ? (
-                                    <Check className="w-5 h-5 stroke-[3]" />
-                                ) : (
-                                    <Icon className="w-5 h-5" />
-                                )}
-                            </motion.div>
-                            
-                            <div className="text-center">
-                                <p className={`text-[10px] font-bold uppercase tracking-[0.2em] transition-colors duration-500 ${
-                                    isActive ? 'text-white' : isCompleted ? 'text-gold/60' : 'text-gray-600'
-                                }`}>
-                                    {stage.label}
-                                </p>
-                            </div>
-
-                            {isActive && (
-                                <motion.div 
-                                    layoutId="active-glow"
-                                    className="absolute -inset-4 bg-gold/10 blur-2xl rounded-full -z-10"
-                                />
-                            )}
-                        </div>
+                                {isCompleted
+                                    ? <Check className="w-5 h-5 stroke-[3]" aria-hidden="true" />
+                                    : <Icon className="w-5 h-5" aria-hidden="true" />}
+                            </span>
+                            <span className={`text-center text-[11px] font-bold uppercase tracking-normal sm:tracking-wide dx-break leading-tight ${
+                                isActive ? 'text-white' : isCompleted ? 'text-gold' : 'text-muted'
+                            }`}>
+                                {stage.label}
+                                <span className="sr-only"> ({stateText})</span>
+                            </span>
+                        </li>
                     );
                 })}
-            </div>
+            </ol>
         </div>
     );
 };

@@ -12,6 +12,7 @@ import StaffManagement from './pages/StaffManagement';
 import UserManagement from './pages/UserManagement';
 import ReportManagement from './pages/ReportManagement';
 import MealSchedule from './pages/MealSchedule';
+import SubscriptionManagement from './pages/SubscriptionManagement';
 import Login from './pages/Login';
 import StaffSetup from './pages/StaffSetup';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -21,7 +22,7 @@ const ProtectedRoute = ({ children }) => {
   const { isSignedIn, isLoaded } = useAuth();
 
   if (!isLoaded) return (
-    <div className="min-h-screen bg-[#0f1115] flex items-center justify-center">
+    <div className="min-h-dvh bg-[#0f1115] flex items-center justify-center p-4">
       <div className="w-10 h-10 border-3 border-gold border-t-transparent rounded-full animate-spin"></div>
     </div>
   );
@@ -35,7 +36,7 @@ function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <Toaster position="top-right" />
+        <Toaster position="top-right" containerStyle={{ top: 'calc(env(safe-area-inset-top) + 1rem)', left: '1rem', right: '1rem' }} toastOptions={{ style: { maxWidth: 'min(350px, calc(100vw - 2rem))', overflowWrap: 'break-word' } }} />
         <BrowserRouter basename={import.meta.env.BASE_URL}>
           <Routes>
             <Route path="/login" element={<Login />} />
@@ -56,6 +57,7 @@ function App() {
               <Route path="/staff" element={<StaffManagement />} />
               <Route path="/users" element={<UserManagement />} />
               <Route path="/reports" element={<ReportManagement />} />
+              <Route path="/subscriptions" element={<SubscriptionManagement />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" />} />

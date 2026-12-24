@@ -33,7 +33,7 @@ const ActiveOrders = () => {
         setBusyId(id);
         try {
             await startCookingOrder(id);
-            toast.success("Cooking Started! 🔥");
+            toast.success('Cooking started.');
         } catch (error) {
             toast.error("Failed to start cooking.");
             console.error(error);
@@ -45,7 +45,7 @@ const ActiveOrders = () => {
         setBusyId(id);
         try {
             await markOrderReady(id);
-            toast.success("Successfully Order is Ready! ✅");
+            toast.success('Order marked ready.');
         } catch (error) {
             toast.error("Failed to mark order as ready.");
             console.error(error);
@@ -53,7 +53,7 @@ const ActiveOrders = () => {
     };
 
     if (loading) return (
-        <div role="status" aria-label="Loading active orders" className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div role="status" aria-label="Loading active orders" className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-8">
             {[0,1,2,3].map(i => <div key={i} className="dx-skeleton h-72" />)}
         </div>
     );
@@ -70,17 +70,17 @@ const ActiveOrders = () => {
     );
 
     return (
-        <div className="space-y-10 pb-20">
+        <div className="space-y-6 md:space-y-10">
             <header className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div>
-                    <h1 className="text-4xl font-serif font-black mb-1 tracking-tighter">
+                    <h1 className="text-3xl sm:text-4xl font-serif font-black mb-1 tracking-tighter break-words">
                         Live <span className="text-gold ml-1">Orders Queue</span>
                     </h1>
-                    <p className="text-soft-white/40 tracking-[0.2em] uppercase text-[10px] font-bold italic">Awaiting Preparation</p>
+                    <p className="text-muted text-sm">Orders waiting to be cooked or being prepared.</p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-4">
-                    <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
+                <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+                    <div className="flex w-full sm:w-auto bg-white/5 p-1 rounded-xl border border-white/10" role="group" aria-label="Filter orders">
                         {[
                             { id: 'all', label: 'All Orders' },
                             { id: 'progress', label: 'Progress' },
@@ -91,7 +91,7 @@ const ActiveOrders = () => {
                                 key={f.id}
                                 onClick={() => setFilter(f.id)}
                                 aria-pressed={filter === f.id}
-                                className={`min-h-[48px] px-4 py-2 rounded-lg text-[11px] font-black uppercase tracking-widest transition-all ${filter === f.id ? 'bg-gold text-charcoal shadow-lg' : 'text-muted hover:text-soft-white'
+                                className={`flex-1 sm:flex-none min-h-[52px] px-2 sm:px-4 py-2 rounded-lg text-[11px] font-black uppercase tracking-wide transition-all ${filter === f.id ? 'bg-gold text-charcoal shadow-lg' : 'text-muted hover:text-soft-white'
                                     }`}
                             >
                                 {f.label}
@@ -99,20 +99,20 @@ const ActiveOrders = () => {
                         ))}
                     </div>
 
-                    <div className="flex items-center gap-2 px-4 py-2 bg-gold/10 text-gold rounded-xl border border-gold/20 text-[10px] font-bold uppercase tracking-widest">
-                        <Activity className="w-4 h-4 animate-pulse" />
-                        Queue: {filteredOrders?.length || 0}
-                    </div>
+                    <span className="dx-badge dx-badge-gold" role="status">
+                        <Activity className="w-4 h-4" aria-hidden="true" />
+                        {filteredOrders?.length || 0} in queue
+                    </span>
                 </div>
             </header>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 md:gap-8">
                 <AnimatePresence mode="popLayout">
                     {filteredOrders.length === 0 ? (
                         <motion.div
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
-                            className="col-span-full py-20 text-center glass rounded-[3rem] border border-white/5"
+                            className="col-span-full py-12 sm:py-20 px-4 text-center glass rounded-[2rem] sm:rounded-[3rem] border border-white/5"
                         >
                             <ChefHat className="w-16 h-16 text-gold/40 mx-auto mb-6" aria-hidden="true" />
                             <h2 className="text-2xl font-serif text-soft-white uppercase tracking-widest">No Active Orders</h2>

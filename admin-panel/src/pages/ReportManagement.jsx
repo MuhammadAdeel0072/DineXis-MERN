@@ -1,16 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
     FileText,
     Download,
     Calendar,
     TrendingUp,
     Users,
-    Package,
     DollarSign,
     RefreshCcw,
-    ChevronDown,
-    ChevronLeft,
-    ChevronRight
+    ChevronDown
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import api, { socket } from '../services/api';
@@ -33,10 +30,18 @@ const ReportManagement = () => {
     });
     const [reportData, setReportData] = useState(null);
     const [loading, setLoading] = useState(false);
+    const [loadError, setLoadError] = useState('');
+    const [exporting, setExporting] = useState('');
 
-    const fetchReportData = async (reset = false) => {
+    const dateError = dateRange.startDate && dateRange.endDate && dateRange.endDate < dateRange.startDate
+        ? 'End date must be on or after the start date.'
+        : '';
+
+    const fetchReportData = useCallback(async (reset = false) => {
+        if (dateError) return;
         if (reset) setReportData(null);
         setLoading(true);
+        setLoadError('');
         // Do not reset reportData here to avoid flickering during real-time updates
 
         try {
@@ -45,17 +50,16 @@ const ReportManagement = () => {
             setReportData(data);
         } catch (error) {
             console.error('Fetch Error:', error);
+            setLoadError('This report could not be loaded. Check your connection and try again.');
         } finally {
             setLoading(false);
         }
-    };
+    }, [reportType, dateRange, dateError]);
 
     useEffect(() => {
         fetchReportData(true); // Reset data when reportType changes
 
-        // 📡 Real-time Synchronization Listeners
         const handleLiveUpdate = () => {
-            console.log('📡 Real-time update detected. Refreshing intelligence data...');
             fetchReportData(false); // Don't reset for real-time updates
         };
 
@@ -68,14 +72,16 @@ const ReportManagement = () => {
             socket.off('adminAction', handleLiveUpdate);
             socket.off('inventoryAlert', handleLiveUpdate);
         };
-    }, [reportType, dateRange.startDate, dateRange.endDate]);
+    }, [fetchReportData]);
 
     const handleExport = async (format) => {
+        if (exporting || dateError) return;
+        setExporting(format);
         try {
             const endpoint = `/reports/export/${reportType}/${format}`;
             const params = dateRange;
 
-            toast.loading(`Preparing ${format.toUpperCase()} report...`, { id: 'export-toast' });
+            toast.loading(`Preparing your ${format === 'excel' ? 'Excel' : 'PDF'} report...`, { id: 'export-toast' });
 
             const response = await api.get(endpoint, {
                 params,
@@ -88,7 +94,7 @@ const ReportManagement = () => {
 
             if (contentDisposition) {
                 const fileNameMatch = contentDisposition.match(/filename=(.+)/);
-                if (fileNameMatch) fileName = fileNameMatch[1];
+                if (fileNameMatch) fileName = fileNameMatch[1].replace(/["']/g, '').trim();
             }
 
             const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -100,10 +106,12 @@ const ReportManagement = () => {
             link.remove();
             window.URL.revokeObjectURL(url);
 
-            toast.success(`${format.toUpperCase()} report downloaded successfully`, { id: 'export-toast' });
+            toast.success(`${format === 'excel' ? 'Excel' : 'PDF'} report downloaded.`, { id: 'export-toast' });
         } catch (error) {
             console.error('Export Error:', error);
-            toast.error('Export Protocol Jammed: Authorization required or server error', { id: 'export-toast' });
+            toast.error('The report could not be exported. Check your connection and try again.', { id: 'export-toast' });
+        } finally {
+            setExporting('');
         }
     };
 
@@ -115,18 +123,27 @@ const ReportManagement = () => {
     ];
 
     const renderContent = () => {
-        if (loading) return (
-            <div className="flex items-center justify-center py-40">
-                <RefreshCcw className="w-10 h-10 text-gold animate-spin" />
+        if (loading && !reportData) return (
+            <div role="status" aria-label="Loading report" className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    {[0, 1, 2].map((i) => <div key={i} className="dx-skeleton h-36" />)}
+                </div>
+                <div className="dx-skeleton h-64" />
+                <span className="sr-only">Loading report…</span>
             </div>
         );
 
-        if (!reportData) return <div className="text-center py-20 text-soft-white/20 uppercase tracking-widest text-xs">No Data Available</div>;
+        if (!reportData) return (
+            <div className="dx-empty glass rounded-3xl border border-white/5">
+                <p className="font-bold text-soft-white">No report data for this period</p>
+                <p className="text-sm mt-2">Try a wider date range, or choose “All time”.</p>
+            </div>
+        );
 
         switch (reportType) {
             case 'sales':
                 return (
-                    <div className="space-y-10">
+                    <div className="space-y-6 md:space-y-10">
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                             <KPI data={reportData.totalSales} label="Total Sales" format="Rs. " color="text-emerald-400" />
                             <KPI data={reportData.orderCount} label="Orders" color="text-gold" />
@@ -136,13 +153,13 @@ const ReportManagement = () => {
                         {/* Payment Breakdown */}
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                             {Object.entries(reportData.paymentBreakdown || {}).map(([method, stats]) => (
-                                <div key={method} className="bg-white/5 border border-white/5 p-4 rounded-2xl flex justify-between items-center">
-                                    <div className="space-y-1">
-                                        <p className="text-[10px] uppercase font-black text-soft-white/30">{method}</p>
+                                <div key={method} className="bg-white/5 border border-white/5 p-4 rounded-2xl flex justify-between items-center gap-3 min-w-0">
+                                    <div className="space-y-1 min-w-0">
+                                        <p className="text-xs uppercase font-black text-muted break-words">{method}</p>
                                         <p className="text-sm font-bold text-soft-white">{stats.count} Orders</p>
                                     </div>
-                                    <div className="text-right">
-                                        <p className="text-xs font-bold text-emerald-400">Rs. {stats.total.toLocaleString()}</p>
+                                    <div className="text-right shrink-0">
+                                        <p className="text-xs font-bold text-emerald-400 break-words">Rs. {stats.total.toLocaleString()}</p>
                                     </div>
                                 </div>
                             ))}
@@ -150,7 +167,7 @@ const ReportManagement = () => {
 
                         <Table
                             headers={['Order ID', 'Date', 'Customer', 'Amount', 'Method', 'Status']}
-                            rows={Array.isArray(reportData.orders) ? reportData.orders.map(o => [o.orderNumber, new Date(o.createdAt).toLocaleDateString(), o.customerName || 'Guest', `Rs. ${o.totalPrice}`, o.paymentMethod, o.isPaid ? 'PAID' : 'PENDING']) : []}
+                            rows={Array.isArray(reportData.orders) ? reportData.orders.map(o => [o.orderNumber, new Date(o.createdAt).toLocaleDateString(), o.customerName || 'Guest', `Rs. ${o.totalPrice}`, o.paymentMethod, o.isPaid ? 'Paid' : 'Pending']) : []}
                         />
                     </div>
                 );
@@ -172,7 +189,7 @@ const ReportManagement = () => {
 
             case 'finance':
                 return (
-                    <div className="space-y-10">
+                    <div className="space-y-6 md:space-y-10">
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                             <KPI data={reportData.totalIncome} label="Income" format="Rs. " color="text-emerald-400" />
                             <KPI data={reportData.totalExpenses} label="Expenses" format="Rs. " color="text-crimson" />
@@ -186,7 +203,7 @@ const ReportManagement = () => {
                 );
             case 'daily':
                 return (
-                    <div className="space-y-10">
+                    <div className="space-y-6 md:space-y-10">
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                             <KPI data={reportData.totalOrders} label="Orders" />
                             <KPI data={reportData.totalSales} label="Sales" format="Rs. " color="text-emerald-400" />
@@ -196,8 +213,8 @@ const ReportManagement = () => {
                         <Table
                             headers={['Ref Name', 'Amount', 'Type']}
                             rows={[
-                                ...(Array.isArray(reportData.orders) ? reportData.orders.map(o => [o.number, `Rs. ${o.amount}`, 'REVENUE']) : []),
-                                ...(Array.isArray(reportData.expenses) ? reportData.expenses.map(e => [e.title, `Rs. ${e.amount}`, 'EXPENSE']) : [])
+                                ...(Array.isArray(reportData.orders) ? reportData.orders.map(o => [o.number, `Rs. ${o.amount}`, 'Income']) : []),
+                                ...(Array.isArray(reportData.expenses) ? reportData.expenses.map(e => [e.title, `Rs. ${e.amount}`, 'Expense']) : [])
                             ]}
                         />
                     </div>
@@ -212,76 +229,111 @@ const ReportManagement = () => {
             variants={containerVariants} 
             initial="hidden" 
             animate="visible" 
-            className="max-w-6xl mx-auto pt-2 pb-10 px-4 space-y-10"
+            className="max-w-6xl mx-auto pt-2 pb-6 md:pb-10 px-0 sm:px-4 space-y-6 md:space-y-10"
         >
             {/* Heading - Left Aligned for consistency */}
             <motion.div variants={itemVariants} className="text-left space-y-1">
-                <h1 className="text-4xl font-serif font-black tracking-tighter text-soft-white uppercase">REPORTS <span className="text-gold">CENTER</span></h1>
-                <p className="text-soft-white/30 text-[10px] font-bold uppercase tracking-[0.4em] ml-1">System Reports</p>
+                <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black tracking-tighter text-soft-white">Reports <span className="text-gold">Centre</span></h1>
+                <p className="text-muted text-sm mt-2">Sales, staff, finance and daily closing reports. Pick a report and date range, then export if needed.</p>
             </motion.div>
 
             {/* Tab Navigation - Updated to match Staff Management */}
-            <motion.div variants={itemVariants} className="flex flex-wrap gap-2">
+            <motion.div variants={itemVariants} className="flex flex-wrap gap-2" role="group" aria-label="Report type">
                 {tabs.map(tab => (
                     <button
                         key={tab.id}
+                        type="button"
+                        aria-pressed={reportType === tab.id}
                         onClick={() => setReportType(tab.id)}
-                        className={`flex items-center gap-3 px-6 py-3.5 rounded-xl text-base font-bold transition-all duration-300 border ${reportType === tab.id
+                        className={`flex items-center justify-center sm:justify-start gap-2 sm:gap-3 min-h-[44px] flex-1 basis-[calc(50%-0.25rem)] sm:flex-none sm:basis-auto px-3 sm:px-6 py-3.5 rounded-xl text-sm sm:text-base font-bold transition-all duration-300 border ${reportType === tab.id
                             ? 'bg-gold/10 text-gold border-gold/20 shadow-[0_0_20px_rgba(212,175,55,0.15)]'
                             : 'text-soft-white/50 border-white/5 hover:bg-white/5 hover:text-soft-white/80'
                             }`}
                     >
-                        <tab.icon className="w-5 h-5" />
-                        <span>{tab.name}</span>
+                        <tab.icon className="w-5 h-5 shrink-0" aria-hidden="true" />
+                        <span className="break-words">{tab.name}</span>
                     </button>
                 ))}
             </motion.div>
 
             {/* Simple Actions Row */}
-            <motion.div variants={itemVariants} className="flex flex-col md:flex-row justify-between items-center gap-6 bg-white/5 p-6 rounded-3xl border border-white/5">
-                <div className="flex items-center gap-4 flex-wrap">
+            <motion.div variants={itemVariants} className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-5 md:gap-6 bg-white/5 p-4 sm:p-6 rounded-3xl border border-white/5">
+                <div className="flex items-center gap-3 sm:gap-4 flex-wrap w-full md:w-auto min-w-0">
                     <button
+                        type="button"
+                        aria-pressed={!dateRange.startDate && !dateRange.endDate}
                         onClick={() => setDateRange({ startDate: '', endDate: '' })}
-                        className={`text-[10px] font-black uppercase tracking-widest px-4 py-2 rounded-xl border transition-all ${!dateRange.startDate && !dateRange.endDate ? 'bg-gold/10 text-gold border-gold/20' : 'border-white/10 text-soft-white/40 hover:border-gold/30 hover:text-gold'}`}
+                        className={`min-h-[44px] text-xs font-black uppercase tracking-widest px-4 py-2 rounded-xl border transition-all ${!dateRange.startDate && !dateRange.endDate ? 'bg-gold/10 text-gold border-gold/20' : 'border-white/10 text-muted hover:border-gold/30 hover:text-gold'}`}
                     >
-                        All Time
+                        All time
                     </button>
 
                     <div className="h-4 w-px bg-white/10 hidden md:block" />
 
-                    <div className="flex items-center gap-3">
-                        <Calendar className="w-4 h-4 text-white" />
+                    <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-[10rem]">
+                        <Calendar className="w-4 h-4 shrink-0 text-gold" aria-hidden="true" />
+                        <label htmlFor="report-start-date" className="text-xs font-bold text-muted">From</label>
                         <input
+                            id="report-start-date"
                             type="date"
-                            className="bg-transparent text-xs text-soft-white border-b border-white/10 py-1 outline-none focus:border-gold transition-colors [color-scheme:dark]"
+                            aria-invalid={dateError ? true : undefined}
+                            aria-describedby={dateError ? 'report-date-error' : undefined}
+                            className="dx-input !w-full min-w-0 !min-h-[44px] !py-2 !px-3 [color-scheme:dark]"
                             value={dateRange.startDate}
                             onChange={e => setDateRange({ ...dateRange, startDate: e.target.value })}
                         />
                     </div>
-                    <span className="text-soft-white/20 text-xs">to</span>
-                    <input
-                        type="date"
-                        className="bg-transparent text-xs text-soft-white border-b border-white/10 py-1 outline-none focus:border-gold transition-colors [color-scheme:dark]"
-                        value={dateRange.endDate}
-                        onChange={e => setDateRange({ ...dateRange, endDate: e.target.value })}
-                    />
+                    <span className="text-muted text-xs" aria-hidden="true">to</span>
+                    <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-[10rem]">
+                        <label htmlFor="report-end-date" className="text-xs font-bold text-muted">To</label>
+                        <input
+                            id="report-end-date"
+                            type="date"
+                            min={dateRange.startDate || undefined}
+                            aria-invalid={dateError ? true : undefined}
+                            aria-describedby={dateError ? 'report-date-error' : undefined}
+                            className="dx-input !w-full min-w-0 !min-h-[44px] !py-2 !px-3 [color-scheme:dark]"
+                            value={dateRange.endDate}
+                            onChange={e => setDateRange({ ...dateRange, endDate: e.target.value })}
+                        />
+                    </div>
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex gap-2 w-full md:w-auto shrink-0">
                     <button
+                        type="button"
                         onClick={() => handleExport('pdf')}
-                        className="flex items-center gap-2 px-6 py-3 bg-crimson/10 border border-crimson/20 text-crimson rounded-xl text-xs font-bold hover:bg-crimson/20 transition-all"
+                        disabled={Boolean(exporting) || Boolean(dateError)}
+                        aria-busy={exporting === 'pdf' || undefined}
+                        aria-label="Download this report as a PDF"
+                        className="flex flex-1 md:flex-none items-center justify-center gap-2 min-h-[44px] px-4 sm:px-6 py-3 bg-crimson/10 border border-crimson/20 text-crimson rounded-xl text-xs font-bold hover:bg-crimson/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                        <Download className="w-4 h-4" /> PDF
+                        <Download className="w-4 h-4" aria-hidden="true" /> {exporting === 'pdf' ? 'Preparing…' : 'PDF'}
                     </button>
                     <button
+                        type="button"
                         onClick={() => handleExport('excel')}
-                        className="flex items-center gap-2 px-6 py-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs font-bold hover:bg-emerald-500/20 transition-all"
+                        disabled={Boolean(exporting) || Boolean(dateError)}
+                        aria-busy={exporting === 'excel' || undefined}
+                        aria-label="Download this report as an Excel file"
+                        className="flex flex-1 md:flex-none items-center justify-center gap-2 min-h-[44px] px-4 sm:px-6 py-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs font-bold hover:bg-emerald-500/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                        <FileText className="w-4 h-4" /> EXCEL
+                        <FileText className="w-4 h-4" aria-hidden="true" /> {exporting === 'excel' ? 'Preparing…' : 'Excel'}
                     </button>
                 </div>
             </motion.div>
+
+            {dateError && (
+                <p id="report-date-error" role="alert" className="dx-alert-error !py-3 text-sm">{dateError}</p>
+            )}
+            {loadError && (
+                <div className="dx-alert-error" role="alert">
+                    <p className="flex-1 text-sm">{loadError}</p>
+                    <button type="button" onClick={() => fetchReportData(true)} className="dx-btn-ghost shrink-0">
+                        <RefreshCcw className="w-4 h-4" aria-hidden="true" /> Try again
+                    </button>
+                </div>
+            )}
 
             {/* Main Content Area */}
             <div className="animate-in fade-in slide-in-from-bottom-5 duration-700">
@@ -293,11 +345,11 @@ const ReportManagement = () => {
 
 // Reusable KPI Component (Simple & Large)
 const KPI = ({ data, label, format = '', color = 'text-soft-white' }) => (
-    <div className="flex flex-col items-center justify-center p-8 bg-white/5 rounded-3xl border border-white/5">
-        <p className="text-[10px] uppercase tracking-[0.2em] font-black text-soft-white/30 mb-2">{label}</p>
-        <h3 className={`text-4xl font-sans font-bold ${color}`}>
-            {format}{data?.toLocaleString() || '0'}
-        </h3>
+    <div className="flex flex-col items-center justify-center p-5 sm:p-8 bg-white/5 rounded-3xl border border-white/5 min-w-0">
+        <p className="text-xs uppercase tracking-[0.2em] font-black text-muted mb-2">{label}</p>
+        <p className={`text-2xl sm:text-4xl font-sans font-bold break-words text-center max-w-full ${color}`}>
+            {format}{(data ?? 0).toLocaleString()}
+        </p>
     </div>
 );
 
@@ -315,17 +367,19 @@ const Table = ({ headers, rows }) => {
 
     return (
         <div className="glass rounded-2xl border border-white/5 overflow-hidden shadow-2xl">
-            <div className="overflow-x-auto">
-                <table className="w-full text-left min-w-max border-separate border-spacing-0">
+            <div className="dx-table-wrap">
+                <table className="w-full text-left border-separate border-spacing-0">
+                    <caption className="sr-only">Report details</caption>
                     <thead>
                         <tr className="bg-[#1A1A1A]">
                             {headers.map((h, i) => {
                                 const hLower = String(h).toLowerCase();
                                 const isPrimary = hLower.includes('name') || hLower.includes('title') || hLower.includes('customer') || hLower.includes('item');
                                 return (
-                                    <th 
+                                    <th
+                                        scope="col"
                                         key={i} 
-                                        className={`text-left py-6 px-8 text-sm font-black uppercase tracking-[0.2em] text-gold border-b border-white/5 ${i === 0 ? 'rounded-tl-2xl' : ''} ${i === headers.length - 1 ? 'rounded-tr-2xl' : ''} ${!isPrimary ? 'whitespace-nowrap' : 'min-w-[150px]'}`}
+                                        className={`text-left py-4 sm:py-6 px-4 sm:px-8 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold border-b border-white/5 ${i === 0 ? 'rounded-tl-2xl' : ''} ${i === headers.length - 1 ? 'rounded-tr-2xl' : ''} ${!isPrimary ? 'whitespace-nowrap' : 'min-w-[150px]'}`}
                                     >
                                         {h}
                                     </th>
@@ -340,7 +394,7 @@ const Table = ({ headers, rows }) => {
                                     const hLower = String(headers[j] || '').toLowerCase();
                                     const isPrimary = hLower.includes('name') || hLower.includes('title') || hLower.includes('customer') || hLower.includes('item');
                                     return (
-                                        <td key={j} className={`px-8 py-6 text-[13px] font-medium text-soft-white group-hover:text-gold transition-colors ${!isPrimary ? 'whitespace-nowrap' : 'break-words min-w-[150px] leading-relaxed'}`}>
+                                        <td key={j} className={`px-4 sm:px-8 py-4 sm:py-6 text-[13px] font-medium text-soft-white group-hover:text-gold transition-colors ${!isPrimary ? 'whitespace-nowrap' : 'break-words min-w-[150px] leading-relaxed'}`}>
                                             {cell}
                                         </td>
                                     );
@@ -349,7 +403,7 @@ const Table = ({ headers, rows }) => {
                         ))}
                         {currentRows.length === 0 && (
                             <tr>
-                                <td colSpan={headers.length} className="px-8 py-16 text-center text-xs uppercase font-black tracking-[0.3em] text-soft-white/10">No data found in selected range</td>
+                                <td colSpan={headers.length} className="dx-empty">No entries in the selected date range. Try a wider range or “All time”.</td>
                             </tr>
                         )}
                     </tbody>
@@ -358,38 +412,41 @@ const Table = ({ headers, rows }) => {
 
             {/* Pagination */}
             {totalRecords > 0 && (
-                <div className="flex flex-col sm:flex-row items-center justify-between px-6 py-4 border-t border-white/5 gap-4 bg-[#1A1A1A]">
+                <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center sm:justify-between px-4 sm:px-6 py-4 border-t border-white/5 gap-4 bg-[#1A1A1A]">
                     <div className="flex items-center gap-3">
-                        <span className="text-[11px] font-bold text-soft-white/40 uppercase tracking-widest">Show</span>
+                        <label htmlFor="report-page-size" className="text-xs font-bold text-muted uppercase tracking-widest">Show</label>
                         <div className="relative group">
                             <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-gold/60 pointer-events-none" />
-                            <select 
+                            <select
+                                id="report-page-size"
                                 value={limit} 
                                 onChange={e => setLimit(Number(e.target.value))}
-                                className="bg-charcoal border border-white/10 rounded-lg pl-3 pr-8 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-gold/40 hover:border-white/20 transition-all cursor-pointer appearance-none"
+                                className="bg-charcoal border border-white/10 rounded-lg pl-3 pr-8 min-h-[44px] text-xs font-bold text-white focus:outline-none focus:border-gold/40 hover:border-white/20 transition-all cursor-pointer appearance-none"
                             >
                                 {[5, 10, 25, 50].map(size => (
                                     <option key={size} value={size} className="bg-black text-white">{size}</option>
                                 ))}
                             </select>
                         </div>
-                        <span className="text-[11px] font-bold text-soft-white/40 uppercase tracking-widest">entries</span>
+                        <span className="text-xs font-bold text-muted uppercase tracking-widest">entries</span>
                     </div>
                     
-                    <div className="text-[11px] font-bold text-soft-white/40 uppercase tracking-widest">
+                    <div className="text-xs font-bold text-muted uppercase tracking-widest text-center break-words">
                         Showing {Math.min((page - 1) * limit + 1, totalRecords)}–{Math.min(page * limit, totalRecords)} of <span className="text-white">{totalRecords}</span> entries
                     </div>
 
-                    <div className="flex items-center gap-1">
-                        <button 
-                            disabled={page <= 1} 
+                    <div className="flex flex-wrap items-center justify-center gap-1">
+                        <button
+                            type="button"
+                            disabled={page <= 1}
                             onClick={() => setPage(p => p - 1)}
-                            className="flex items-center justify-center h-8 px-3 rounded-lg border border-white/10 text-[11px] font-bold uppercase tracking-wider text-soft-white/70 hover:bg-white/5 disabled:opacity-20 disabled:hover:bg-transparent transition-all"
+                            aria-label="Previous page"
+                            className="flex items-center justify-center min-h-[44px] min-w-[44px] px-3 rounded-lg border border-white/10 text-xs font-bold uppercase tracking-wider text-soft-white hover:bg-white/5 disabled:opacity-40 disabled:hover:bg-transparent transition-all"
                         >
                             Prev
                         </button>
                         
-                        <div className="flex items-center px-2 gap-1">
+                        <div className="flex flex-wrap items-center justify-center px-1 sm:px-2 gap-1">
                             {Array.from({ length: totalPages }, (_, i) => i + 1).map(pageNum => {
                                 if (
                                     pageNum === 1 || 
@@ -398,9 +455,12 @@ const Table = ({ headers, rows }) => {
                                 ) {
                                     return (
                                         <button
+                                            type="button"
                                             key={pageNum}
                                             onClick={() => setPage(pageNum)}
-                                            className={`w-8 h-8 flex items-center justify-center rounded-lg text-xs font-bold transition-all ${
+                                            aria-label={`Page ${pageNum}`}
+                                            aria-current={pageNum === page ? 'page' : undefined}
+                                            className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-xs font-bold transition-all ${
                                                 pageNum === page 
                                                     ? 'bg-gold text-charcoal' 
                                                     : 'text-soft-white/60 hover:bg-white/5 hover:text-white'
@@ -413,16 +473,18 @@ const Table = ({ headers, rows }) => {
                                     pageNum === page - 2 || 
                                     pageNum === page + 2
                                 ) {
-                                    return <span key={pageNum} className="text-soft-white/30 text-xs px-1">...</span>;
+                                    return <span key={pageNum} aria-hidden="true" className="text-muted text-xs px-1">...</span>;
                                 }
                                 return null;
                             })}
                         </div>
 
-                        <button 
-                            disabled={page >= totalPages} 
+                        <button
+                            type="button"
+                            disabled={page >= totalPages}
                             onClick={() => setPage(p => p + 1)}
-                            className="flex items-center justify-center h-8 px-3 rounded-lg border border-white/10 text-[11px] font-bold uppercase tracking-wider text-soft-white/70 hover:bg-white/5 disabled:opacity-20 disabled:hover:bg-transparent transition-all"
+                            aria-label="Next page"
+                            className="flex items-center justify-center min-h-[44px] min-w-[44px] px-3 rounded-lg border border-white/10 text-xs font-bold uppercase tracking-wider text-soft-white hover:bg-white/5 disabled:opacity-40 disabled:hover:bg-transparent transition-all"
                         >
                             Next
                         </button>

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { AlertTriangle, MapPin, RefreshCw } from 'lucide-react';
 
 // Custom Markers with Midnight Gourmet Aesthetics
 const createCustomIcon = (color, isRider = false) => L.divIcon({
@@ -40,7 +41,7 @@ const CustomerIcon = createCustomIcon('#E11D48', false);
 // Component to auto-center the map when data changes
 const MapBounds = ({ riderLoc, orders }) => {
     const map = useMap();
-    
+
     useEffect(() => {
         const points = [];
         if (riderLoc) points.push([riderLoc.lat, riderLoc.lng]);
@@ -52,93 +53,167 @@ const MapBounds = ({ riderLoc, orders }) => {
 
         if (points.length > 0) {
             const bounds = L.latLngBounds(points);
-            map.fitBounds(bounds, { padding: [100, 100], maxZoom: 15 });
+            const narrow = map.getSize().x < 480;
+            map.fitBounds(bounds, { padding: narrow ? [28, 28] : [60, 60], maxZoom: 15 });
         }
     }, [riderLoc, orders, map]);
 
     return null;
 };
 
-const DeliveryMap = ({ riderLoc, activeOrders }) => {
+
+// Leaflet caches its container size; when the phone rotates, the browser
+// chrome collapses, or the layout breakpoint changes, tiles/controls end
+// up misaligned until invalidateSize runs.
+const MapResizer = () => {
+    const map = useMap();
+    useEffect(() => {
+        const container = map.getContainer();
+        const invalidate = () => map.invalidateSize();
+        const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(invalidate) : null;
+        observer?.observe(container);
+        window.addEventListener('orientationchange', invalidate);
+        const timer = setTimeout(invalidate, 250);
+        return () => {
+            observer?.disconnect();
+            window.removeEventListener('orientationchange', invalidate);
+            clearTimeout(timer);
+        };
+    }, [map]);
+    return null;
+};
+
+const DeliveryMap = ({ riderLoc, activeOrders = [] }) => {
     const defaultCenter = [33.6844, 73.0479]; // Islamabad
-    
+    const [tilesFailed, setTilesFailed] = useState(false);
+    const [tileRetry, setTileRetry] = useState(0);
+
     const polylinePositions = [
         riderLoc ? [riderLoc.lat, riderLoc.lng] : null,
         ...activeOrders.map(o => o.shippingAddress?.lat ? [o.shippingAddress.lat, o.shippingAddress.lng] : null)
     ].filter(Boolean);
 
-    return (
-        <div className="w-full h-full min-h-[450px] relative group">
-            {/* Map Overlay for professional feel */}
-            <div className="absolute inset-0 pointer-events-none border-[12px] border-charcoal/20 z-10 rounded-[2.5rem]"></div>
-            
-            <MapContainer 
-                center={riderLoc ? [riderLoc.lat, riderLoc.lng] : defaultCenter} 
-                zoom={14} 
-                className="w-full h-full rounded-[2.5rem]"
-                zoomControl={false}
-            >
-                <TileLayer
-                    url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-                />
-                
-                {riderLoc && (
-                    <Marker position={[riderLoc.lat, riderLoc.lng]} icon={RiderIcon}>
-                        <Popup className="custom-popup">
-                            <div className="font-black uppercase tracking-widest text-[9px]">Your Current Position</div>
-                        </Popup>
-                    </Marker>
-                )}
+    const destinations = activeOrders.filter((o) => o.shippingAddress?.address);
 
-                {activeOrders.map((order, idx) => (
-                    order.shippingAddress?.lat && (
-                        <Marker 
-                            key={order._id} 
-                            position={[order.shippingAddress.lat, order.shippingAddress.lng]}
-                            icon={CustomerIcon}
+    return (
+        <div className="w-full">
+            <div
+                role="region"
+                aria-label={riderLoc
+                    ? 'Map showing your location and delivery destinations. Destinations are also listed below the map.'
+                    : 'Map showing delivery destinations. Your location is not available. Destinations are also listed below the map.'}
+                className="w-full h-full relative"
+            >
+                <MapContainer
+                    center={riderLoc ? [riderLoc.lat, riderLoc.lng] : defaultCenter}
+                    zoom={14}
+                    className="w-full h-full rounded-[1.5rem]"
+                    zoomControl
+                >
+                    <TileLayer
+                        key={tileRetry}
+                        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+                        eventHandlers={{
+                            tileerror: () => setTilesFailed(true),
+                            tileload: () => setTilesFailed(false),
+                        }}
+                    />
+
+                    {riderLoc && (
+                        <Marker
+                            position={[riderLoc.lat, riderLoc.lng]}
+                            icon={RiderIcon}
+                            title="Your current position"
+                            alt="Your current position"
+                            keyboard
                         >
                             <Popup className="custom-popup">
-                                <div className="p-3 bg-charcoal text-white rounded-xl min-w-[150px]">
-                                    <p className="text-[8px] font-black text-gold uppercase tracking-[0.2em] mb-1">Destination #{idx + 1}</p>
-                                    <p className="font-bold text-sm tracking-tight">{order.user?.firstName} {order.user?.lastName}</p>
-                                    <p className="text-[10px] text-white/40 mt-1 leading-relaxed">{order.shippingAddress.address}</p>
-                                    <div className="mt-3 flex items-center justify-between border-t border-white/5 pt-2">
-                                        <span className="text-[9px] font-black uppercase text-gold">Rs. {order.totalPrice}</span>
-                                        <span className="text-[9px] font-black uppercase text-white/20">{order.paymentMethod === 'cod' ? 'COD' : 'PAID'}</span>
-                                    </div>
-                                </div>
+                                <div className="font-bold text-sm">Your current position</div>
                             </Popup>
                         </Marker>
-                    )
-                ))}
+                    )}
 
-                {polylinePositions.length > 1 && (
-                    <Polyline 
-                        positions={polylinePositions} 
-                        color="#D4AF37" 
-                        weight={5} 
-                        opacity={0.8}
-                        lineCap="round"
-                        lineJoin="round"
-                    />
-                )}
+                    {activeOrders.map((order, idx) => (
+                        order.shippingAddress?.lat && (
+                            <Marker
+                                key={order._id}
+                                position={[order.shippingAddress.lat, order.shippingAddress.lng]}
+                                icon={CustomerIcon}
+                                title={`Stop ${idx + 1}: ${[order.user?.firstName, order.user?.lastName].filter(Boolean).join(' ') || 'Customer'}`}
+                                alt={`Stop ${idx + 1} destination`}
+                                keyboard
+                            >
+                                <Popup className="custom-popup" maxWidth={260}>
+                                    <div className="p-3 bg-charcoal text-white rounded-xl w-[min(200px,65vw)] break-words">
+                                        <p className="text-xs font-bold text-gold uppercase tracking-wide mb-1">Stop {idx + 1}</p>
+                                        <p className="font-bold text-sm">{[order.user?.firstName, order.user?.lastName].filter(Boolean).join(' ') || 'Customer'}</p>
+                                        <p className="text-sm text-muted mt-1">{order.shippingAddress.address}</p>
+                                        <div className="mt-3 flex items-center justify-between border-t border-white/5 pt-2">
+                                            <span className="text-sm font-bold text-gold">Rs. {order.totalPrice}</span>
+                                            <span className="text-xs font-bold text-muted">
+                                                {(order.paymentMethod || '').toLowerCase() === 'cod' ? 'Cash on delivery' : 'Prepaid'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </Popup>
+                            </Marker>
+                        )
+                    ))}
 
-                <MapBounds riderLoc={riderLoc} orders={activeOrders} />
-            </MapContainer>
+                    {polylinePositions.length > 1 && (
+                        <Polyline
+                            positions={polylinePositions}
+                            color="#D4AF37"
+                            weight={5}
+                            opacity={0.8}
+                            lineCap="round"
+                            lineJoin="round"
+                        />
+                    )}
 
-            {/* Turn-by-Turn Style Hint Overlay */}
-            <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 w-[90%] max-w-xs">
-                <div className="glass p-4 rounded-2xl border border-white/10 flex items-center gap-4 shadow-2xl backdrop-blur-2xl">
-                    <div className="w-10 h-10 rounded-xl bg-gold/10 flex items-center justify-center border border-gold/20">
-                        <div className="w-2 h-2 bg-gold rounded-full animate-ping"></div>
-                    </div>
-                    <div className="flex-1">
-                        <p className="text-[9px] font-black text-gold uppercase tracking-widest mb-0.5">Live Route Pulse</p>
-                        <p className="text-[10px] font-bold text-white/60 uppercase">Real-time sync established</p>
+                    <MapBounds riderLoc={riderLoc} orders={activeOrders} />
+                    <MapResizer />
+                </MapContainer>
+            </div>
+
+            {!riderLoc && (
+                <p role="status" className="dx-hint flex items-start gap-2 mt-3">
+                    <MapPin className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    Your location is not available. Allow location permission to see yourself on the map.
+                </p>
+            )}
+
+            {tilesFailed && (
+                <div role="alert" className="dx-alert-error text-sm mt-3">
+                    <AlertTriangle className="w-5 h-5 text-error shrink-0" aria-hidden="true" />
+                    <div className="space-y-3">
+                        <p>Map pictures could not load. Use the destination list below, or retry.</p>
+                        <button
+                            type="button"
+                            className="dx-btn dx-btn-ghost"
+                            onClick={() => { setTilesFailed(false); setTileRetry((n) => n + 1); }}
+                        >
+                            <RefreshCw className="w-4 h-4" aria-hidden="true" /> Retry map
+                        </button>
                     </div>
                 </div>
-            </div>
+            )}
+
+            {destinations.length > 0 && (
+                <div className="mt-4">
+                    <h3 className="text-sm font-bold text-gold mb-2">Delivery destinations (text)</h3>
+                    <ol className="space-y-2 text-sm text-muted">
+                        {destinations.map((order, idx) => (
+                            <li key={order._id} className="break-words">
+                                <span className="font-bold text-soft-white">Stop {idx + 1}:</span>{' '}
+                                {[order.user?.firstName, order.user?.lastName].filter(Boolean).join(' ') || 'Customer'}
+                                {' — '}{order.shippingAddress.address}
+                            </li>
+                        ))}
+                    </ol>
+                </div>
+            )}
         </div>
     );
 };

@@ -1,224 +1,254 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { X, ShoppingCart, Plus, Minus, Star, Clock } from 'lucide-react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { X, ShoppingCart, Plus, Minus, Check } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import toast from 'react-hot-toast';
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api');
 
 const ProductDetailModal = ({ product, isOpen, onClose }) => {
     const { dispatch } = useCart();
     const [selectedVariant, setSelectedVariant] = useState(null);
     const [qty, setQty] = useState(1);
     const [selectedOptions, setSelectedOptions] = useState({});
+    const [deals, setDeals] = useState([]);
+    const [optionError, setOptionError] = useState('');
+    const closeRef = useRef(null);
+
+    // Reset choices when a different dish is opened (state adjustment
+    // during render, per React docs, instead of an effect).
+    const [lastProductId, setLastProductId] = useState(null);
+    if (product && product._id !== lastProductId) {
+        setLastProductId(product._id);
+        setSelectedVariant(product.variants?.length > 0 ? product.variants[0] : null);
+        setQty(1);
+        setSelectedOptions({});
+        setOptionError('');
+    }
+
+    // Deals were previously referenced without ever being loaded, which
+    // crashed this modal on open. Load them the same way ProductDetail does.
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        let cancelled = false;
+        fetch(`${API_BASE_URL}/deals?isActive=true`)
+            .then((res) => (res.ok ? res.json() : []))
+            .then((data) => { if (!cancelled) setDeals(Array.isArray(data) ? data : []); })
+            .catch(() => { if (!cancelled) setDeals([]); });
+        return () => { cancelled = true; };
+    }, [isOpen]);
 
     useEffect(() => {
-        if (product) {
-            if (product.variants && product.variants.length > 0) {
-                setSelectedVariant(product.variants[0]);
-            } else {
-                setSelectedVariant(null);
-            }
-            setQty(1);
-            setSelectedOptions({});
-        }
-    }, [product]);
+        if (!isOpen) return undefined;
+        closeRef.current?.focus();
+        const onKey = (e) => { if (e.key === 'Escape') onClose?.(); };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [isOpen, onClose]);
+
+    const deal = useMemo(() => {
+        if (!product || !deals.length) return null;
+        return deals.find((d) =>
+            (d.productId && (d.productId._id === product._id || d.productId === product._id)) ||
+            (d.category === product.category && !d.productId)
+        ) || null;
+    }, [product, deals]);
 
     if (!isOpen || !product) return null;
 
     const handleOptionToggle = (group, option) => {
-        const groupName = group.name;
-        const isSingle = group.type === 'single';
-
-        setSelectedOptions(prev => {
-            const currentGroupSelections = prev[groupName] || [];
-
-            if (isSingle) {
-                return { ...prev, [groupName]: [{ name: option.name, price: option.price }] };
-            } else {
-                const isSelected = currentGroupSelections.some(o => o.name === option.name);
-                if (isSelected) {
-                    return { ...prev, [groupName]: currentGroupSelections.filter(o => o.name !== option.name) };
-                } else {
-                    return { ...prev, [groupName]: [...currentGroupSelections, { name: option.name, price: option.price }] };
-                }
+        setOptionError('');
+        setSelectedOptions((prev) => {
+            const current = prev[group.name] || [];
+            if (group.type === 'single') {
+                return { ...prev, [group.name]: [{ name: option.name, price: option.price }] };
             }
+            const isSelected = current.some((o) => o.name === option.name);
+            return {
+                ...prev,
+                [group.name]: isSelected
+                    ? current.filter((o) => o.name !== option.name)
+                    : [...current, { name: option.name, price: option.price }],
+            };
         });
     };
 
     const calculateCurrentPrice = () => {
         let basePrice = selectedVariant ? selectedVariant.price : product.price;
-        
-        // Fetch applicable deal
-        const deal = deals.find(d => 
-            (d.productId && (d.productId._id === product._id || d.productId === product._id)) || 
-            (d.category === product.category && !d.productId)
-        );
-
         if (deal) {
-            if (deal.discountPercentage > 0) {
-                basePrice = basePrice - (basePrice * (deal.discountPercentage / 100));
-            } else if (deal.discountAmount > 0) {
-                basePrice = basePrice - deal.discountAmount;
-            }
+            if (deal.discountPercentage > 0) basePrice -= basePrice * (deal.discountPercentage / 100);
+            else if (deal.discountAmount > 0) basePrice -= deal.discountAmount;
         }
-
         let optionsPrice = 0;
-        Object.values(selectedOptions).forEach(options => {
-            options.forEach(opt => {
-                optionsPrice += opt.price;
-            });
+        Object.values(selectedOptions).forEach((options) => {
+            options.forEach((opt) => { optionsPrice += opt.price; });
         });
-        return (basePrice + optionsPrice) * qty;
+        return Math.max(0, (basePrice + optionsPrice) * qty);
     };
 
     const addToCartHandler = () => {
         if (product.hasVariants && product.variants?.length > 0 && !selectedVariant) {
-            toast.error(`Please select a variation`);
+            setOptionError('Please choose a size first.');
             return;
         }
-
+        for (const group of product.variationGroups || []) {
+            if (group.required && !(selectedOptions[group.name]?.length > 0)) {
+                setOptionError(`Please choose an option for ${group.name}.`);
+                return;
+            }
+        }
         const finalOptions = [];
         Object.entries(selectedOptions).forEach(([groupName, options]) => {
-            options.forEach(opt => {
-                finalOptions.push({ groupName, optionName: opt.name, price: opt.price });
-            });
+            options.forEach((opt) => finalOptions.push({ groupName, optionName: opt.name, price: opt.price }));
         });
-
-        const currentUnitPrice = calculateCurrentPrice() / qty;
-
         dispatch({
             type: 'ADD_TO_CART',
             payload: {
                 ...product,
                 product: product._id,
-                price: Math.round(currentUnitPrice),
-                qty: qty,
+                price: Math.round(calculateCurrentPrice() / qty),
+                qty,
                 selectedOptions: finalOptions,
-                variantName: selectedVariant?.name
+                variantName: selectedVariant?.name,
             },
         });
-
-        toast.success(`${product.name} added!`, { icon: '🛒' });
+        toast.success(`${product.name} added to cart`);
         onClose();
     };
 
+    const optionButton = (selected) =>
+        `min-h-[44px] max-w-full px-4 py-2.5 rounded-xl border text-sm font-bold transition-all inline-flex flex-wrap items-center gap-2 text-left ${
+            selected
+                ? 'bg-gold/10 border-gold text-gold'
+                : 'bg-white/5 border-white/10 text-muted hover:border-gold/40 hover:text-white'
+        }`;
+
     return (
-        <AnimatePresence>
-            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-6">
-                <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
+        <div className="dx-modal-backdrop z-[100]" onClick={onClose}>
+            <div className="absolute inset-0 bg-black/80" aria-hidden="true" />
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="product-modal-title"
+                className="relative dx-modal-panel w-full max-w-2xl overflow-y-auto dx-card flex flex-col md:flex-row"
+                onClick={(e) => e.stopPropagation()}
+            >
+                <button
+                    ref={closeRef}
+                    type="button"
                     onClick={onClose}
-                    className="absolute inset-0 bg-charcoal/80 backdrop-blur-md"
-                />
-
-                <motion.div
-                    initial={{ opacity: 0, scale: 0.9, y: 20 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                    className="relative w-full max-w-2xl bg-white/[0.03] border border-white/10 rounded-[2.5rem] overflow-hidden shadow-[0_50px_100px_rgba(0,0,0,0.8)] backdrop-blur-2xl flex flex-col md:flex-row"
+                    aria-label={`Close ${product.name} details`}
+                    className="dx-touch absolute top-4 right-4 z-10 flex items-center justify-center rounded-full bg-charcoal/70 text-white border border-white/20 hover:bg-gold hover:text-charcoal"
                 >
-                    {/* Close Button */}
-                    <button
-                        onClick={onClose}
-                        className="absolute top-6 right-6 z-10 w-10 h-10 rounded-full bg-charcoal/40 text-white flex items-center justify-center hover:bg-white/10 transition-all border border-white/5"
-                    >
-                        <X className="w-5 h-5" />
-                    </button>
+                    <X className="w-5 h-5" aria-hidden="true" />
+                </button>
 
-                    {/* Image Section */}
-                    <div className="w-full md:w-1/2 aspect-square md:aspect-auto h-64 md:h-auto shrink-0 relative overflow-hidden">
-                        <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
-                        <div className="absolute inset-0 bg-gradient-to-t from-charcoal/80 via-transparent to-transparent"></div>
-                        <div className="absolute bottom-6 left-6 flex items-center gap-2">
-                            <div className={`w-3 h-3 border-2 rounded-sm flex items-center justify-center ${product.isVegetarian ? 'border-green-500' : 'border-red-500'}`}>
-                                <div className={`w-1.5 h-1.5 rounded-full ${product.isVegetarian ? 'bg-green-500' : 'bg-red-500'}`}></div>
-                            </div>
-                            <span className="text-[10px] font-black text-white/60 uppercase tracking-widest">{product.preparationTime} MINS</span>
-                        </div>
-                    </div>
-
-                    {/* Content Section */}
-                    <div className="flex-1 p-8 md:p-10 flex flex-col max-h-[80vh] overflow-y-auto no-scrollbar">
-                        <div className="mb-8">
-                            <span className="text-gold font-black text-[10px] uppercase tracking-[0.4em] mb-3 block">{product.category}</span>
-                            <h2 className="text-3xl md:text-4xl font-serif font-black text-white mb-4 leading-tight">{product.name}</h2>
-                            <p className="text-white/40 text-xs leading-relaxed font-medium line-clamp-3 italic">"{product.description}"</p>
-                        </div>
-
-                        {/* Variants */}
-                        {product.variants && product.variants.length > 0 && (
-                            <div className="mb-8">
-                                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gold/60 mb-4 block">Select Size</label>
-                                <div className="flex flex-wrap gap-3">
-                                    {product.variants.map((v, i) => (
-                                        <button
-                                            key={i}
-                                            onClick={() => setSelectedVariant(v)}
-                                            className={`px-6 py-3 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all ${selectedVariant?.name === v.name ? 'bg-gold/10 border-gold text-gold' : 'bg-white/5 border-white/5 text-white/40 hover:border-white/20'}`}
-                                        >
-                                            {v.name}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
+                <div className="w-full md:w-1/2 h-48 sm:h-56 md:h-auto shrink-0 relative overflow-hidden">
+                    <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
+                    <div className="absolute bottom-4 left-4 flex flex-wrap gap-2">
+                        <span className="dx-badge">{product.isVegetarian ? 'Vegetarian' : 'Non-vegetarian'}</span>
+                        {product.preparationTime && (
+                            <span className="dx-badge">Ready in about {product.preparationTime} minutes</span>
                         )}
-
-                        {/* Options */}
-                        {product.variationGroups && product.variationGroups.map((group, gIdx) => (
-                            <div key={gIdx} className="mb-8">
-                                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gold/60 mb-4 block">{group.name}</label>
-                                <div className="flex flex-wrap gap-2">
-                                    {group.options.map((opt, oIdx) => {
-                                        const isSelected = selectedOptions[group.name]?.some(o => o.name === opt.name);
-                                        return (
-                                            <button
-                                                key={oIdx}
-                                                onClick={() => handleOptionToggle(group, opt)}
-                                                className={`px-4 py-2 rounded-lg border text-[9px] font-bold transition-all flex items-center gap-3 ${isSelected ? 'bg-white/10 border-gold/50 text-white' : 'bg-white/[0.01] border-white/5 text-white/20'}`}
-                                            >
-                                                {opt.name}
-                                                {opt.price > 0 && <span className="text-gold/50">+{opt.price}</span>}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        ))}
-
-                        {/* Footer Action */}
-                        <div className="mt-auto pt-8 border-t border-white/5 space-y-6">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-4 bg-white/5 p-1.5 rounded-xl border border-white/5">
-                                    <button onClick={() => setQty(Math.max(1, qty - 1))} className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-white"><Minus className="w-3.5 h-3.5" /></button>
-                                    <span className="text-sm font-black text-white w-4 text-center">{qty}</span>
-                                    <button onClick={() => setQty(qty + 1)} className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-white"><Plus className="w-3.5 h-3.5" /></button>
-                                </div>
-                                <div className="text-right">
-                                    <p className="text-[8px] font-black text-white/40 uppercase tracking-widest mb-1">Total Amount</p>
-                                    <div className="flex items-center justify-end gap-2">
-                                        {deals.some(d => (d.productId?._id === product._id || d.productId === product._id) || (d.category === product.category && !d.productId)) && (
-                                            <span className="text-xs text-white/30 line-through font-bold">
-                                                Rs. {(selectedVariant ? selectedVariant.price : product.price) * qty}
-                                            </span>
-                                        )}
-                                        <p className="text-2xl font-black text-white tracking-tighter">Rs Total {Math.round(calculateCurrentPrice())}</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <button
-                                onClick={addToCartHandler}
-                                className="w-full bg-gold hover:bg-yellow-400 text-charcoal font-black py-5 rounded-2xl flex items-center justify-center gap-3 text-xs uppercase tracking-[0.2em] transition-all"
-                            >
-                                <ShoppingCart className="w-4 h-4" />
-                                Add to Cart
-                            </button>
-                        </div>
+                        {deal && (
+                            <span className="dx-badge dx-badge-error">
+                                {deal.discountPercentage > 0 ? `${deal.discountPercentage}% off` : `Rs. ${deal.discountAmount} off`}
+                            </span>
+                        )}
                     </div>
-                </motion.div>
+                </div>
+
+                <div className="flex-1 min-w-0 p-5 sm:p-8 flex flex-col">
+                    <p className="text-gold font-black text-[10px] uppercase tracking-[0.3em] mb-2">{product.category}</p>
+                    <h2 id="product-modal-title" className="text-2xl sm:text-3xl font-serif font-black text-white mb-3 leading-tight pr-12 dx-break">
+                        {product.name}
+                    </h2>
+                    {product.description && <p className="dx-help mb-6">{product.description}</p>}
+
+                    {product.variants?.length > 0 && (
+                        <fieldset className="mb-6">
+                            <legend className="dx-label">Size <span aria-hidden="true">*</span><span className="sr-only">(required)</span></legend>
+                            <div className="flex flex-wrap gap-2">
+                                {product.variants.map((v) => (
+                                    <button
+                                        key={v.name}
+                                        type="button"
+                                        aria-pressed={selectedVariant?.name === v.name}
+                                        onClick={() => setSelectedVariant(v)}
+                                        className={optionButton(selectedVariant?.name === v.name)}
+                                    >
+                                        {selectedVariant?.name === v.name && <Check className="w-4 h-4" aria-hidden="true" />}
+                                        {v.name} · Rs. {v.price}
+                                    </button>
+                                ))}
+                            </div>
+                        </fieldset>
+                    )}
+
+                    {(product.variationGroups || []).map((group) => (
+                        <fieldset key={group.name} className="mb-6">
+                            <legend className="dx-label">
+                                {group.name}
+                                {group.required && <> <span aria-hidden="true">*</span><span className="sr-only">(required)</span></>}
+                                {!group.required && <span className="normal-case tracking-normal text-muted"> (optional)</span>}
+                            </legend>
+                            <div className="flex flex-wrap gap-2">
+                                {group.options.map((opt) => {
+                                    const isSelected = selectedOptions[group.name]?.some((o) => o.name === opt.name);
+                                    return (
+                                        <button
+                                            key={opt.name}
+                                            type="button"
+                                            aria-pressed={!!isSelected}
+                                            onClick={() => handleOptionToggle(group, opt)}
+                                            className={optionButton(isSelected)}
+                                        >
+                                            {isSelected && <Check className="w-4 h-4" aria-hidden="true" />}
+                                            {opt.name}
+                                            <span>{opt.price > 0 ? `+Rs. ${opt.price}` : 'Free'}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </fieldset>
+                    ))}
+
+                    {optionError && (
+                        <div role="alert" className="dx-alert-error mb-5"><p>{optionError}</p></div>
+                    )}
+
+                    <div className="mt-auto pt-6 border-t border-white/10 space-y-5 sticky bottom-0 md:static bg-surface md:bg-transparent pb-1 md:pb-0">
+                        <div className="flex flex-wrap items-center justify-between gap-4">
+                            <div>
+                                <span id="product-modal-qty-label" className="dx-label">Quantity</span>
+                                <div role="group" aria-labelledby="product-modal-qty-label" className="flex items-center gap-2 bg-white/5 p-1.5 rounded-xl border border-white/10">
+                                    <button type="button" aria-label="Decrease quantity" disabled={qty <= 1} onClick={() => setQty(Math.max(1, qty - 1))} className="dx-touch flex items-center justify-center rounded-lg text-white hover:bg-white/10 disabled:opacity-40">
+                                        <Minus className="w-4 h-4" aria-hidden="true" />
+                                    </button>
+                                    <span aria-live="polite" className="text-base font-black text-white w-8 text-center">{qty}</span>
+                                    <button type="button" aria-label="Increase quantity" onClick={() => setQty(qty + 1)} className="dx-touch flex items-center justify-center rounded-lg text-white hover:bg-white/10">
+                                        <Plus className="w-4 h-4" aria-hidden="true" />
+                                    </button>
+                                </div>
+                            </div>
+                            <div className="text-right">
+                                <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-1">Total</p>
+                                {deal && (
+                                    <p className="text-sm text-muted line-through font-bold">
+                                        Rs. {(selectedVariant ? selectedVariant.price : product.price) * qty}
+                                    </p>
+                                )}
+                                <p className="text-2xl font-black text-white">Rs. {Math.round(calculateCurrentPrice())}</p>
+                            </div>
+                        </div>
+                        <button type="button" onClick={addToCartHandler} className="dx-btn-primary w-full py-4 uppercase tracking-widest">
+                            <ShoppingCart className="w-5 h-5" aria-hidden="true" />
+                            Add to cart — Rs. {Math.round(calculateCurrentPrice())}
+                        </button>
+                        <button type="button" onClick={onClose} className="dx-btn-ghost w-full">Cancel</button>
+                    </div>
+                </div>
             </div>
-        </AnimatePresence>
+        </div>
     );
 };
 

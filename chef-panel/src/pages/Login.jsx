@@ -22,7 +22,7 @@ const Login = () => {
         try {
             await login(email, password);
             toast.dismiss(loadingToast);
-            toast.success('Welcome back, Chef! 👨‍🍳', { duration: 3000 });
+            toast.success('Welcome back, Chef.', { duration: 3000 });
             navigate('/');
         } catch (error) {
             toast.dismiss(loadingToast);
@@ -35,8 +35,8 @@ const Login = () => {
     };
 
     return (
-        <main className="min-h-screen bg-charcoal flex items-center justify-center p-6 font-sans">
-            <div className="w-full max-w-md bg-[#1a1d23] border border-white/5 rounded-[2rem] p-10 shadow-2xl relative overflow-hidden group">
+        <main className="min-h-dvh bg-charcoal flex items-center justify-center p-4 sm:p-6 font-sans">
+            <div className="w-full max-w-md bg-surface border border-white/10 rounded-[2rem] p-5 sm:p-10 shadow-2xl relative overflow-hidden min-w-0">
                 {/* Visual Background Elements */}
                 <div className="absolute -top-24 -right-24 w-48 h-48 bg-gold/10 rounded-full blur-[80px]"></div>
                 <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-crimson/10 rounded-full blur-[80px]"></div>
@@ -46,14 +46,15 @@ const Login = () => {
                         <ChefHat className="text-gold" size={32} />
                     </div>
                     <BrandLogo size="md" className="mb-2" />
-                    <p className="text-xs font-medium text-white/40 uppercase tracking-[0.3em]">Chef Portal Authorization</p>
+                    <h1 className="text-xl font-bold text-soft-white">Chef login</h1>
+                    <p className="text-sm text-muted mt-1">Sign in to the kitchen station.</p>
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-6 relative" aria-describedby={formError ? "login-error" : undefined}>
                     <div className="space-y-2">
-                        <label htmlFor="chef-email" className="dx-label ml-1">Chef Identity</label>
+                        <label htmlFor="chef-email" className="dx-label">Email address <span aria-hidden="true" className="text-error">*</span></label>
                         <div className="relative group/input">
-                            <User className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20 group-focus-within/input:text-gold transition-colors" size={20} />
+                            <User className="absolute left-4 top-1/2 -translate-y-1/2 text-muted group-focus-within/input:text-gold transition-colors" size={20} />
                             <input
                                 id="chef-email"
                                 name="email"
@@ -69,7 +70,7 @@ const Login = () => {
                                 <button
                                     type="button"
                                     onClick={() => setEmail('')}
-                                    aria-label="Clear email" className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-muted hover:text-crimson transition-colors"
+                                    aria-label="Clear email" className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[48px] min-w-[48px] flex items-center justify-center text-muted hover:text-crimson transition-colors"
                                 >
                                     <XCircle size={18} />
                                 </button>
@@ -78,9 +79,9 @@ const Login = () => {
                     </div>
 
                     <div className="space-y-2">
-                        <label htmlFor="chef-password" className="dx-label ml-1">Secret Key</label>
+                        <label htmlFor="chef-password" className="dx-label">Password <span aria-hidden="true" className="text-error">*</span></label>
                         <div className="relative group/input">
-                            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20 group-focus-within/input:text-gold transition-colors" size={20} />
+                            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-muted group-focus-within/input:text-gold transition-colors" size={20} />
                             <input
                                 id="chef-password"
                                 name="password"
@@ -96,7 +97,7 @@ const Login = () => {
                                 <button
                                     type="button"
                                     onClick={() => setPassword('')}
-                                    aria-label="Clear password" className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-muted hover:text-crimson transition-colors"
+                                    aria-label="Clear password" className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[48px] min-w-[48px] flex items-center justify-center text-muted hover:text-crimson transition-colors"
                                 >
                                     <XCircle size={18} />
                                 </button>
@@ -124,18 +125,16 @@ const Login = () => {
                         <button 
                             type="button"
                             onClick={() => navigate('/setup-account')}
-                            className="min-h-[44px] px-3 text-[11px] font-bold text-muted hover:text-gold uppercase tracking-[0.2em] transition-colors"
+                            className="min-h-[52px] px-3 py-2 text-xs font-bold text-muted hover:text-gold uppercase tracking-wide transition-colors text-center"
                         >
-                            First time here? <span className="text-gold/60 underline decoration-gold/20 underline-offset-4">Sign-up</span>
+                            First time here? <span className="text-gold underline underline-offset-4">Set up your account</span>
                         </button>
                     </div>
                 </form>
 
-                <div className="mt-10 pt-6 border-t border-white/5 flex items-center justify-center gap-4 text-[9px] font-bold text-white/20 uppercase tracking-widest">
-                    <span>V3.0 Secure</span>
-                    <span className="w-1 h-1 bg-white/10 rounded-full"></span>
-                    <span>Kitchen Protocol</span>
-                </div>
+                <p className="mt-8 pt-6 border-t border-white/5 text-center text-sm text-muted">
+                    Kitchen staff only.
+                </p>
             </div>
         </main>
     );

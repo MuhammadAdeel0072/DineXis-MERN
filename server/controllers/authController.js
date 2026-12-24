@@ -345,7 +345,7 @@ const updateUserProfile = asyncHandler(async (req, res, next) => {
     throw new Error('User not found');
   }
 
-  const { firstName, lastName, phone, addresses, avatar, password, favorites } = req.body;
+  const { firstName, lastName, phone, addresses, avatar, password, currentPassword, favorites } = req.body;
   if (firstName !== undefined) user.firstName = firstName;
   if (lastName !== undefined) user.lastName = lastName;
   if (avatar !== undefined) user.avatar = avatar;
@@ -358,6 +358,16 @@ const updateUserProfile = asyncHandler(async (req, res, next) => {
     if (!isNonEmptyString(password) || password.length < 6) {
       res.status(400);
       throw new Error('Password must be at least 6 characters long');
+    }
+    // Changing an existing password through the profile endpoint requires
+    // the current one (same rule as /change-password), so a stolen session
+    // alone cannot lock the owner out. OTP-only accounts setting their
+    // first password have no current password to check.
+    if (user.password) {
+      if (!isNonEmptyString(currentPassword) || !(await user.matchPassword(currentPassword))) {
+        res.status(401);
+        throw new Error('Current password is required to set a new password');
+      }
     }
     user.password = password;
   }

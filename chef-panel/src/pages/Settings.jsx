@@ -1,7 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, createElement } from 'react';
 import {
     Settings as SettingsIcon,
-    ShieldCheck,
     User,
     CheckCircle,
     Bell,
@@ -11,110 +10,171 @@ import {
     EyeOff,
     KeyRound
 } from 'lucide-react';
-import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 
-const PasswordInput = ({ label, value, onChange, placeholder, show, onToggle, error, icon: Icon }) => (
+const readStoredSettings = () => {
+    try {
+        const parsed = JSON.parse(localStorage.getItem('chefSettings') || 'null');
+        return {
+            sound: parsed?.sound ?? true,
+            notifications: parsed?.notifications ?? true,
+        };
+    } catch {
+        // Corrupt stored value must not crash the settings page.
+        return { sound: true, notifications: true };
+    }
+};
+
+const PasswordInput = ({ id, label, value, onChange, placeholder, show, onToggle, error, icon, autoComplete }) => (
     <div>
-        <label className="block text-[9px] font-black uppercase tracking-widest text-soft-white/40 mb-2">{label}</label>
+        <label htmlFor={id} className="dx-label">
+            {label} <span aria-hidden="true" className="text-error">*</span>
+        </label>
         <div className="relative">
-            <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gold/50">
-                <Icon className="w-4 h-4" />
-            </div>
+            {createElement(icon, { className: 'absolute left-4 top-1/2 -translate-y-1/2 text-gold/70 w-4 h-4 pointer-events-none', 'aria-hidden': true })}
             <input
+                id={id}
+                name={id}
                 type={show ? 'text' : 'password'}
                 value={value}
                 onChange={onChange}
                 placeholder={placeholder}
-                className={`w-full bg-charcoal border ${error ? 'border-crimson/50' : 'border-white/10'} rounded-xl pl-11 pr-12 py-3.5 text-white placeholder-soft-white/20 focus:outline-none focus:border-gold/40 transition-all text-sm font-bold`}
+                required
+                autoComplete={autoComplete}
+                aria-invalid={!!error}
+                aria-describedby={error ? `${id}-error` : undefined}
+                className="dx-input pl-11 pr-14 min-h-[52px]"
             />
             <button
                 type="button"
                 onClick={onToggle}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-soft-white/30 hover:text-gold transition-colors"
+                aria-pressed={show}
+                aria-label={show ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+                className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[48px] min-w-[48px] flex items-center justify-center text-muted hover:text-gold transition-colors"
             >
-                {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {show ? <EyeOff className="w-5 h-5" aria-hidden="true" /> : <Eye className="w-5 h-5" aria-hidden="true" />}
             </button>
         </div>
-        {error && (
-            <p className="text-crimson text-[11px] font-bold mt-1.5 flex items-center gap-1">
-                <span className="w-1 h-1 rounded-full bg-crimson" /> {error}
-            </p>
-        )}
+        {error && <p id={`${id}-error`} className="dx-field-error">{error}</p>}
+    </div>
+);
+
+const SettingToggle = ({ icon, title, description, checked, onToggle }) => (
+    <div className="flex items-center justify-between gap-3 p-4 sm:p-5 rounded-2xl bg-white/5 border border-white/5 min-w-0">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className="w-10 h-10 bg-gold/10 rounded-xl flex items-center justify-center border border-gold/20 text-gold shrink-0">
+                {createElement(icon, { className: 'w-4 h-4', 'aria-hidden': true })}
+            </div>
+            <div className="min-w-0">
+                <p className="text-soft-white font-bold">{title}</p>
+                <p className="text-muted text-sm">{description}</p>
+                <p className="text-sm font-semibold mt-1">
+                    <span className={`dx-badge ${checked ? 'dx-badge-success' : ''}`}>{checked ? 'On' : 'Off'}</span>
+                </p>
+            </div>
+        </div>
+        <button
+            type="button"
+            role="switch"
+            aria-checked={checked}
+            aria-label={title}
+            onClick={onToggle}
+            className="min-h-[48px] min-w-[64px] shrink-0 flex items-center justify-center rounded-full"
+        >
+            <span className={`relative block w-14 h-8 rounded-full transition-colors ${checked ? 'bg-success' : 'bg-white/20'}`} aria-hidden="true">
+                <span className={`absolute top-1 w-6 h-6 rounded-full bg-white transition-all ${checked ? 'left-7' : 'left-1'}`} />
+            </span>
+        </button>
     </div>
 );
 
 const Settings = () => {
     const { user } = useAuth();
+    const [savedSettings, setSavedSettings] = useState({ sound: true, notifications: true });
+    const [settings, setSettings] = useState({ sound: true, notifications: true });
     const [saving, setSaving] = useState(false);
+    const [saveMessage, setSaveMessage] = useState('');
 
-    // Default settings
-    const [settings, setSettings] = useState({
-        sound: true,
-        notifications: true
-    });
-
-    // Password change state
     const [passwordForm, setPasswordForm] = useState({
         currentPassword: '',
         newPassword: '',
         confirmPassword: ''
     });
     const [passwordErrors, setPasswordErrors] = useState({});
+    const [passwordMessage, setPasswordMessage] = useState('');
     const [changingPassword, setChangingPassword] = useState(false);
     const [showCurrentPassword, setShowCurrentPassword] = useState(false);
     const [showNewPassword, setShowNewPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
     useEffect(() => {
-        const stored = localStorage.getItem('chefSettings');
-        if (stored) {
-            const parsed = JSON.parse(stored);
-            setSettings({
-                sound: parsed.sound ?? true,
-                notifications: parsed.notifications ?? true
-            });
-        }
+        const stored = readStoredSettings();
+        setSavedSettings(stored);
+        setSettings(stored);
     }, []);
 
+    const isDirty = settings.sound !== savedSettings.sound ||
+        settings.notifications !== savedSettings.notifications;
+
     const toggleSetting = (key) => {
+        setSaveMessage('');
         setSettings(prev => ({ ...prev, [key]: !prev[key] }));
     };
 
     const handleSave = () => {
+        if (saving || !isDirty) return;
         setSaving(true);
-        localStorage.setItem('chefSettings', JSON.stringify(settings));
-        setTimeout(() => {
+        try {
+            localStorage.setItem('chefSettings', JSON.stringify(settings));
+            setSavedSettings(settings);
+            setSaveMessage('Settings saved.');
+            toast.success('Settings saved.');
+        } catch {
+            setSaveMessage('');
+            toast.error('Settings could not be saved on this device.');
+        } finally {
             setSaving(false);
-            toast.success('Settings saved successfully');
-        }, 500);
+        }
+    };
+
+    const handleCancelSettings = () => {
+        setSettings(savedSettings);
+        setSaveMessage('');
+    };
+
+    const updatePasswordField = (field) => (e) => {
+        setPasswordForm(prev => ({ ...prev, [field]: e.target.value }));
+        setPasswordErrors(prev => ({ ...prev, [field]: undefined }));
+        setPasswordMessage('');
     };
 
     const validatePassword = () => {
         const errors = {};
         if (!passwordForm.currentPassword) {
-            errors.currentPassword = 'Current password is required';
+            errors.currentPassword = 'Enter your current password.';
         }
         if (!passwordForm.newPassword) {
-            errors.newPassword = 'New password is required';
+            errors.newPassword = 'Enter a new password.';
         } else if (passwordForm.newPassword.length < 6) {
-            errors.newPassword = 'Password must be at least 6 characters';
+            errors.newPassword = 'New password must be at least 6 characters.';
+        } else if (passwordForm.currentPassword &&
+            passwordForm.currentPassword === passwordForm.newPassword) {
+            errors.newPassword = 'New password must be different from your current password.';
         }
         if (!passwordForm.confirmPassword) {
-            errors.confirmPassword = 'Please confirm your new password';
+            errors.confirmPassword = 'Enter the new password again.';
         } else if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-            errors.confirmPassword = 'Passwords do not match';
-        }
-        if (passwordForm.currentPassword && passwordForm.newPassword && passwordForm.currentPassword === passwordForm.newPassword) {
-            errors.newPassword = 'New password must be different from current password';
+            errors.confirmPassword = 'Passwords do not match.';
         }
         setPasswordErrors(errors);
         return Object.keys(errors).length === 0;
     };
 
-    const handleChangePassword = async () => {
+    const handleChangePassword = async (e) => {
+        e.preventDefault();
+        if (changingPassword) return;
         if (!validatePassword()) return;
 
         setChangingPassword(true);
@@ -123,16 +183,19 @@ const Settings = () => {
                 currentPassword: passwordForm.currentPassword,
                 newPassword: passwordForm.newPassword
             });
-            toast.success('Password changed successfully! 🔒');
+            setPasswordMessage('Password changed. Use the new password next time you log in.');
+            toast.success('Password changed.');
             setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
             setPasswordErrors({});
             setShowCurrentPassword(false);
             setShowNewPassword(false);
             setShowConfirmPassword(false);
         } catch (err) {
-            const message = err.response?.data?.message || 'Failed to change password';
+            const message = err.response?.data?.message || 'Password could not be changed. Please retry.';
             if (message.toLowerCase().includes('incorrect') || message.toLowerCase().includes('current')) {
-                setPasswordErrors({ currentPassword: 'Incorrect current password' });
+                setPasswordErrors({ currentPassword: 'Current password is incorrect.' });
+            } else {
+                setPasswordErrors({ form: message });
             }
             toast.error(message);
         } finally {
@@ -140,180 +203,159 @@ const Settings = () => {
         }
     };
 
+    const displayName = [user?.firstName, user?.lastName].filter(Boolean).join(' ') || 'Chef account';
+
     return (
-        <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="max-w-4xl mx-auto space-y-10 pb-20"
-        >
+        <div className="max-w-4xl mx-auto space-y-6 sm:space-y-8 min-w-0">
             <header>
                 <div className="flex items-center gap-4 mb-2">
-                    <div className="w-10 h-10 bg-gold/10 rounded-2xl flex items-center justify-center text-gold">
-                        <SettingsIcon className="w-6 h-6" />
+                    <div className="w-11 h-11 bg-gold/10 rounded-2xl flex items-center justify-center text-gold shrink-0">
+                        <SettingsIcon className="w-6 h-6" aria-hidden="true" />
                     </div>
-                    <h1 className="text-4xl font-serif font-black tracking-tighter">
-                        App <span className="text-gold ml-1">Settings</span>
+                    <h1 className="text-3xl sm:text-4xl font-serif font-black tracking-tighter">
+                        Chef <span className="text-gold">settings</span>
                     </h1>
                 </div>
-                <p className="text-soft-white/40 tracking-[0.2em] uppercase text-[10px] font-bold">Kitchen Station Preferences</p>
+                <p className="text-muted text-sm">Alerts and password for this kitchen station.</p>
             </header>
 
-            {/* Station Identity */}
-            <section className="glass p-8 rounded-[2.5rem] border border-white/5 space-y-6">
-                <div className="flex items-center gap-3 text-gold">
-                    <User className="w-5 h-5" />
-                    <h2 className="text-xl font-serif font-bold">Station Info</h2>
-                </div>
-
-                <div className="space-y-4">
-                    <div className="flex items-center gap-4 p-5 rounded-2xl bg-white/5 border border-white/5">
-                        <div className="w-12 h-12 bg-gold/10 rounded-xl flex items-center justify-center border border-gold/20">
-                            {user?.avatar
-                                ? <img src={user.avatar} alt="avatar" className="w-full h-full object-cover rounded-xl" />
-                                : <User className="w-5 h-5 text-gold" />
-                            }
-                        </div>
-                        <div>
-                            <p className="text-white font-bold">{user?.firstName} {user?.lastName || ''}</p>
-                            <p className="text-soft-white/40 text-[10px] uppercase font-black tracking-widest">Kitchen Staff</p>
-                        </div>
-                        <div className="ml-auto">
-                            <div className="flex items-center gap-2 px-3 py-1.5 bg-green-500/10 text-green-500 rounded-lg border border-green-500/20 text-[9px] font-black uppercase tracking-widest">
-                                <CheckCircle className="w-3 h-3" />
-                                Active
-                            </div>
-                        </div>
+            <section aria-labelledby="chef-station-info" className="dx-card space-y-5">
+                <h2 id="chef-station-info" className="text-xl font-serif font-bold text-gold flex items-center gap-3">
+                    <User className="w-5 h-5" aria-hidden="true" /> Your account
+                </h2>
+                <div className="flex flex-wrap items-center gap-4 p-4 sm:p-5 rounded-2xl bg-white/5 border border-white/5">
+                    <div className="w-12 h-12 bg-gold/10 rounded-xl flex items-center justify-center border border-gold/20 overflow-hidden shrink-0" aria-hidden="true">
+                        {user?.avatar
+                            ? <img src={user.avatar} alt="" className="w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                            : <User className="w-5 h-5 text-gold" />}
                     </div>
+                    <div className="min-w-0 flex-1">
+                        <p className="text-soft-white font-bold break-words">{displayName}</p>
+                        {user?.email && <p className="text-muted text-sm break-all">{user.email}</p>}
+                        <p className="text-muted text-sm">Role: Chef</p>
+                    </div>
+                    <span className="dx-badge dx-badge-success">
+                        <CheckCircle className="w-3.5 h-3.5" aria-hidden="true" /> Active account
+                    </span>
                 </div>
             </section>
 
-            {/* Application Settings */}
-            <section className="glass p-8 rounded-[2.5rem] border border-white/5 space-y-6">
-                <div className="flex items-center gap-3 text-gold">
-                    <SettingsIcon className="w-5 h-5" />
-                    <h2 className="text-xl font-serif font-bold">Preferences</h2>
+            <section aria-labelledby="chef-alert-preferences" className="dx-card space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 id="chef-alert-preferences" className="text-xl font-serif font-bold text-gold flex items-center gap-3">
+                        <SettingsIcon className="w-5 h-5" aria-hidden="true" /> Alert preferences
+                    </h2>
+                    {isDirty && <span className="dx-badge dx-badge-warning">Unsaved changes</span>}
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* Audio Toggle */}
-                    <div className="flex items-center justify-between p-5 rounded-2xl bg-white/5 border border-white/5">
-                        <div className="flex items-center gap-4">
-                            <div className="w-10 h-10 bg-blue-500/10 rounded-xl flex items-center justify-center border border-blue-500/20 text-blue-400">
-                                <Volume2 className="w-4 h-4" />
-                            </div>
-                            <div>
-                                <p className="text-white font-bold">Audio Alerts</p>
-                                <p className="text-soft-white/40 text-[9px] uppercase font-black tracking-widest">Sound on new orders</p>
-                            </div>
-                        </div>
-                        <button
-                            onClick={() => toggleSetting('sound')}
-                            className={`w-12 h-6 rounded-full transition-colors relative ${settings.sound ? 'bg-green-500' : 'bg-gray-600'}`}
-                        >
-                            <div className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${settings.sound ? 'left-7' : 'left-1'}`} />
-                        </button>
-                    </div>
+                    <SettingToggle
+                        icon={Volume2}
+                        title="Sound alerts"
+                        description="Play a sound when a new order arrives."
+                        checked={settings.sound}
+                        onToggle={() => toggleSetting('sound')}
+                    />
+                    <SettingToggle
+                        icon={Bell}
+                        title="On-screen notifications"
+                        description="Show a message on screen for new orders."
+                        checked={settings.notifications}
+                        onToggle={() => toggleSetting('notifications')}
+                    />
+                </div>
 
-                    {/* Notification Toggle */}
-                    <div className="flex items-center justify-between p-5 rounded-2xl bg-white/5 border border-white/5">
-                        <div className="flex items-center gap-4">
-                            <div className="w-10 h-10 bg-purple-500/10 rounded-xl flex items-center justify-center border border-purple-500/20 text-purple-400">
-                                <Bell className="w-4 h-4" />
-                            </div>
-                            <div>
-                                <p className="text-white font-bold">Toast Notifications</p>
-                                <p className="text-soft-white/40 text-[9px] uppercase font-black tracking-widest">Visual alerts</p>
-                            </div>
-                        </div>
-                        <button
-                            onClick={() => toggleSetting('notifications')}
-                            className={`w-12 h-6 rounded-full transition-colors relative ${settings.notifications ? 'bg-green-500' : 'bg-gray-600'}`}
-                        >
-                            <div className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${settings.notifications ? 'left-7' : 'left-1'}`} />
-                        </button>
-                    </div>
+                {saveMessage && (
+                    <p role="status" className="dx-alert-success text-sm">
+                        <CheckCircle className="w-5 h-5 text-success shrink-0" aria-hidden="true" /> {saveMessage}
+                    </p>
+                )}
+
+                <div className="flex flex-wrap gap-3">
+                    <button
+                        type="button"
+                        onClick={handleSave}
+                        disabled={saving || !isDirty}
+                        aria-busy={saving}
+                        className="dx-btn dx-btn-primary flex-1 sm:flex-none min-h-[52px]"
+                    >
+                        {saving ? 'Saving…' : 'Save alert settings'}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleCancelSettings}
+                        disabled={saving || !isDirty}
+                        className="dx-btn dx-btn-ghost flex-1 sm:flex-none min-h-[52px]"
+                    >
+                        Cancel changes
+                    </button>
                 </div>
             </section>
 
-            {/* Change Password */}
-            <section className="glass p-8 rounded-[2.5rem] border border-white/5 space-y-6">
-                <div className="flex items-center gap-3 text-gold">
-                    <Lock className="w-5 h-5" />
-                    <h2 className="text-xl font-serif font-bold">Change Password</h2>
-                </div>
+            <section aria-labelledby="chef-change-password" className="dx-card space-y-5">
+                <h2 id="chef-change-password" className="text-xl font-serif font-bold text-gold flex items-center gap-3">
+                    <Lock className="w-5 h-5" aria-hidden="true" /> Change password
+                </h2>
 
-                <div className="space-y-4 max-w-md">
+                <form onSubmit={handleChangePassword} noValidate className="space-y-4 max-w-md">
                     <PasswordInput
-                        label="Current Password"
+                        id="chef-current-password"
+                        label="Current password"
                         value={passwordForm.currentPassword}
-                        onChange={(e) => setPasswordForm(prev => ({ ...prev, currentPassword: e.target.value }))}
+                        onChange={updatePasswordField('currentPassword')}
                         placeholder="Enter current password"
                         show={showCurrentPassword}
                         onToggle={() => setShowCurrentPassword(p => !p)}
                         error={passwordErrors.currentPassword}
                         icon={KeyRound}
+                        autoComplete="current-password"
                     />
-
                     <PasswordInput
-                        label="New Password"
+                        id="chef-new-password"
+                        label="New password"
                         value={passwordForm.newPassword}
-                        onChange={(e) => setPasswordForm(prev => ({ ...prev, newPassword: e.target.value }))}
-                        placeholder="Enter new password (min 6 chars)"
+                        onChange={updatePasswordField('newPassword')}
+                        placeholder="At least 6 characters"
                         show={showNewPassword}
                         onToggle={() => setShowNewPassword(p => !p)}
                         error={passwordErrors.newPassword}
                         icon={Lock}
+                        autoComplete="new-password"
                     />
-
                     <PasswordInput
-                        label="Confirm New Password"
+                        id="chef-confirm-password"
+                        label="Confirm new password"
                         value={passwordForm.confirmPassword}
-                        onChange={(e) => setPasswordForm(prev => ({ ...prev, confirmPassword: e.target.value }))}
-                        placeholder="Re-enter new password"
+                        onChange={updatePasswordField('confirmPassword')}
+                        placeholder="Enter new password again"
                         show={showConfirmPassword}
                         onToggle={() => setShowConfirmPassword(p => !p)}
                         error={passwordErrors.confirmPassword}
                         icon={Lock}
+                        autoComplete="new-password"
                     />
 
-                    <button
-                        onClick={handleChangePassword}
-                        disabled={changingPassword || (!passwordForm.currentPassword && !passwordForm.newPassword && !passwordForm.confirmPassword)}
-                        className="btn-gold w-full py-4 flex items-center justify-center gap-3 text-sm font-black uppercase tracking-widest mt-2 disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                        {changingPassword ? (
-                            <>
-                                <div className="w-4 h-4 border-2 border-charcoal border-t-transparent rounded-full animate-spin" />
-                                Updating...
-                            </>
-                        ) : (
-                            <>
-                                <Lock className="w-4 h-4" />
-                                Update Password
-                            </>
-                        )}
-                    </button>
-                </div>
-            </section>
+                    {passwordErrors.form && (
+                        <p role="alert" className="dx-alert-error text-sm">{passwordErrors.form}</p>
+                    )}
+                    {passwordMessage && (
+                        <p role="status" className="dx-alert-success text-sm">
+                            <CheckCircle className="w-5 h-5 text-success shrink-0" aria-hidden="true" /> {passwordMessage}
+                        </p>
+                    )}
 
-            {/* System Identity */}
-            <section className="glass p-8 rounded-[2.5rem] border border-white/5 flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                    <ShieldCheck className="w-8 h-8 text-green-500/40" />
-                    <div>
-                        <p className="text-white font-bold tracking-tight">System Identity</p>
-                        <p className="text-[10px] text-soft-white/20 uppercase font-black tracking-widest">DINEXIS KITCHEN STATION ALPHA</p>
-                    </div>
-                </div>
-                <button
-                    onClick={handleSave}
-                    disabled={saving}
-                    className="btn-gold min-w-[160px]"
-                >
-                    {saving ? 'Saving...' : 'Save Changes'}
-                </button>
+                    <button
+                        type="submit"
+                        disabled={changingPassword}
+                        aria-busy={changingPassword}
+                        className="dx-btn dx-btn-primary w-full"
+                    >
+                        <Lock className="w-4 h-4" aria-hidden="true" />
+                        {changingPassword ? 'Updating password…' : 'Update password'}
+                    </button>
+                </form>
             </section>
-        </motion.div>
+        </div>
     );
 };
 

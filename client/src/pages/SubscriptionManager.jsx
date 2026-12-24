@@ -1,388 +1,544 @@
-import React, { useState, useEffect } from 'react';
-import { Calendar, Clock, Plus, Trash2, CheckCircle, AlertCircle, ArrowLeft, Wallet, Minus, ShoppingCart, Loader2, CreditCard } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import {
+    Calendar, Clock, Plus, Trash2, CheckCircle, ArrowLeft, Wallet,
+    Minus, Loader2, X, Play, Pause,
+} from 'lucide-react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
-
 import apiClient from '../services/apiClient';
+
+/**
+ * NOTE: this page is not currently linked from the router — /plans
+ * (PlansPage + PlanEditor) is the live meal-plan flow. It is kept working
+ * against the real subscription API: pause/resume/cancel endpoints and
+ * the create payload the server requires (duration enum, item name/size/price).
+ */
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const DURATIONS = [
+    { label: 'Weekly', value: '1 Week' },
+    { label: 'Monthly', value: '1 Month' },
+];
 
 const SubscriptionManager = () => {
     const { user, refreshProfile } = useAuth();
     const [subscriptions, setSubscriptions] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
     const [showAdd, setShowAdd] = useState(false);
     const [products, setProducts] = useState([]);
+    const [productsError, setProductsError] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [busyId, setBusyId] = useState(null);
+    const [formError, setFormError] = useState('');
+    const [topUpAmount, setTopUpAmount] = useState('');
+    const [topUpError, setTopUpError] = useState('');
+    const [toppingUp, setToppingUp] = useState(false);
+    const closeRef = useRef(null);
 
-    // New Subscription State
-    const [newSub, setNewSub] = useState({
-        day: 'Monday',
-        time: '20:00',
-        items: [],
-        duration: 'Weekly'
-    });
+    const [newSub, setNewSub] = useState({ day: 'Monday', time: '20:00', items: [], duration: '1 Week' });
+
+    const fetchSubscriptions = useCallback(async () => {
+        try {
+            setLoading(true);
+            setLoadError(false);
+            const { data } = await apiClient.get('/subscriptions');
+            setSubscriptions(Array.isArray(data) ? data : []);
+        } catch {
+            setLoadError(true);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    const fetchProducts = useCallback(async () => {
+        try {
+            setProductsError(false);
+            const { data } = await apiClient.get('/products');
+            setProducts(Array.isArray(data) ? data : []);
+        } catch {
+            setProductsError(true);
+        }
+    }, []);
 
     useEffect(() => {
         fetchSubscriptions();
         fetchProducts();
-    }, []);
+    }, [fetchSubscriptions, fetchProducts]);
 
-    const fetchSubscriptions = async () => {
-        try {
-            const { data } = await apiClient.get('/subscriptions');
-            setSubscriptions(data);
-        } catch (error) {
-            console.error('Failed to fetch subscriptions:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
+    useEffect(() => {
+        if (!showAdd) return undefined;
+        closeRef.current?.focus();
+        const onKey = (e) => { if (e.key === 'Escape' && !isSubmitting) setShowAdd(false); };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [showAdd, isSubmitting]);
 
-    const fetchProducts = async () => {
-        try {
-            const { data } = await apiClient.get('/products');
-            setProducts(data);
-        } catch (error) {
-            console.error('Failed to fetch products:', error);
-        }
-    };
+    const subtotal = newSub.items.reduce((acc, item) => acc + item.price * (item.qty || 1), 0);
 
     const handleCreateSubscription = async () => {
+        if (isSubmitting) return;
         if (newSub.items.length === 0) {
-            toast.error('Please select at least one item');
+            setFormError('Choose at least one dish for this plan.');
             return;
         }
-
-        // Conflict check
-        const conflict = subscriptions.find(s => 
-            s.isActive && 
-            s.schedule.some(sc => sc.day === newSub.day && sc.time === newSub.time)
+        const conflict = subscriptions.find((s) =>
+            s.status === 'ACTIVE'
+            && (s.schedule || []).some((sc) => sc.day === newSub.day && sc.time === newSub.time)
         );
-
         if (conflict) {
-            toast.error(`You already have a subscription on ${newSub.day} at ${newSub.time}`);
+            setFormError(`You already have an active plan on ${newSub.day} at ${newSub.time}. Pick a different day or time.`);
             return;
         }
-
+        setFormError('');
         setIsSubmitting(true);
         try {
-            const endDate = new Date();
-            if (newSub.duration === 'Weekly') {
-                endDate.setDate(endDate.getDate() + 7);
-            } else {
-                endDate.setMonth(endDate.getMonth() + 1);
-            }
-
             await apiClient.post('/subscriptions', {
+                duration: newSub.duration,
+                deliveryDays: [newSub.day],
+                deliveryTime: newSub.time,
+                mealsPerDay: newSub.items.reduce((acc, i) => acc + (i.qty || 1), 0),
+                totalPrice: subtotal,
                 schedule: [{
                     day: newSub.day,
                     time: newSub.time,
-                    items: newSub.items.map(i => ({
+                    items: newSub.items.map((i) => ({
                         product: i._id,
+                        name: i.name,
                         qty: i.qty || 1,
-                        selectedVariant: i.selectedVariant
-                    }))
+                        size: i.selectedVariant?.name || 'Regular',
+                        price: i.price,
+                    })),
                 }],
-                endDate: endDate.toISOString()
             });
-
-            toast.success('Meal plan activated! 🎉');
+            toast.success('Meal plan created. Confirm payment on the meal plans page to start it.');
             setShowAdd(false);
-            setNewSub({ day: 'Monday', time: '20:00', items: [], duration: 'Weekly' });
+            setNewSub({ day: 'Monday', time: '20:00', items: [], duration: '1 Week' });
             fetchSubscriptions();
-        } catch (error) {
-            toast.error(error.response?.data?.message || 'Failed to create plan');
+        } catch (err) {
+            setFormError(err.response?.data?.message || 'We could not create this plan. Your choices are still here — please try again.');
         } finally {
             setIsSubmitting(false);
         }
     };
 
-    const toggleSubscription = async (id) => {
+    const runAction = async (sub, action, successMessage) => {
+        if (busyId) return;
+        setBusyId(sub._id);
         try {
-            await apiClient.put(`/subscriptions/${id}/toggle`);
-            toast.success('Status updated');
-            fetchSubscriptions();
-        } catch (error) {
-            toast.error('Failed to update');
+            await action();
+            toast.success(successMessage);
+            await fetchSubscriptions();
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'That did not work. Please try again.');
+        } finally {
+            setBusyId(null);
         }
     };
 
-    const deleteSubscription = async (id) => {
-        if (!window.confirm('Cancel this meal plan?')) return;
-        try {
-            await apiClient.delete(`/subscriptions/${id}`);
-            toast.success('Plan cancelled');
-            fetchSubscriptions();
-        } catch (error) {
-            toast.error('Failed to delete');
-        }
+    // The server has no /toggle or DELETE route: pause/resume/cancel are
+    // the real endpoints (same ones PlansPage uses).
+    const toggleSubscription = (sub) => (sub.status === 'ACTIVE'
+        ? runAction(sub, () => apiClient.put(`/subscriptions/${sub._id}/pause`), 'Meal plan paused.')
+        : runAction(sub, () => apiClient.put(`/subscriptions/${sub._id}/resume`), 'Meal plan resumed.'));
+
+    const cancelSubscription = (sub) => {
+        if (!window.confirm('Stop this meal plan? Future deliveries will be cancelled. This cannot be undone.')) return;
+        runAction(
+            sub,
+            () => apiClient.put(`/subscriptions/${sub._id}/cancel`, { reason: 'User request' }),
+            'Meal plan stopped.'
+        );
     };
 
-    const topUpWallet = async () => {
-        const amount = prompt('Enter top-up amount:');
-        if (!amount || isNaN(amount) || amount <= 0) return;
-
+    const handleTopUp = async (e) => {
+        e.preventDefault();
+        if (toppingUp) return;
+        const amount = Number(topUpAmount);
+        if (!Number.isFinite(amount) || amount <= 0) {
+            setTopUpError('Enter an amount greater than 0.');
+            return;
+        }
+        setTopUpError('');
+        setToppingUp(true);
         try {
             await apiClient.post('/subscriptions/wallet/topup', { amount });
-            toast.success('Wallet topped up! 💰');
+            toast.success(`Rs. ${amount.toLocaleString()} added to your wallet.`);
+            setTopUpAmount('');
             refreshProfile();
-        } catch (error) {
-            toast.error('Top-up failed');
+        } catch (err) {
+            setTopUpError(err.response?.data?.message || 'Top-up failed. Please try again.');
+        } finally {
+            setToppingUp(false);
         }
     };
 
-    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    const subtotal = newSub.items.reduce((acc, item) => acc + (item.price * (item.qty || 1)), 0);
+    const toggleItem = (product) => {
+        setFormError('');
+        setNewSub((prev) => ({
+            ...prev,
+            items: prev.items.some((i) => i._id === product._id)
+                ? prev.items.filter((i) => i._id !== product._id)
+                : [...prev.items, { ...product, qty: 1 }],
+        }));
+    };
+
+    const changeQty = (productId, delta) => {
+        setNewSub((prev) => ({
+            ...prev,
+            items: prev.items.map((i) => (i._id === productId
+                ? { ...i, qty: Math.max(1, (i.qty || 1) + delta) }
+                : i)),
+        }));
+    };
 
     return (
-        <div className="container mx-auto px-6 py-12 max-w-6xl">
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-12 gap-6">
+        <div className="container mx-auto px-4 sm:px-6 py-8 sm:py-12 max-w-6xl">
+            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end mb-10 gap-6">
                 <div>
-                    <Link to="/settings" className="flex items-center gap-2 text-gold/40 hover:text-gold transition-all text-[10px] font-black uppercase tracking-[0.3em] mb-4">
-                        <ArrowLeft className="w-4 h-4" /> Back to Profile
+                    <Link to="/plans" className="inline-flex items-center gap-2 min-h-[44px] text-muted hover:text-gold text-sm font-bold mb-2">
+                        <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to meal plans
                     </Link>
-                    <h1 className="text-5xl md:text-6xl font-serif font-black text-white italic leading-tight">Weekly <span className="text-gold">Meal Plans</span></h1>
-                    <p className="text-gray-500 font-medium italic mt-2">Automate your gourmet experience</p>
+                    <h1 className="text-4xl sm:text-5xl font-serif font-black text-white leading-tight">
+                        Weekly <span className="text-gold">meal plans</span>
+                    </h1>
+                    <p className="dx-help mt-2">Choose dishes once and we deliver them on schedule.</p>
                 </div>
-                
-                <div className="flex items-center gap-4">
-                    <div className="bg-white/[0.03] border border-white/10 rounded-2xl px-6 py-4 flex items-center gap-4 shadow-xl">
-                        <div className="p-2 bg-gold/10 rounded-xl text-gold">
-                            <Wallet className="w-5 h-5" />
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full lg:w-auto">
+                    <div className="dx-card px-5 py-4">
+                        <div className="flex items-center gap-3 mb-3">
+                            <Wallet className="w-5 h-5 text-gold" aria-hidden="true" />
+                            <div>
+                                <p className="text-[10px] font-black uppercase tracking-widest text-gold">Wallet balance</p>
+                                <p className="text-xl font-bold text-white">Rs. {(user?.walletBalance || 0).toLocaleString()}</p>
+                            </div>
                         </div>
-                        <div>
-                            <p className="text-[10px] font-black uppercase tracking-widest text-gold/60">Wallet Balance</p>
-                            <p className="text-xl font-bold text-white">Rs. {user?.walletBalance || 0}</p>
-                        </div>
-                        <button onClick={topUpWallet} className="ml-4 p-2 bg-gold/20 hover:bg-gold text-gold hover:text-charcoal rounded-xl transition-all">
-                            <Plus className="w-4 h-4" />
-                        </button>
+                        <form onSubmit={handleTopUp} noValidate className="flex gap-2">
+                            <div className="flex-1 min-w-0">
+                                <label htmlFor="sub-topup-amount" className="sr-only">Top-up amount in rupees</label>
+                                <input
+                                    id="sub-topup-amount"
+                                    type="number"
+                                    min="1"
+                                    inputMode="numeric"
+                                    value={topUpAmount}
+                                    onChange={(e) => setTopUpAmount(e.target.value)}
+                                    aria-invalid={Boolean(topUpError)}
+                                    aria-describedby={topUpError ? 'sub-topup-error' : undefined}
+                                    placeholder="Amount (Rs.)"
+                                    className="dx-input"
+                                />
+                            </div>
+                            <button type="submit" disabled={toppingUp} className="dx-btn-primary shrink-0">
+                                {toppingUp ? 'Adding…' : 'Top up'}
+                            </button>
+                        </form>
+                        {topUpError && <p id="sub-topup-error" role="alert" className="dx-field-error">{topUpError}</p>}
                     </div>
-                    <button
-                        onClick={() => setShowAdd(true)}
-                        className="bg-gold text-charcoal px-8 py-3.5 rounded-2xl font-black text-sm tracking-widest flex items-center gap-3 hover:scale-105 transition-all shadow-lg shadow-gold/20"
-                    >
-                        <Plus className="w-4 h-4" /> NEW PLAN
+                    <button type="button" onClick={() => setShowAdd(true)} className="dx-btn-primary shrink-0 w-full sm:w-auto min-h-[48px]">
+                        <Plus className="w-4 h-4" aria-hidden="true" /> New plan
                     </button>
                 </div>
             </div>
 
             {loading ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                    {[...Array(3)].map((_, i) => <div key={i} className="h-64 bg-white/5 animate-pulse rounded-[3rem]" />)}
+                <div role="status" aria-label="Loading meal plans" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {[0, 1, 2].map((i) => <div key={i} className="dx-skeleton h-64" />)}
+                    <p className="dx-help">Loading your meal plans…</p>
+                </div>
+            ) : loadError ? (
+                <div role="alert" className="dx-alert-error">
+                    <p className="flex-1">We could not load your meal plans. Please check your connection and try again.</p>
+                    <button type="button" onClick={fetchSubscriptions} className="dx-btn-ghost shrink-0">Retry</button>
                 </div>
             ) : subscriptions.length === 0 ? (
-                <div className="card-premium p-24 text-center border-dashed border-white/10 bg-white/[0.01]">
-                    <div className="w-20 h-20 bg-gold/10 rounded-full flex items-center justify-center mx-auto mb-8 border border-gold/20">
-                        <Calendar className="w-10 h-10 text-gold/40" />
+                <div className="dx-empty">
+                    <div className="w-16 h-16 bg-gold/10 rounded-full flex items-center justify-center mx-auto mb-5">
+                        <Calendar className="w-8 h-8 text-gold" aria-hidden="true" />
                     </div>
-                    <h2 className="text-3xl font-serif text-white font-black mb-4 italic">No active meal plans</h2>
-                    <p className="text-gray-500 mb-10 max-w-md mx-auto leading-relaxed font-medium italic">"The only thing you should worry about is the appetite. Let us handle the schedule."</p>
-                    <button
-                        onClick={() => setShowAdd(true)}
-                        className="bg-gold/10 border border-gold/30 text-gold px-12 py-5 rounded-[2rem] font-black uppercase tracking-widest hover:bg-gold hover:text-charcoal transition-all shadow-xl"
-                    >
-                        Create Your First Plan
+                    <h2 className="text-2xl font-serif text-white font-black mb-2">No meal plans yet</h2>
+                    <p className="mb-6">Create a plan and we will bring your chosen dishes on the day and time you pick.</p>
+                    <button type="button" onClick={() => setShowAdd(true)} className="dx-btn-primary">
+                        Create your first plan
                     </button>
                 </div>
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                    {subscriptions.map(sub => (
-                        <div key={sub._id} className={`card-premium p-8 border ${sub.isActive ? 'border-gold/30 bg-gold/[0.02]' : 'border-white/5 opacity-60'} transition-all group relative`}>
-                            <div className="flex justify-between items-start mb-8">
-                                <div className="flex items-center gap-4">
-                                    <div className={`p-4 rounded-[1.5rem] ${sub.isActive ? 'bg-gold/10 text-gold shadow-lg shadow-gold/10' : 'bg-white/5 text-gray-500'}`}>
-                                        <Calendar className="w-6 h-6" />
-                                    </div>
-                                    <div>
-                                        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-gold/60">{sub.schedule[0].day}</p>
-                                        <p className="text-2xl font-serif font-black text-white italic tracking-tight">at {sub.schedule[0].time}</p>
-                                    </div>
-                                </div>
-                                <button
-                                    onClick={() => toggleSubscription(sub._id)}
-                                    className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] transition-all shadow-md ${
-                                        sub.isActive ? 'bg-gold text-charcoal' : 'bg-white/10 text-white'
-                                    }`}
-                                >
-                                    {sub.isActive ? 'ACTIVE' : 'PAUSED'}
-                                </button>
-                            </div>
-
-                            <div className="space-y-4 mb-8 max-h-48 overflow-y-auto no-scrollbar pr-2">
-                                {sub.schedule[0].items.map((item, i) => (
-                                    <div key={i} className="flex justify-between items-center bg-white/[0.02] p-3 rounded-2xl border border-white/5">
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0">
-                                                <img src={item.product?.image} className="w-full h-full object-cover" />
-                                            </div>
-                                            <div>
-                                                <p className="text-white font-bold text-xs">{item.qty}x {item.product?.name || 'Item'}</p>
-                                                {item.selectedVariant && <p className="text-[9px] text-gold/50 font-black uppercase tracking-widest">{item.selectedVariant.name}</p>}
-                                            </div>
+                <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {subscriptions.map((sub) => {
+                        const firstSlot = (sub.schedule || [])[0] || {};
+                        const isActive = sub.status === 'ACTIVE';
+                        const busy = busyId === sub._id;
+                        return (
+                            <li key={sub._id} className="dx-card p-5 sm:p-6 flex flex-col min-w-0">
+                                <div className="flex justify-between items-start gap-3 mb-5">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <div className="p-3 bg-gold/10 rounded-2xl text-gold shrink-0">
+                                            <Calendar className="w-6 h-6" aria-hidden="true" />
                                         </div>
-                                        <span className="text-gold font-black text-sm tracking-tighter">Rs. {(item.product?.price || 0) * item.qty}</span>
+                                        <div className="min-w-0">
+                                            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-gold">
+                                                {firstSlot.day || sub.deliveryDays?.join(', ') || 'Meal plan'}
+                                            </p>
+                                            <p className="text-xl font-serif font-black text-white dx-break">
+                                                {firstSlot.time ? `at ${firstSlot.time}` : sub.duration}
+                                            </p>
+                                        </div>
                                     </div>
-                                ))}
-                            </div>
+                                    <span className={isActive ? 'dx-badge dx-badge-success' : sub.status === 'PAUSED' ? 'dx-badge dx-badge-warning' : 'dx-badge'}>
+                                        Status: {sub.status === 'PENDING' ? 'Waiting for payment' : (sub.status || 'Unknown').toLowerCase()}
+                                    </span>
+                                </div>
 
-                            <div className="pt-6 border-t border-white/5 flex justify-between items-center">
-                                <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-gray-500 italic">
-                                    <Clock className="w-3 h-3" /> Next delivery: {sub.schedule[0].day} {sub.schedule[0].time}
+                                {(firstSlot.items || []).length > 0 ? (
+                                    <ul className="space-y-2 mb-5 flex-1">
+                                        {firstSlot.items.map((item, i) => (
+                                            <li key={i} className="flex justify-between items-center gap-3 bg-white/[0.02] p-3 rounded-2xl border border-white/5">
+                                                <span className="flex items-center gap-3 min-w-0">
+                                                    {item.product?.image && (
+                                                        <img src={item.product.image} alt="" className="w-10 h-10 rounded-lg object-cover shrink-0" />
+                                                    )}
+                                                    <span className="min-w-0">
+                                                        <span className="block text-white font-bold text-sm truncate">
+                                                            {item.qty} × {item.name || item.product?.name || 'Dish'}
+                                                        </span>
+                                                        {item.size && <span className="block text-xs text-muted">{item.size}</span>}
+                                                    </span>
+                                                </span>
+                                                <span className="text-gold font-black text-sm shrink-0">
+                                                    Rs. {((item.price ?? item.product?.price ?? 0) * item.qty).toLocaleString()}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                ) : (
+                                    <p className="dx-help mb-5 flex-1">No dishes recorded for this plan.</p>
+                                )}
+
+                                <div className="pt-4 border-t border-white/5 space-y-3">
+                                    {firstSlot.day && (
+                                        <p className="flex items-center gap-2 text-sm text-muted">
+                                            <Clock className="w-4 h-4" aria-hidden="true" />
+                                            Delivery: {firstSlot.day} at {firstSlot.time}
+                                        </p>
+                                    )}
+                                    <div className="flex flex-wrap gap-2">
+                                        {(isActive || sub.status === 'PAUSED') && (
+                                            <button
+                                                type="button"
+                                                disabled={busy}
+                                                onClick={() => toggleSubscription(sub)}
+                                                className={isActive ? 'dx-btn-ghost flex-1' : 'dx-btn-primary flex-1'}
+                                            >
+                                                {busy
+                                                    ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                                                    : isActive
+                                                        ? <Pause className="w-4 h-4" aria-hidden="true" />
+                                                        : <Play className="w-4 h-4" aria-hidden="true" />}
+                                                {isActive ? 'Pause plan' : 'Resume plan'}
+                                            </button>
+                                        )}
+                                        {!['CANCELLED', 'EXPIRED', 'COMPLETED'].includes(sub.status) && (
+                                            <button
+                                                type="button"
+                                                disabled={busy}
+                                                onClick={() => cancelSubscription(sub)}
+                                                aria-label="Stop this meal plan"
+                                                className="dx-btn-danger flex-1"
+                                            >
+                                                <Trash2 className="w-4 h-4" aria-hidden="true" /> Stop plan
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
-                                <div className="flex items-center gap-4">
-                                    <Trash2 
-                                        onClick={() => deleteSubscription(sub._id)}
-                                        className="w-4 h-4 text-gray-600 hover:text-red-500 cursor-pointer transition-colors" 
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                    ))}
-                </div>
+                            </li>
+                        );
+                    })}
+                </ul>
             )}
 
-            {/* Add Subscription Modal */}
-            <AnimatePresence>
             {showAdd && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-charcoal/80 backdrop-blur-xl">
-                    <motion.div
-                        initial={{ opacity: 0, scale: 0.9, y: 20 }}
-                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                        className="bg-charcoal border border-white/10 rounded-[4rem] p-12 max-w-4xl w-full shadow-[0_50px_100px_rgba(0,0,0,0.8)] flex flex-col md:flex-row gap-12 relative"
+                <div className="dx-modal-backdrop z-[100] items-start sm:items-center bg-black/80 overflow-y-auto" onClick={() => !isSubmitting && setShowAdd(false)}>
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="create-plan-title"
+                        className="dx-card dx-modal-panel w-full max-w-4xl overflow-y-auto p-5 sm:p-10 relative my-2 sm:my-4"
+                        onClick={(e) => e.stopPropagation()}
                     >
-                        <button 
+                        <button
+                            ref={closeRef}
+                            type="button"
                             onClick={() => setShowAdd(false)}
-                            className="absolute top-8 right-8 p-3 text-gray-500 hover:text-white rounded-2xl hover:bg-white/5 transition-all"
+                            disabled={isSubmitting}
+                            aria-label="Close create plan form"
+                            className="dx-touch absolute top-4 right-4 flex items-center justify-center rounded-2xl border border-white/10 text-muted hover:text-white disabled:opacity-50"
                         >
-                            <Trash2 className="w-6 h-6" />
+                            <X className="w-5 h-5" aria-hidden="true" />
                         </button>
 
-                        <div className="md:w-1/2 space-y-10">
-                            <h2 className="text-4xl font-serif font-black text-white italic">Create <span className="text-gold">Plan</span></h2>
-                            
-                            <div className="space-y-6">
-                                <div className="space-y-3">
-                                    <label className="text-[10px] font-black uppercase tracking-widest text-gold/60">1. Select Delivery Day</label>
+                        <h2 id="create-plan-title" className="text-2xl sm:text-4xl font-serif font-black text-white mb-2 pr-12">
+                            Create a <span className="text-gold">meal plan</span>
+                        </h2>
+                        <p className="dx-help mb-8">Choose a delivery day, time, how long the plan runs, and your dishes.</p>
+
+                        {formError && <div role="alert" className="dx-alert-error mb-6"><p>{formError}</p></div>}
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+                            <div className="space-y-7">
+                                <fieldset>
+                                    <legend className="dx-label">1. Delivery day *</legend>
                                     <div className="flex flex-wrap gap-2">
-                                        {days.map(d => (
+                                        {DAYS.map((d) => (
                                             <button
                                                 key={d}
-                                                onClick={() => setNewSub({...newSub, day: d})}
-                                                className={`px-4 py-2 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all ${
-                                                    newSub.day === d ? 'bg-gold text-charcoal border-gold shadow-lg shadow-gold/20' : 'bg-white/5 border-white/5 text-gray-500 hover:border-gold/30'
+                                                type="button"
+                                                aria-pressed={newSub.day === d}
+                                                onClick={() => setNewSub({ ...newSub, day: d })}
+                                                className={`min-h-[44px] px-4 py-2.5 rounded-xl border text-sm font-bold ${
+                                                    newSub.day === d
+                                                        ? 'bg-gold text-charcoal border-gold'
+                                                        : 'bg-white/5 border-white/10 text-muted hover:border-gold/40 hover:text-white'
                                                 }`}
                                             >
                                                 {d.slice(0, 3)}
                                             </button>
                                         ))}
                                     </div>
-                                </div>
+                                </fieldset>
 
-                                <div className="space-y-3">
-                                    <label className="text-[10px] font-black uppercase tracking-widest text-gold/60">2. Select Preferred Time</label>
+                                <div>
+                                    <label htmlFor="new-plan-time" className="dx-label">2. Delivery time *</label>
                                     <input
+                                        id="new-plan-time"
                                         type="time"
+                                        required
                                         value={newSub.time}
-                                        onChange={(e) => setNewSub({...newSub, time: e.target.value})}
-                                        className="w-full bg-white/[0.03] border border-white/10 rounded-2xl p-5 text-white outline-none focus:border-gold font-black tracking-widest shadow-inner text-xl"
+                                        onChange={(e) => setNewSub({ ...newSub, time: e.target.value })}
+                                        className="dx-input [color-scheme:dark]"
                                     />
                                 </div>
 
-                                <div className="space-y-3">
-                                    <label className="text-[10px] font-black uppercase tracking-widest text-gold/60">3. Duration</label>
-                                    <div className="grid grid-cols-2 gap-4">
-                                        {['Weekly', 'Monthly'].map(dur => (
+                                <fieldset>
+                                    <legend className="dx-label">3. How long? *</legend>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        {DURATIONS.map((dur) => (
                                             <button
-                                                key={dur}
-                                                onClick={() => setNewSub({...newSub, duration: dur})}
-                                                className={`py-4 rounded-2xl border text-xs font-black uppercase tracking-widest transition-all ${
-                                                    newSub.duration === dur ? 'bg-gold/20 border-gold text-gold' : 'bg-white/5 border-white/5 text-gray-500'
+                                                key={dur.value}
+                                                type="button"
+                                                aria-pressed={newSub.duration === dur.value}
+                                                onClick={() => setNewSub({ ...newSub, duration: dur.value })}
+                                                className={`min-h-[44px] py-3 rounded-xl border text-sm font-bold ${
+                                                    newSub.duration === dur.value
+                                                        ? 'bg-gold/10 border-gold text-gold'
+                                                        : 'bg-white/5 border-white/10 text-muted hover:border-gold/40 hover:text-white'
                                                 }`}
                                             >
-                                                {dur}
+                                                {dur.label}
                                             </button>
                                         ))}
                                     </div>
-                                </div>
+                                </fieldset>
                             </div>
-                        </div>
 
-                        <div className="md:w-1/2 flex flex-col">
-                            <label className="text-[10px] font-black uppercase tracking-widest text-gold/60 mb-6">4. Select Items</label>
-                            
-                            <div className="flex-1 bg-white/[0.02] border border-white/5 rounded-[2.5rem] p-6 overflow-hidden flex flex-col shadow-inner">
-                                <div className="flex-1 overflow-y-auto no-scrollbar space-y-4 mb-6 pr-2">
-                                    {products.map(p => {
-                                        const selected = newSub.items.find(i => i._id === p._id);
-                                        return (
-                                            <div
-                                                key={p._id}
-                                                onClick={() => {
-                                                    const exists = newSub.items.find(i => i._id === p._id);
-                                                    const newItems = exists
-                                                        ? newSub.items.filter(i => i._id !== p._id)
-                                                        : [...newSub.items, { ...p, qty: 1 }];
-                                                    setNewSub({...newSub, items: newItems});
-                                                }}
-                                                className={`p-3 rounded-2xl border flex items-center justify-between transition-all cursor-pointer ${
-                                                    selected ? 'border-gold bg-gold/10' : 'border-white/5 bg-white/5 hover:border-gold/30'
-                                                }`}
-                                            >
-                                                <div className="flex items-center gap-4">
-                                                    <img src={p.image} className="w-12 h-12 object-cover rounded-xl shadow-lg" />
-                                                    <div>
-                                                        <p className="text-xs font-bold text-white">{p.name}</p>
-                                                        <p className="text-[10px] text-gold/60 font-black">Rs. {p.price}</p>
-                                                    </div>
-                                                </div>
-                                                {selected && (
-                                                    <div className="flex items-center gap-3 bg-charcoal/40 p-1.5 rounded-xl border border-white/5" onClick={e => e.stopPropagation()}>
-                                                        <button onClick={() => {
-                                                            const newItems = newSub.items.map(i => i._id === p._id ? {...i, qty: Math.max(1, i.qty - 1)} : i);
-                                                            setNewSub({...newSub, items: newItems});
-                                                        }} className="w-6 h-6 flex items-center justify-center text-white hover:text-gold transition-colors"><Minus className="w-3 h-3" /></button>
-                                                        <span className="text-xs font-black text-white w-4 text-center">{selected.qty}</span>
-                                                        <button onClick={() => {
-                                                            const newItems = newSub.items.map(i => i._id === p._id ? {...i, qty: i.qty + 1} : i);
-                                                            setNewSub({...newSub, items: newItems});
-                                                        }} className="w-6 h-6 flex items-center justify-center text-white hover:text-gold transition-colors"><Plus className="w-3 h-3" /></button>
-                                                    </div>
-                                                )}
+                            <div className="flex flex-col">
+                                <h3 className="dx-label">4. Choose dishes *</h3>
+                                <div className="flex-1 bg-white/[0.02] border border-white/5 rounded-3xl p-3 sm:p-4 min-w-0 flex flex-col">
+                                    {productsError ? (
+                                        <div role="alert" className="dx-alert-error">
+                                            <p className="flex-1">We could not load the menu.</p>
+                                            <button type="button" onClick={fetchProducts} className="dx-btn-ghost shrink-0">Retry</button>
+                                        </div>
+                                    ) : products.length === 0 ? (
+                                        <p role="status" className="dx-help p-2">Loading menu…</p>
+                                    ) : (
+                                        <ul className="flex-1 overflow-y-auto max-h-64 sm:max-h-80 space-y-2 pr-1 overscroll-contain">
+                                            {products.map((p) => {
+                                                const selected = newSub.items.find((i) => i._id === p._id);
+                                                return (
+                                                    <li key={p._id} className={`p-3 rounded-2xl border flex flex-wrap items-center justify-between gap-x-3 gap-y-2 ${selected ? 'border-gold bg-gold/10' : 'border-white/5 bg-white/5'}`}>
+                                                        <button
+                                                            type="button"
+                                                            aria-pressed={Boolean(selected)}
+                                                            onClick={() => toggleItem(p)}
+                                                            className="flex items-center gap-3 flex-1 min-w-0 min-h-[44px] text-left"
+                                                        >
+                                                            {p.image && <img src={p.image} alt="" className="w-10 h-10 sm:w-12 sm:h-12 object-cover rounded-xl shrink-0" />}
+                                                            <span className="min-w-0">
+                                                                <span className="block text-sm font-bold text-white truncate">{p.name}</span>
+                                                                <span className="block text-sm text-gold font-bold">Rs. {p.price}</span>
+                                                            </span>
+                                                            {selected && <CheckCircle className="w-5 h-5 text-gold shrink-0" aria-hidden="true" />}
+                                                        </button>
+                                                        {selected && (
+                                                            <span className="flex items-center gap-1 bg-charcoal/60 p-1 rounded-xl border border-white/10 shrink-0">
+                                                                <button
+                                                                    type="button"
+                                                                    aria-label={`Decrease quantity of ${p.name}`}
+                                                                    disabled={selected.qty <= 1}
+                                                                    onClick={() => changeQty(p._id, -1)}
+                                                                    className="dx-touch flex items-center justify-center text-white disabled:opacity-40"
+                                                                >
+                                                                    <Minus className="w-4 h-4" aria-hidden="true" />
+                                                                </button>
+                                                                <span aria-live="polite" className="text-sm font-black text-white w-6 text-center">{selected.qty}</span>
+                                                                <button
+                                                                    type="button"
+                                                                    aria-label={`Increase quantity of ${p.name}`}
+                                                                    onClick={() => changeQty(p._id, 1)}
+                                                                    className="dx-touch flex items-center justify-center text-white"
+                                                                >
+                                                                    <Plus className="w-4 h-4" aria-hidden="true" />
+                                                                </button>
+                                                            </span>
+                                                        )}
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                    )}
+
+                                    <div className="pt-5 mt-4 border-t border-white/5 space-y-4 sticky bottom-0 md:static bg-surface md:bg-transparent pb-1 md:pb-0">
+                                        <div className="flex flex-wrap justify-between gap-4">
+                                            <div>
+                                                <p className="text-[10px] font-black uppercase tracking-widest text-muted mb-1">Plan total</p>
+                                                <p className="text-2xl sm:text-3xl font-black text-white font-serif dx-break">Rs. {subtotal.toLocaleString()}</p>
                                             </div>
-                                        );
-                                    })}
-                                </div>
-
-                                <div className="pt-6 border-t border-white/5 space-y-6">
-                                    <div className="flex justify-between items-center">
-                                        <div>
-                                            <p className="text-[9px] font-black uppercase tracking-[0.3em] text-gray-500">Projected Total</p>
-                                            <p className="text-3xl font-black text-white font-serif">Rs. {subtotal}</p>
+                                            <div className="text-right">
+                                                <p className="text-[10px] font-black uppercase tracking-widest text-muted mb-1">Wallet after plan</p>
+                                                <p className={`text-xl font-bold ${(user?.walletBalance || 0) < subtotal ? 'text-error' : 'text-success'}`}>
+                                                    Rs. {((user?.walletBalance || 0) - subtotal).toLocaleString()}
+                                                </p>
+                                            </div>
                                         </div>
-                                        <div className="text-right">
-                                            <p className="text-[9px] font-black uppercase tracking-[0.3em] text-gray-500">Wallet Left</p>
-                                            <p className={`text-xl font-bold ${(user?.walletBalance || 0) < subtotal ? 'text-red-500' : 'text-green-500'}`}>Rs. {(user?.walletBalance || 0) - subtotal}</p>
-                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={handleCreateSubscription}
+                                            disabled={isSubmitting || newSub.items.length === 0}
+                                            className="dx-btn-primary w-full py-4 uppercase tracking-widest"
+                                        >
+                                            {isSubmitting
+                                                ? <><Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> Creating plan…</>
+                                                : <><CheckCircle className="w-5 h-5" aria-hidden="true" /> Create plan</>}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowAdd(false)}
+                                            disabled={isSubmitting}
+                                            className="dx-btn-ghost w-full"
+                                        >
+                                            Cancel
+                                        </button>
+                                        {newSub.items.length === 0 && (
+                                            <p className="text-sm text-muted text-center">Choose at least one dish to continue.</p>
+                                        )}
                                     </div>
-
-                                    <button
-                                        onClick={handleCreateSubscription}
-                                        disabled={isSubmitting || newSub.items.length === 0}
-                                        className="w-full bg-gold text-charcoal py-5 rounded-[2rem] font-black text-sm uppercase tracking-widest shadow-xl shadow-gold/20 flex items-center justify-center gap-4 hover:scale-105 active:scale-95 disabled:opacity-30 transition-all"
-                                    >
-                                        {isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle className="w-5 h-5" />}
-                                        ACTIVATE PLAN
-                                    </button>
                                 </div>
                             </div>
                         </div>
-                    </motion.div>
+                    </div>
                 </div>
             )}
-            </AnimatePresence>
         </div>
     );
 };

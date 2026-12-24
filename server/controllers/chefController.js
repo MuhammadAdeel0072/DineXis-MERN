@@ -59,6 +59,11 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
     throw new Error('Order not found');
   }
 
+  if (['DELIVERED', 'CANCELLED'].includes(order.status)) {
+    res.status(400);
+    throw new Error('Order is already completed or cancelled');
+  }
+
   // Define allowed transitions for Chef
   const allowedStatuses = ['PREPARING', 'READY_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'];
   const normalizedStatus = status.toUpperCase();
@@ -121,6 +126,11 @@ const updateItemStatus = asyncHandler(async (req, res) => {
   if (!order) {
     res.status(404);
     throw new Error('Order not found');
+  }
+
+  if (['DELIVERED', 'CANCELLED'].includes(order.status)) {
+    res.status(400);
+    throw new Error('Order is already completed or cancelled');
   }
 
   const item = order.orderItems.id(itemId);

@@ -1,146 +1,152 @@
-import React from 'react';
-import { X, Clock, MapPin, CreditCard, ShoppingBag, CheckCircle } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useRef } from 'react';
+import { X, Clock, MapPin, CreditCard, ShoppingBag } from 'lucide-react';
 import { createPortal } from 'react-dom';
+import { statusLabel } from '../utils/statusLabel';
+
+const STATUS_BADGE = {
+  DELIVERED: 'dx-badge dx-badge-success',
+  COMPLETED: 'dx-badge dx-badge-success',
+  CANCELLED: 'dx-badge dx-badge-error',
+  OUT_FOR_DELIVERY: 'dx-badge dx-badge-info',
+  PICKED_UP: 'dx-badge dx-badge-info',
+  DISPATCHED: 'dx-badge dx-badge-info',
+  ARRIVED: 'dx-badge dx-badge-info',
+  ASSIGNED: 'dx-badge dx-badge-info',
+  ACCEPTED: 'dx-badge dx-badge-info',
+  READY_FOR_DELIVERY: 'dx-badge dx-badge-warning',
+  PACKED: 'dx-badge dx-badge-warning',
+  PREPARING: 'dx-badge dx-badge-warning',
+  COOKED: 'dx-badge dx-badge-warning',
+  PENDING: 'dx-badge',
+  RECEIVED: 'dx-badge',
+};
 
 const OrderDetailModal = ({ order, isOpen, onClose }) => {
+  const closeRef = useRef(null);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    closeRef.current?.focus();
+    const onKey = (e) => { if (e.key === 'Escape') onClose?.(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !order) return null;
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'delivered':        return 'text-green-500 bg-green-500/10 border-green-500/20';
-      case 'out-for-delivery': return 'text-gold bg-gold/10 border-gold/20';
-      case 'ready':            return 'text-blue-400 bg-blue-400/10 border-blue-400/20';
-      case 'preparing':        return 'text-orange-400 bg-orange-400/10 border-orange-400/20';
-      case 'placed':           return 'text-purple-400 bg-purple-400/10 border-purple-400/20';
-      case 'confirmed':        return 'text-blue-300 bg-blue-300/10 border-blue-300/20';
-      case 'picked-up':        return 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20';
-      case 'cancelled':        return 'text-red-400 bg-red-400/10 border-red-400/20';
-      default:                 return 'text-gray-400 bg-white/5 border-white/10';
-    }
-  };
+  const orderNumber = order.orderNumber || order._id?.slice(-6).toUpperCase() || '';
+  const address = order.shippingAddress || {};
+  const addressLine = [address.address || address.streetAddress, address.area, address.city]
+    .filter(Boolean).join(', ');
 
   return createPortal(
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-        {/* Backdrop for exit click */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="absolute inset-0"
-        />
+    <div className="dx-modal-backdrop z-[100] bg-black/70" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="order-detail-title"
+        className="dx-card dx-modal-panel w-full max-w-xl flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 sm:px-6 py-4 border-b border-white/10 flex justify-between items-center gap-4 bg-white/5">
+          <h2 id="order-detail-title" className="text-xl font-bold text-white min-w-0 dx-break">
+            Order details{' '}
+            <span className="text-sm font-normal text-muted">#{orderNumber}</span>
+          </h2>
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Close order details"
+            className="dx-touch shrink-0 flex items-center justify-center rounded-xl bg-white/5 hover:bg-gold text-white hover:text-charcoal border border-white/10"
+          >
+            <X size={20} aria-hidden="true" />
+          </button>
+        </div>
 
-        {/* Modal Content - Compact HCI Design */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 10 }}
-          className="bg-[#121212] border border-white/10 rounded-3xl overflow-hidden max-w-xl w-full shadow-2xl flex flex-col relative max-h-[85vh]"
-        >
-          {/* Header */}
-          <div className="px-6 py-5 border-b border-white/10 flex justify-between items-center bg-white/5">
-            <div>
-              <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                Order Details 
-                <span className="text-sm font-normal text-gray-500 font-mono">#{order.orderNumber || order._id.slice(-6).toUpperCase()}</span>
-              </h2>
-            </div>
-            <button
-              onClick={onClose}
-              className="p-2.5 bg-white/5 hover:bg-gold text-white hover:text-black rounded-xl transition-all active:scale-90"
-              title="Close"
-            >
-              <X size={20} />
-            </button>
-          </div>
-
-          {/* Simple Body Section */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-8 custom-scrollbar">
-            
-            {/* Status & Date */}
-            <div className="flex justify-between items-center p-4 bg-white/[0.03] rounded-2xl border border-white/5">
-              <div className="flex items-center gap-3">
-                <Clock className="text-gray-500" size={18} />
-                <div>
-                   <p className="text-xs text-gray-500 uppercase font-bold tracking-wider">Placed On</p>
-                   <p className="text-sm text-white font-bold">
-                    {new Date(order.createdAt).toLocaleDateString()} at {new Date(order.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
-                   </p>
-                </div>
-              </div>
-              <div className={`px-4 py-1.5 rounded-lg border text-[11px] font-bold uppercase ${getStatusColor(order.status)}`}>
-                {order.status}
-              </div>
-            </div>
-
-            {/* Food Items Section */}
-            <div className="space-y-4">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-gold flex items-center gap-2">
-                <ShoppingBag size={16} /> Food Items
-              </h3>
-              <div className="space-y-3">
-                {order.orderItems.map((item, idx) => (
-                  <div key={idx} className="flex gap-4 items-center bg-white/[0.01] p-3 rounded-xl border border-transparent hover:border-white/5 transition-colors">
-                    <div className="w-12 h-12 rounded-lg overflow-hidden border border-white/10 shrink-0">
-                      <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
-                    </div>
-                    <div className="flex-1">
-                      <h4 className="text-white font-bold text-sm leading-tight">{item.name}</h4>
-                      <div className="flex items-center gap-3 mt-1">
-                        <p className="text-gray-500 text-xs">Qty: {item.qty} × Rs. {item.price}</p>
-                        {item.variantName && (
-                          <span className="px-2 py-0.5 bg-gold/10 text-gold text-[8px] font-black uppercase tracking-widest rounded border border-gold/20">
-                            {item.variantName}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="text-white font-bold text-sm">
-                      Rs. {item.price * item.qty}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Delivery Details Section */}
-            <div className="space-y-4">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-gray-500 flex items-center gap-2">
-                <MapPin size={16} /> Delivery To
-              </h3>
-              <div className="p-4 bg-white/5 rounded-2xl border border-white/5">
-                <p className="text-white font-bold text-sm mb-1">{order.shippingAddress?.fullName}</p>
-                <p className="text-gray-400 text-sm leading-relaxed">
-                  {order.shippingAddress?.streetAddress}, {order.shippingAddress?.area}, {order.shippingAddress?.city}
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-8">
+          <div className="flex flex-wrap justify-between items-center gap-3 p-4 bg-white/[0.03] rounded-2xl border border-white/5">
+            <div className="flex items-center gap-3">
+              <Clock className="text-muted" size={18} aria-hidden="true" />
+              <div>
+                <p className="text-xs text-muted uppercase font-bold tracking-wider">Placed on</p>
+                <p className="text-sm text-white font-bold">
+                  {new Date(order.createdAt).toLocaleDateString()} at{' '}
+                  {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </p>
               </div>
             </div>
+            <span className={STATUS_BADGE[order.status] || 'dx-badge'}>
+              Status: {statusLabel(order.status)}
+            </span>
           </div>
 
-          {/* Footer Section */}
-          <div className="px-6 py-6 border-t border-white/10 bg-white/[0.02]">
-             <div className="flex justify-between items-center">
-                <div className="space-y-1">
-                  <p className="text-xs text-gray-500 uppercase font-bold flex items-center gap-2">
-                    <CreditCard size={12} /> Payment Method
-                  </p>
-                  <p className="text-sm text-white font-bold">
-                    {order.isPaid ? 'Online Payment' : 'Cash on Delivery'}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-xs text-gold uppercase font-bold mb-1">Total Amount</p>
-                  <p className="text-3xl font-bold text-white tracking-tighter">
-                    Rs. {order.totalPrice?.toFixed(0)}
-                  </p>
-                </div>
-             </div>
+          <section aria-labelledby="order-items-heading" className="space-y-4">
+            <h3 id="order-items-heading" className="text-sm font-bold uppercase tracking-wider text-gold flex items-center gap-2">
+              <ShoppingBag size={16} aria-hidden="true" /> Food items
+            </h3>
+            {(order.orderItems || []).length === 0 ? (
+              <p className="dx-help">No items were recorded for this order.</p>
+            ) : (
+              <ul className="space-y-3">
+                {order.orderItems.map((item, idx) => (
+                  <li key={idx} className="flex gap-4 items-center bg-white/[0.01] p-3 rounded-xl border border-white/5">
+                    {item.image && (
+                      <img src={item.image} alt="" className="w-12 h-12 rounded-lg object-cover border border-white/10 shrink-0" />
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-white font-bold text-sm leading-tight dx-break">{item.name}</p>
+                      <p className="text-muted text-xs mt-1">
+                        Quantity: {item.qty} × Rs. {item.price}
+                        {item.variantName ? ` · ${item.variantName}` : ''}
+                      </p>
+                      {(item.selectedOptions || []).length > 0 && (
+                        <p className="text-muted text-xs mt-0.5">
+                          {item.selectedOptions.map((o) => o.optionName).join(', ')}
+                        </p>
+                      )}
+                    </div>
+                    <p className="text-white font-bold text-sm shrink-0">Rs. {item.price * item.qty}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section aria-labelledby="order-delivery-heading" className="space-y-4">
+            <h3 id="order-delivery-heading" className="text-sm font-bold uppercase tracking-wider text-muted flex items-center gap-2">
+              <MapPin size={16} aria-hidden="true" /> Delivery to
+            </h3>
+            <div className="p-4 bg-white/5 rounded-2xl border border-white/5">
+              {address.fullName && <p className="text-white font-bold text-sm mb-1">{address.fullName}</p>}
+              <p className="text-muted text-sm leading-relaxed dx-break">{addressLine || 'Address not recorded'}</p>
+              {address.phoneNumber && <p className="text-muted text-sm mt-1">Phone: {address.phoneNumber}</p>}
+            </div>
+          </section>
+        </div>
+
+        <div className="px-5 sm:px-6 py-5 border-t border-white/10 bg-white/[0.02] dx-safe-bottom">
+          <div className="flex flex-wrap justify-between items-center gap-4">
+            <div>
+              <p className="text-xs text-muted uppercase font-bold flex items-center gap-2">
+                <CreditCard size={12} aria-hidden="true" /> Payment
+              </p>
+              <p className="text-sm text-white font-bold">
+                {order.paymentMethod || (order.isPaid ? 'Paid online' : 'Cash on delivery')}
+                {' · '}{order.isPaid ? 'Paid' : 'Not paid yet'}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-xs text-gold uppercase font-bold mb-1">Total amount</p>
+              <p className="text-2xl sm:text-3xl font-bold text-white tracking-tight dx-break">
+                Rs. {order.totalPrice?.toFixed(0) ?? '—'}
+              </p>
+            </div>
           </div>
-        </motion.div>
+          <button type="button" onClick={onClose} className="dx-btn-ghost w-full mt-5">Close</button>
+        </div>
       </div>
-    </AnimatePresence>,
+    </div>,
     document.body
   );
 };

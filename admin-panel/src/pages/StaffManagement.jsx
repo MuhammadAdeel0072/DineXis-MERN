@@ -185,7 +185,7 @@ const StaffManagement = () => {
         <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black tracking-tight">
           <span className="text-soft-white uppercase">Staff</span> <span className="text-gold">Management</span>
         </h1>
-        <p className="text-soft-white/40 tracking-[0.4em] uppercase text-[10px] font-bold mt-2">Team Operations Center</p>
+        <p className="text-soft-white/40 tracking-[0.25em] sm:tracking-[0.4em] uppercase text-[10px] font-bold mt-2 break-words">Team Operations Center</p>
       </motion.header>
 
       {/* Tab Navigation */}
@@ -205,13 +205,13 @@ const StaffManagement = () => {
             role="tab"
             aria-selected={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-3 min-h-[44px] px-5 sm:px-6 py-3.5 rounded-xl text-base font-bold transition-all duration-300 border ${activeTab === tab.id
+            className={`flex items-center justify-center sm:justify-start gap-2 sm:gap-3 min-h-[44px] flex-1 basis-[calc(50%-0.25rem)] sm:flex-none sm:basis-auto px-3 sm:px-6 py-3.5 rounded-xl text-sm sm:text-base font-bold transition-all duration-300 border ${activeTab === tab.id
               ? 'bg-gold/10 text-gold border-gold/20 shadow-[0_0_20px_rgba(212,175,55,0.15)]'
               : 'text-soft-white/50 border-white/5 hover:bg-white/5 hover:text-soft-white/80'
               }`}
           >
             <tab.icon className="w-5 h-5 shrink-0" aria-hidden="true" />
-            <span>{tab.label}</span>
+            <span className="break-words">{tab.label}</span>
           </button>
         ))}
       </motion.div>
@@ -260,23 +260,23 @@ const StaffManagement = () => {
               role="dialog"
               aria-modal="true"
               aria-label={showModal === 'delete' ? 'Remove staff member' : showModal === 'edit' ? 'Edit staff' : 'Staff profile'}
-              className="glass rounded-2xl border border-white/10 p-6 w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl"
+              className="glass rounded-2xl border border-white/10 p-5 sm:p-6 w-[min(28rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain shadow-2xl"
               onClick={e => e.stopPropagation()}
             >
               {/* View Modal */}
               {showModal === 'view' && selectedStaff && (
                 <>
-                  <div className="flex items-center justify-between mb-6 sticky top-0 bg-charcoal z-20 py-4 -mt-4 -mx-6 px-6 border-b border-white/5 rounded-t-2xl">
+                  <div className="flex items-center justify-between gap-3 mb-6 sticky top-0 bg-charcoal z-20 py-4 -mt-5 sm:-mt-6 -mx-5 sm:-mx-6 px-5 sm:px-6 border-b border-white/5 rounded-t-2xl">
                     <h3 className="text-xl font-serif font-bold text-gold">Staff Profile</h3>
                     <button type="button" onClick={() => setShowModal(null)} aria-label="Close" className="btn-close-gold"><X className="w-5 h-5" aria-hidden="true" /></button>
                   </div>
                   <div className="space-y-4">
                     <div className="flex items-center gap-4 mb-6">
-                      <div className="w-16 h-16 rounded-full bg-gold/10 border-2 border-gold/30 flex items-center justify-center text-2xl font-serif font-bold text-gold italic">
+                      <div className="w-14 h-14 sm:w-16 sm:h-16 shrink-0 rounded-full bg-gold/10 border-2 border-gold/30 flex items-center justify-center text-2xl font-serif font-bold text-gold italic">
                         {selectedStaff.name?.charAt(0)}
                       </div>
-                      <div>
-                        <h4 className="text-lg font-bold text-soft-white">{selectedStaff.name}</h4>
+                      <div className="min-w-0">
+                        <h4 className="text-lg font-bold text-soft-white break-words">{selectedStaff.name}</h4>
                         <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${selectedStaff.status === 'Active' ? 'bg-emerald-500/10 text-emerald-400' : selectedStaff.status === 'On Leave' ? 'bg-yellow-500/10 text-yellow-400' : 'bg-red-500/10 text-red-400'}`}>
                           {selectedStaff.status}
                         </span>
@@ -295,7 +295,7 @@ const StaffManagement = () => {
               {/* Edit Modal */}
               {showModal === 'edit' && selectedStaff && (
                 <>
-                  <div className="flex items-center justify-between mb-6 sticky top-0 bg-charcoal z-20 py-4 -mt-4 -mx-6 px-6 border-b border-white/5 rounded-t-2xl">
+                  <div className="flex items-center justify-between gap-3 mb-6 sticky top-0 bg-charcoal z-20 py-4 -mt-5 sm:-mt-6 -mx-5 sm:-mx-6 px-5 sm:px-6 border-b border-white/5 rounded-t-2xl">
                     <h3 className="text-xl font-serif font-bold text-gold">Edit Staff</h3>
                     <button type="button" onClick={() => setShowModal(null)} aria-label="Close" className="btn-close-gold"><X className="w-5 h-5" aria-hidden="true" /></button>
                   </div>
@@ -305,7 +305,7 @@ const StaffManagement = () => {
                     <FormField label="Phone" value={editForm.phone} onChange={v => setEditForm(p => ({ ...p, phone: v }))} placeholder="03XX-XXXXXXX" />
                     <SelectField label="Role" value={editForm.role} onChange={v => setEditForm(p => ({ ...p, role: v }))} options={ROLES} icon={Briefcase} />
                     <SelectField label="Status" value={editForm.status} onChange={v => setEditForm(p => ({ ...p, status: v }))} options={STATUSES} icon={Activity} />
-                    <button type="button" onClick={handleEdit} disabled={actionBusy} className="btn-gold w-full min-h-[44px] mt-4 flex items-center justify-center gap-2">
+                    <button type="button" onClick={handleEdit} disabled={actionBusy} className="btn-gold sticky bottom-0 z-20 min-h-[44px] mt-4 -mx-5 sm:-mx-6 px-5 py-3 flex items-center justify-center gap-2 shadow-[0_-12px_24px_rgba(0,0,0,0.45)]">
                       <Save className="w-4 h-4" aria-hidden="true" /> {actionBusy ? 'SAVING…' : 'UPDATE'}
                     </button>
                   </div>
@@ -320,8 +320,8 @@ const StaffManagement = () => {
                       <AlertTriangle className="w-8 h-8 text-crimson" />
                     </div>
                     <h3 className="text-xl font-serif font-bold text-soft-white mb-2">Remove Staff Member?</h3>
-                    <p className="text-soft-white/50 text-sm mb-6">Are you sure you want to remove <strong className="text-soft-white">{selectedStaff.name}</strong>? This action can be undone by contacting support.</p>
-                    <div className="flex gap-3">
+                    <p className="text-soft-white/50 text-sm mb-6 break-words">Are you sure you want to remove <strong className="text-soft-white break-words">{selectedStaff.name}</strong>? This action can be undone by contacting support.</p>
+                    <div className="flex flex-col-reverse min-[400px]:flex-row gap-3">
                       <button type="button" onClick={() => setShowModal(null)} disabled={actionBusy} className="dx-btn-ghost flex-1 disabled:opacity-50">Cancel</button>
                       <button type="button" onClick={handleDelete} disabled={actionBusy} className="dx-btn-danger flex-1">{actionBusy ? 'Removing…' : 'Remove'}</button>
                     </div>
@@ -341,9 +341,9 @@ const StaffManagement = () => {
 // ═══════════════════════════════════════════
 const InfoRow = ({ icon: Icon, label, value }) => (
   <div className="flex items-center gap-3 py-2 border-b border-white/5">
-    <Icon className="w-4 h-4 text-gold/60" />
-    <span className="text-soft-white/50 text-sm w-28">{label}</span>
-    <span className="text-soft-white font-semibold text-sm">{value}</span>
+    <Icon className="w-4 h-4 shrink-0 text-gold/60" />
+    <span className="text-soft-white/50 text-sm w-20 sm:w-28 shrink-0">{label}</span>
+    <span className="text-soft-white font-semibold text-sm min-w-0 break-words [overflow-wrap:anywhere]">{value}</span>
   </div>
 );
 
@@ -437,13 +437,13 @@ const DashboardTab = ({ stats }) => {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {cards.map((card, idx) => (
           <motion.div key={idx} variants={itemVariants}
-            className="glass p-5 rounded-2xl border border-white/5 hover:border-gold/20 transition-all duration-500 group"
+            className="glass p-4 sm:p-5 rounded-2xl border border-white/5 hover:border-gold/20 transition-all duration-500 group min-w-0"
           >
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-soft-white/40 text-[10px] font-bold uppercase tracking-widest">{card.title}</span>
-              <card.icon className={`w-5 h-5 ${card.color} opacity-60 group-hover:scale-110 transition-transform`} />
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <span className="text-soft-white/40 text-[10px] font-bold uppercase tracking-wider sm:tracking-widest min-w-0 break-words">{card.title}</span>
+              <card.icon className={`w-5 h-5 shrink-0 ${card.color} opacity-60 group-hover:scale-110 transition-transform`} />
             </div>
-            <h3 className="text-3xl font-bold text-soft-white">{card.value}</h3>
+            <h3 className="text-2xl sm:text-3xl font-bold text-soft-white break-words">{card.value}</h3>
           </motion.div>
         ))}
       </div>
@@ -451,41 +451,45 @@ const DashboardTab = ({ stats }) => {
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Role Distribution */}
-        <motion.div variants={itemVariants} className="bg-[#1A1A1A] p-6 rounded-[2rem] border border-white/5 shadow-2xl">
+        <motion.div variants={itemVariants} className="bg-[#1A1A1A] p-4 sm:p-6 rounded-[2rem] border border-white/5 shadow-2xl min-w-0 overflow-hidden">
           <h3 className="text-lg font-serif font-bold text-gold mb-4 flex items-center gap-2">
             <div className="w-1 h-5 bg-gold rounded-full" /> Role Distribution
           </h3>
           {stats.roleDistribution?.length > 0 ? (
-            <ResponsiveContainer width="100%" height={250}>
-              <PieChart>
-                <Pie data={stats.roleDistribution} dataKey="count" nameKey="_id" cx="50%" cy="50%" outerRadius={90} innerRadius={50} paddingAngle={3} strokeWidth={0}>
+            <div className="h-[240px] sm:h-[250px] w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
+                <Pie data={stats.roleDistribution} dataKey="count" nameKey="_id" cx="50%" cy="46%" outerRadius="68%" innerRadius="40%" paddingAngle={3} strokeWidth={0}>
                   {stats.roleDistribution.map((_, idx) => <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />)}
                 </Pie>
                 <Tooltip contentStyle={{ background: '#1a1a1a', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '12px', color: '#E0E0E0', fontSize: '13px' }} />
-                <Legend wrapperStyle={{ fontSize: '12px', color: '#E0E0E0' }} />
+                <Legend wrapperStyle={{ fontSize: '12px', color: '#E0E0E0', paddingTop: '8px' }} />
               </PieChart>
             </ResponsiveContainer>
-          ) : <p className="text-soft-white/30 text-center py-10 text-sm">No staff data yet</p>}
+            </div>
+          ) : <p className="dx-empty">No staff data yet. Staff you add will appear here.</p>}
         </motion.div>
 
         {/* Attendance Overview */}
-        <motion.div variants={itemVariants} className="bg-[#1A1A1A] p-6 rounded-[2rem] border border-white/5 shadow-2xl">
+        <motion.div variants={itemVariants} className="bg-[#1A1A1A] p-4 sm:p-6 rounded-[2rem] border border-white/5 shadow-2xl min-w-0 overflow-hidden">
           <h3 className="text-lg font-serif font-bold text-gold mb-4 flex items-center gap-2">
             <div className="w-1 h-5 bg-gold rounded-full" /> Attendance This Week
           </h3>
           {stats.attendanceOverview?.length > 0 ? (
-            <ResponsiveContainer width="100%" height={250}>
-              <BarChart data={stats.attendanceOverview} barGap={2}>
-                <XAxis dataKey="day" tick={{ fill: '#888', fontSize: 12 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: '#888', fontSize: 12 }} axisLine={false} tickLine={false} />
+            <div className="h-[240px] sm:h-[250px] w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={stats.attendanceOverview} barGap={2} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+                <XAxis dataKey="day" interval={0} tick={{ fill: '#888', fontSize: 11 }} axisLine={false} tickLine={false} />
+                <YAxis width={32} tick={{ fill: '#888', fontSize: 11 }} axisLine={false} tickLine={false} />
                 <Tooltip contentStyle={{ background: '#1a1a1a', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '12px', color: '#E0E0E0', fontSize: '13px' }} />
                 <Bar dataKey="present" fill="#10b981" radius={[4, 4, 0, 0]} name="Present" />
                 <Bar dataKey="late" fill="#f59e0b" radius={[4, 4, 0, 0]} name="Late" />
                 <Bar dataKey="absent" fill="#ef4444" radius={[4, 4, 0, 0]} name="Absent" />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
               </BarChart>
             </ResponsiveContainer>
-          ) : <p className="text-soft-white/30 text-center py-10 text-sm">No attendance data yet</p>}
+            </div>
+          ) : <p className="dx-empty">No attendance data yet. Attendance will appear here once staff clock in.</p>}
         </motion.div>
       </div>
     </motion.div>
@@ -549,7 +553,7 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
   return (
     <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-4">
       <motion.div variants={itemVariants} className="flex flex-wrap gap-3 items-end">
-        <div className="relative flex-[3] min-w-[300px] max-w-xl group">
+        <div className="relative flex-1 basis-full sm:basis-auto min-w-0 lg:max-w-xl group">
           <div className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gold/50 group-focus-within:text-gold transition-colors z-10">
             <Search className="w-full h-full" />
           </div>
@@ -560,7 +564,7 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
           />
         </div>
 
-        <div className="relative group min-w-[150px]">
+        <div className="relative group flex-1 basis-[calc(50%-0.375rem)] min-w-0 sm:flex-none sm:min-w-[150px]">
           <Filter className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gold/60 group-focus-within:text-gold transition-colors z-10 pointer-events-none" />
           <select value={roleFilter} onChange={e => setRoleFilter(e.target.value)}
             className="w-full bg-charcoal border border-white/10 rounded-xl pl-11 pr-10 py-4 text-white text-base font-bold focus:outline-none focus:border-gold/40 hover:border-white/20 transition-all cursor-pointer appearance-none"
@@ -576,7 +580,7 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
           </select>
         </div>
 
-        <div className="relative group min-w-[150px]">
+        <div className="relative group flex-1 basis-[calc(50%-0.375rem)] min-w-0 sm:flex-none sm:min-w-[150px]">
           <Briefcase className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gold/60 group-focus-within:text-gold transition-colors z-10 pointer-events-none" />
           <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
             className="w-full bg-charcoal border border-white/10 rounded-xl pl-11 pr-10 py-4 text-white text-base font-bold focus:outline-none focus:border-gold/40 hover:border-white/20 transition-all cursor-pointer appearance-none"
@@ -592,18 +596,18 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
           </select>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex gap-2 w-full sm:w-auto">
           <button
             onClick={() => handleExport('pdf')}
             disabled={exporting}
-            className="flex items-center gap-2 px-6 py-4 bg-crimson/10 border border-crimson/20 text-crimson rounded-xl text-xs font-bold hover:bg-crimson/20 transition-all shadow-lg disabled:opacity-50"
+            className="flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-[44px] px-4 sm:px-6 py-4 bg-crimson/10 border border-crimson/20 text-crimson rounded-xl text-xs font-bold hover:bg-crimson/20 transition-all shadow-lg disabled:opacity-50"
           >
             <Download className={`w-4 h-4 ${exporting ? 'animate-pulse' : ''}`} /> PDF
           </button>
           <button
             onClick={() => handleExport('excel')}
             disabled={exporting}
-            className="flex items-center gap-2 px-6 py-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs font-bold hover:bg-emerald-500/20 transition-all shadow-lg disabled:opacity-50"
+            className="flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-[44px] px-4 sm:px-6 py-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs font-bold hover:bg-emerald-500/20 transition-all shadow-lg disabled:opacity-50"
           >
             <FileText className={`w-4 h-4 ${exporting ? 'animate-pulse' : ''}`} /> EXCEL
           </button>
@@ -616,11 +620,11 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b border-white/5 bg-[#1A1A1A]">
-                <th className="text-left py-6 px-6 text-sm font-black uppercase tracking-[0.2em] text-gold rounded-tl-2xl">Name</th>
-                <th className="text-left py-6 px-6 text-sm font-black uppercase tracking-[0.2em] text-gold">Role</th>
-                <th className="text-left py-6 px-6 text-sm font-black uppercase tracking-[0.2em] text-gold">Status</th>
-                <th className="text-left py-6 px-6 text-sm font-black uppercase tracking-[0.2em] text-gold">Salary</th>
-                <th className="text-right py-6 px-6 text-sm font-black uppercase tracking-[0.2em] text-gold rounded-tr-2xl">Actions</th>
+                <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold rounded-tl-2xl">Name</th>
+                <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Role</th>
+                <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Status</th>
+                <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Salary</th>
+                <th className="text-right py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold rounded-tr-2xl">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -631,18 +635,18 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
                   <tr key={s._id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors group">
                     <td className="py-4 px-5">
                       <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-gold/10 border border-gold/20 flex items-center justify-center text-xs font-bold text-gold font-serif italic">
+                        <div className="w-9 h-9 shrink-0 rounded-full bg-gold/10 border border-gold/20 flex items-center justify-center text-xs font-bold text-gold font-serif italic">
                           {s.name?.charAt(0)}
                         </div>
-                        <div>
-                          <p className="font-semibold text-soft-white group-hover:text-gold transition-colors">{s.name}</p>
-                          <p className="text-[11px] text-soft-white/30">{s.email}</p>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-soft-white group-hover:text-gold transition-colors break-words">{s.name}</p>
+                          <p className="text-xs text-muted break-all">{s.email}</p>
                         </div>
                       </div>
                     </td>
-                    <td className="py-4 px-5 text-soft-white/70">{s.role}</td>
+                    <td className="py-4 px-4 sm:px-5 text-soft-white/70 break-words">{s.role}</td>
                     <td className="py-4 px-5"><StatusBadge status={s.status} /></td>
-                    <td className="py-4 px-5 text-soft-white/70 font-semibold">Rs. {s.salary?.base?.toLocaleString()}</td>
+                    <td className="py-4 px-4 sm:px-5 text-soft-white/70 font-semibold whitespace-nowrap">Rs. {s.salary?.base?.toLocaleString()}</td>
                     <td className="py-4 px-5">
                       <div className="flex items-center justify-end gap-1">
                         <button type="button" onClick={() => onView(s)} aria-label={`View profile of ${s.name}`} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg transition-colors" title="View Profile"><Eye className="w-4 h-4 text-soft-white/40 hover:text-gold" aria-hidden="true" /></button>
@@ -658,7 +662,7 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
         </div>
 
         {/* Pagination */}
-        <div className="flex flex-col sm:flex-row items-center justify-between px-6 py-4 border-t border-white/5 gap-4 bg-[#1A1A1A]">
+        <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center sm:justify-between px-4 sm:px-6 py-4 border-t border-white/5 gap-4 bg-[#1A1A1A]">
           <div className="flex items-center gap-3">
             <span className="text-[11px] font-bold text-soft-white/40 uppercase tracking-widest">Show</span>
             <div className="relative group">
@@ -666,7 +670,7 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
               <select 
                 value={limit} 
                 onChange={e => setLimit(Number(e.target.value))}
-                className="bg-charcoal border border-white/10 rounded-lg pl-3 pr-8 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-gold/40 hover:border-white/20 transition-all cursor-pointer appearance-none"
+                className="bg-charcoal border border-white/10 rounded-lg pl-3 pr-8 py-1.5 min-h-[44px] text-xs font-bold text-white focus:outline-none focus:border-gold/40 hover:border-white/20 transition-all cursor-pointer appearance-none"
               >
                 {[5, 10, 25, 50].map(size => (
                   <option key={size} value={size} className="bg-black text-white">{size}</option>
@@ -676,20 +680,20 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
             <span className="text-[11px] font-bold text-soft-white/40 uppercase tracking-widest">entries</span>
           </div>
           
-          <div className="text-[11px] font-bold text-soft-white/40 uppercase tracking-widest">
+          <div className="text-[11px] font-bold text-soft-white/40 uppercase tracking-widest text-center break-words">
             Showing {totalRecords === 0 ? 0 : Math.min((page - 1) * limit + 1, totalRecords)}–{Math.min(page * limit, totalRecords)} of <span className="text-white">{totalRecords}</span> entries
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center justify-center gap-1">
             <button 
               disabled={page <= 1} 
               onClick={() => setPage(p => p - 1)}
-              className="flex items-center justify-center h-8 px-3 rounded-lg border border-white/10 text-[11px] font-bold uppercase tracking-wider text-soft-white/70 hover:bg-white/5 disabled:opacity-20 disabled:hover:bg-transparent transition-all"
+              className="flex items-center justify-center min-h-[44px] min-w-[44px] px-3 rounded-lg border border-white/10 text-[11px] font-bold uppercase tracking-wider text-soft-white/70 hover:bg-white/5 disabled:opacity-20 disabled:hover:bg-transparent transition-all"
             >
               Prev
             </button>
             
-            <div className="flex items-center px-2 gap-1">
+            <div className="flex flex-wrap items-center justify-center px-1 sm:px-2 gap-1">
               {Array.from({ length: totalPages }, (_, i) => i + 1).map(pageNum => {
                 if (
                   pageNum === 1 || 
@@ -700,7 +704,7 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
                     <button
                       key={pageNum}
                       onClick={() => setPage(pageNum)}
-                      className={`w-8 h-8 flex items-center justify-center rounded-lg text-xs font-bold transition-all ${
+                      className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-xs font-bold transition-all ${
                         pageNum === page 
                           ? 'bg-gold text-charcoal' 
                           : 'text-soft-white/60 hover:bg-white/5 hover:text-white'
@@ -722,7 +726,7 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
             <button 
               disabled={page >= totalPages} 
               onClick={() => setPage(p => p + 1)}
-              className="flex items-center justify-center h-8 px-3 rounded-lg border border-white/10 text-[11px] font-bold uppercase tracking-wider text-soft-white/70 hover:bg-white/5 disabled:opacity-20 disabled:hover:bg-transparent transition-all"
+              className="flex items-center justify-center min-h-[44px] min-w-[44px] px-3 rounded-lg border border-white/10 text-[11px] font-bold uppercase tracking-wider text-soft-white/70 hover:bg-white/5 disabled:opacity-20 disabled:hover:bg-transparent transition-all"
             >
               Next
             </button>
@@ -785,8 +789,8 @@ const AddStaffTab = ({ onSuccess }) => {
 
   return (
     <motion.div variants={containerVariants} initial="hidden" animate="visible" className="max-w-xl mx-auto">
-      <motion.div variants={itemVariants} className="bg-[#1A1A1A] rounded-[2rem] border border-white/5 p-8 md:p-10 shadow-2xl transition-all duration-500 hover:border-gold/10">
-        <h3 className="text-2xl font-serif font-black text-gold mb-8 flex items-center gap-3">
+      <motion.div variants={itemVariants} className="bg-[#1A1A1A] rounded-[2rem] border border-white/5 p-5 sm:p-8 md:p-10 shadow-2xl transition-all duration-500 hover:border-gold/10">
+        <h3 className="text-xl sm:text-2xl font-serif font-black text-gold mb-6 sm:mb-8 flex items-center gap-3 break-words">
           <div className="w-1.5 h-7 bg-gold rounded-full" /> Add Professional Staff Member
         </h3>
 
@@ -817,7 +821,7 @@ const AddStaffTab = ({ onSuccess }) => {
           <button
             onClick={handleSubmit}
             disabled={!isValid || submitting}
-            className="btn-gold flex-1 py-5 text-lg flex items-center justify-center gap-3 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100 shadow-[0_4px_20px_rgba(212,175,55,0.2)]"
+            className="btn-gold flex-1 min-h-[44px] px-4 py-4 sm:py-5 text-base sm:text-lg flex items-center justify-center gap-3 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100 shadow-[0_4px_20px_rgba(212,175,55,0.2)]"
           >
             {submitting ? <RefreshCw className="w-5 h-5 animate-spin" /> : <UserPlus className="w-6 h-6" />}
             {submitting ? 'Processing...' : 'Add New Staff Member'}
@@ -947,7 +951,7 @@ const AttendanceTab = ({ fetchAllStaff }) => {
       <button
         onClick={() => handleMark(staffId, status)}
         disabled={isLocked}
-        className={`px-4 py-2 rounded-xl border text-[11px] font-black uppercase tracking-widest transition-all duration-300 ${colors[status]} ${isLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+        className={`min-h-[44px] px-3 sm:px-4 py-2 rounded-xl border text-[11px] font-black uppercase tracking-wider sm:tracking-widest transition-all duration-300 ${colors[status]} ${isLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
       >{status}</button>
     );
   };
@@ -982,13 +986,13 @@ const AttendanceTab = ({ fetchAllStaff }) => {
             <div className="w-8 h-8 rounded-full bg-crimson/20 flex items-center justify-center flex-shrink-0 mt-0.5">
               <AlertTriangle className="w-4 h-4 text-crimson" />
             </div>
-            <div className="flex-1">
-              <p className="text-sm font-bold text-crimson">Attendance Incomplete — {validationErrors.length} employee{validationErrors.length > 1 ? 's' : ''} unmarked</p>
-              <p className="text-xs text-crimson/70 mt-1">
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-bold text-crimson break-words">Attendance Incomplete — {validationErrors.length} employee{validationErrors.length > 1 ? 's' : ''} unmarked</p>
+              <p className="text-xs text-crimson/70 mt-1 break-words">
                 {activeStaff.filter(s => validationErrors.includes(s._id)).map(s => s.name).join(', ')}
               </p>
             </div>
-            <button onClick={() => setShowValidationBanner(false)} className="p-1 hover:bg-white/5 rounded-lg transition-colors flex-shrink-0">
+            <button type="button" aria-label="Dismiss attendance warning" onClick={() => setShowValidationBanner(false)} className="dx-touch inline-flex items-center justify-center p-1 hover:bg-white/5 rounded-lg transition-colors flex-shrink-0">
               <X className="w-4 h-4 text-crimson/50" />
             </button>
           </motion.div>
@@ -996,16 +1000,16 @@ const AttendanceTab = ({ fetchAllStaff }) => {
       </AnimatePresence>
 
       <motion.div variants={itemVariants} className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4">
-          <Calendar className="w-6 h-6 text-gold" />
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4 w-full lg:w-auto min-w-0">
+          <Calendar className="w-6 h-6 shrink-0 text-gold" />
           <input
             type="date" value={selectedDate} onChange={e => setSelectedDate(e.target.value)}
-            className="bg-charcoal border border-white/10 rounded-xl px-5 py-3 text-soft-white text-base font-bold focus:outline-none focus:border-gold/40 appearance-none"
+            className="flex-1 min-w-0 sm:flex-none bg-charcoal border border-white/10 rounded-xl px-4 sm:px-5 py-3 min-h-[44px] text-soft-white text-base font-bold focus:outline-none focus:border-gold/40 appearance-none"
             style={{ colorScheme: 'dark' }}
           />
           {/* Progress indicator */}
           <div className="flex items-center gap-2">
-            <div className="w-32 h-2 bg-white/5 rounded-full overflow-hidden">
+            <div className="w-20 sm:w-32 h-2 bg-white/5 rounded-full overflow-hidden">
               <motion.div
                 className={`h-full rounded-full ${allMarked ? 'bg-emerald-500' : markedCount > 0 ? 'bg-yellow-500' : 'bg-white/10'}`}
                 initial={{ width: 0 }}
@@ -1023,7 +1027,7 @@ const AttendanceTab = ({ fetchAllStaff }) => {
             )}
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 w-full lg:w-auto">
           <button
             onClick={() => {
               exportToPDF({
@@ -1034,7 +1038,7 @@ const AttendanceTab = ({ fetchAllStaff }) => {
                 data: staff.filter(s => s.status === 'Active').map(s => [s.name, s.role, attendanceMap[s._id] || 'Not Marked'])
               });
             }}
-            className="flex items-center gap-2 px-6 py-4 bg-crimson/10 border border-crimson/20 text-crimson rounded-xl text-xs font-bold hover:bg-crimson/20 transition-all shadow-lg"
+            className="flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-[44px] px-4 sm:px-6 py-4 bg-crimson/10 border border-crimson/20 text-crimson rounded-xl text-xs font-bold hover:bg-crimson/20 transition-all shadow-lg"
             title="Export PDF"
           >
             <Download className="w-4 h-4" /> PDF
@@ -1051,7 +1055,7 @@ const AttendanceTab = ({ fetchAllStaff }) => {
                 }))
               });
             }}
-            className="flex items-center gap-2 px-6 py-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs font-bold hover:bg-emerald-500/20 transition-all shadow-lg"
+            className="flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-[44px] px-4 sm:px-6 py-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs font-bold hover:bg-emerald-500/20 transition-all shadow-lg"
             title="Export Excel"
           >
             <FileText className="w-4 h-4" /> EXCEL
@@ -1060,7 +1064,7 @@ const AttendanceTab = ({ fetchAllStaff }) => {
             <button
               onClick={saveAttendance}
               disabled={saving}
-              className={`flex items-center gap-2 text-sm px-6 transition-all duration-300 ${
+              className={`flex w-full sm:w-auto items-center justify-center gap-2 text-sm px-6 py-3 min-h-[44px] transition-all duration-300 ${
                 allMarked
                   ? 'btn-gold shadow-[0_0_20px_rgba(212,175,55,0.3)]'
                   : 'btn-gold opacity-70'
@@ -1071,7 +1075,7 @@ const AttendanceTab = ({ fetchAllStaff }) => {
             </button>
           )}
           {isLocked && (
-            <div className="flex items-center gap-2 text-sm px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-soft-white/40 font-bold cursor-not-allowed">
+            <div className="flex w-full sm:w-auto items-center justify-center gap-2 text-sm px-6 py-3 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-soft-white/40 font-bold cursor-not-allowed">
               <Check className="w-4 h-4" /> Saved & Locked
             </div>
           )}
@@ -1083,9 +1087,9 @@ const AttendanceTab = ({ fetchAllStaff }) => {
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b border-white/5 bg-[#1A1A1A]">
-                <th className="text-left py-6 px-6 text-sm font-black uppercase tracking-[0.2em] text-gold rounded-tl-2xl">Staff Member</th>
-                <th className="text-left py-6 px-6 text-sm font-black uppercase tracking-[0.2em] text-gold">Role</th>
-                <th className="text-center py-6 px-6 text-sm font-black uppercase tracking-[0.2em] text-gold rounded-tr-2xl">Attendance Status</th>
+                <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold rounded-tl-2xl">Staff Member</th>
+                <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Role</th>
+                <th className="text-center py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold rounded-tr-2xl">Attendance Status</th>
               </tr>
             </thead>
             <tbody>
@@ -1112,8 +1116,8 @@ const AttendanceTab = ({ fetchAllStaff }) => {
                         }`}>
                           {s.name?.charAt(0)}
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-soft-white">{s.name}</span>
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="font-semibold text-soft-white break-words">{s.name}</span>
                           {hasError && (
                             <motion.span
                               initial={{ opacity: 0, scale: 0 }} animate={{ opacity: 1, scale: 1 }}
@@ -1125,9 +1129,9 @@ const AttendanceTab = ({ fetchAllStaff }) => {
                         </div>
                       </div>
                     </td>
-                    <td className="py-4 px-5 text-soft-white/50">{s.role}</td>
+                    <td className="py-4 px-4 sm:px-5 text-soft-white/50 break-words">{s.role}</td>
                     <td className="py-4 px-5">
-                      <div className="flex items-center justify-center gap-2">
+                      <div className="flex flex-wrap items-center justify-center gap-2">
                         {attendanceBtn(s._id, 'Present')}
                         {attendanceBtn(s._id, 'Late')}
                         {attendanceBtn(s._id, 'Absent')}
@@ -1142,7 +1146,7 @@ const AttendanceTab = ({ fetchAllStaff }) => {
       </motion.div>
 
       {/* Legend */}
-      <motion.div variants={itemVariants} className="flex items-center gap-6 text-[11px] font-bold uppercase tracking-widest text-soft-white/40 bg-white/5 p-4 rounded-xl border border-white/5">
+      <motion.div variants={itemVariants} className="flex flex-wrap items-center gap-3 sm:gap-6 text-[11px] font-bold uppercase tracking-widest text-soft-white/40 bg-white/5 p-4 rounded-xl border border-white/5">
         <span className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" /> Present</span>
         <span className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-yellow-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]" /> Late</span>
         <span className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]" /> Absent</span>
@@ -1195,7 +1199,7 @@ const SalariesTab = ({ fetchAllStaff }) => {
 
   return (
     <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-4">
-      <motion.div variants={itemVariants} className="flex justify-end gap-2">
+      <motion.div variants={itemVariants} className="flex flex-wrap justify-end gap-2">
         <button
           onClick={() => {
             exportToPDF({
@@ -1218,7 +1222,7 @@ const SalariesTab = ({ fetchAllStaff }) => {
               })
             });
           }}
-          className="flex items-center gap-2 px-6 py-4 bg-crimson/10 border border-crimson/20 text-crimson rounded-xl text-xs font-bold hover:bg-crimson/20 transition-all shadow-lg"
+          className="flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-[44px] px-4 sm:px-6 py-4 bg-crimson/10 border border-crimson/20 text-crimson rounded-xl text-xs font-bold hover:bg-crimson/20 transition-all shadow-lg"
           title="Export PDF"
         >
           <Download className="w-4 h-4" /> PDF
@@ -1244,7 +1248,7 @@ const SalariesTab = ({ fetchAllStaff }) => {
               })
             });
           }}
-          className="flex items-center gap-2 px-6 py-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs font-bold hover:bg-emerald-500/20 transition-all shadow-lg"
+          className="flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-[44px] px-4 sm:px-6 py-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs font-bold hover:bg-emerald-500/20 transition-all shadow-lg"
           title="Export Excel"
         >
           <FileText className="w-4 h-4" /> EXCEL
@@ -1255,13 +1259,13 @@ const SalariesTab = ({ fetchAllStaff }) => {
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b border-white/5 bg-[#1A1A1A]">
-                <th className="text-left py-6 px-6 text-sm font-black uppercase tracking-[0.2em] text-gold rounded-tl-2xl">Staff Member</th>
-                <th className="text-right py-6 px-4 text-sm font-black uppercase tracking-[0.2em] text-gold">Base</th>
-                <th className="text-right py-6 px-4 text-sm font-black uppercase tracking-[0.2em] text-gold">Bonus</th>
-                <th className="text-right py-6 px-4 text-sm font-black uppercase tracking-[0.2em] text-gold">Deductions</th>
-                <th className="text-right py-6 px-4 text-sm font-black uppercase tracking-[0.2em] text-gold">Final Salary</th>
-                <th className="text-center py-6 px-4 text-sm font-black uppercase tracking-[0.2em] text-gold">Status</th>
-                <th className="text-right py-6 px-6 text-sm font-black uppercase tracking-[0.2em] text-gold rounded-tr-2xl">Actions</th>
+                <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold rounded-tl-2xl">Staff Member</th>
+                <th className="text-right py-4 sm:py-6 px-3 sm:px-4 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Base</th>
+                <th className="text-right py-4 sm:py-6 px-3 sm:px-4 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Bonus</th>
+                <th className="text-right py-4 sm:py-6 px-3 sm:px-4 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Deductions</th>
+                <th className="text-right py-4 sm:py-6 px-3 sm:px-4 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Final Salary</th>
+                <th className="text-center py-4 sm:py-6 px-3 sm:px-4 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Status</th>
+                <th className="text-right py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold rounded-tr-2xl">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -1283,35 +1287,35 @@ const SalariesTab = ({ fetchAllStaff }) => {
                         </div>
                       </div>
                     </td>
-                    <td className="text-right py-4 px-4 text-soft-white/70 font-mono">Rs. {base.toLocaleString()}</td>
+                    <td className="text-right py-4 px-3 sm:px-4 text-soft-white/70 font-mono whitespace-nowrap">Rs. {base.toLocaleString()}</td>
                     <td className="text-right py-4 px-4">
                       {isEditing ? (
                         <input type="number" value={salaryForm.bonus} onChange={e => setSalaryForm(p => ({ ...p, bonus: e.target.value }))}
-                          className="w-20 bg-charcoal border border-gold/30 rounded-lg px-2 py-1 text-right text-emerald-400 text-sm focus:outline-none" />
+                          className="w-24 min-h-[44px] bg-charcoal border border-gold/30 rounded-lg px-2 py-1 text-right text-emerald-400 focus:outline-none" />
                       ) : <span className="text-emerald-400 font-mono">+{bonus.toLocaleString()}</span>}
                     </td>
                     <td className="text-right py-4 px-4">
                       {isEditing ? (
                         <input type="number" value={salaryForm.deductions} onChange={e => setSalaryForm(p => ({ ...p, deductions: e.target.value }))}
-                          className="w-20 bg-charcoal border border-crimson/30 rounded-lg px-2 py-1 text-right text-crimson text-sm focus:outline-none" />
+                          className="w-24 min-h-[44px] bg-charcoal border border-crimson/30 rounded-lg px-2 py-1 text-right text-crimson focus:outline-none" />
                       ) : <span className="text-crimson font-mono">-{deductions.toLocaleString()}</span>}
                     </td>
-                    <td className="text-right py-4 px-4 text-gold font-bold font-mono">Rs. {finalSalary.toLocaleString()}</td>
+                    <td className="text-right py-4 px-3 sm:px-4 text-gold font-bold font-mono whitespace-nowrap">Rs. {finalSalary.toLocaleString()}</td>
                     <td className="text-center py-4 px-4"><StatusBadge status={s.salary?.isPaid ? 'Paid' : 'Pending'} /></td>
                     <td className="text-right py-4 px-5">
                       <div className="flex items-center justify-end gap-1">
                         {isEditing ? (
                           <>
-                            <button onClick={() => handleSaveSalary(s._id)} className="p-2 hover:bg-white/5 rounded-lg" title="Save"><Check className="w-4 h-4 text-emerald-400" /></button>
-                            <button onClick={() => setEditingSalary(null)} className="p-2 hover:bg-white/5 rounded-lg" title="Cancel"><X className="w-4 h-4 text-soft-white/40" /></button>
+                            <button type="button" aria-label={`Save salary for ${s.name}`} onClick={() => handleSaveSalary(s._id)} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg" title="Save"><Check className="w-4 h-4 text-emerald-400" /></button>
+                            <button type="button" aria-label="Cancel salary edit" onClick={() => setEditingSalary(null)} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg" title="Cancel"><X className="w-4 h-4 text-soft-white/40" /></button>
                           </>
                         ) : (
                           <>
-                            <button onClick={() => { setEditingSalary(s._id); setSalaryForm({ bonus: s.salary?.bonus || 0, deductions: s.salary?.deductions || 0 }); }}
-                              className="p-2 hover:bg-white/5 rounded-lg" title="Edit Salary"><Edit3 className="w-4 h-4 text-soft-white/40 hover:text-blue-400" /></button>
+                            <button type="button" aria-label={`Edit salary for ${s.name}`} onClick={() => { setEditingSalary(s._id); setSalaryForm({ bonus: s.salary?.bonus || 0, deductions: s.salary?.deductions || 0 }); }}
+                              className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg" title="Edit Salary"><Edit3 className="w-4 h-4 text-soft-white/40 hover:text-blue-400" /></button>
                             {!s.salary?.isPaid && (
                               <button onClick={() => handleMarkPaid(s._id)}
-                                className="px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-lg text-xs font-bold hover:bg-emerald-500/20 transition-all"
+                                className="min-h-[44px] px-3 py-1.5 whitespace-nowrap bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-lg text-xs font-bold hover:bg-emerald-500/20 transition-all"
                               >Mark Paid</button>
                             )}
                           </>
@@ -1358,8 +1362,8 @@ const PerformanceTab = ({ fetchAllStaff }) => {
     const pct = max > 0 ? Math.min((value / max) * 100, 100) : 0;
     return (
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-soft-white/50">{label}</span>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs text-soft-white/50 min-w-0 break-words">{label}</span>
           <span className="text-xs font-bold text-soft-white/70">{value}{suffix}</span>
         </div>
         <div className="h-2 bg-white/5 rounded-full overflow-hidden">
@@ -1386,15 +1390,15 @@ const PerformanceTab = ({ fetchAllStaff }) => {
   return (
     <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-4">
       {staff.length === 0 ? (
-        <p className="text-soft-white/30 text-center py-20">No staff data available</p>
+        <p className="dx-empty">No staff data available yet.</p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {staff.map(s => (
-            <motion.div key={s._id} variants={itemVariants} className="bg-[#1A1A1A] p-6 rounded-[2rem] border border-white/5 hover:border-gold/20 transition-all duration-500 shadow-2xl group">
+            <motion.div key={s._id} variants={itemVariants} className="bg-[#1A1A1A] p-5 sm:p-6 rounded-[2rem] border border-white/5 hover:border-gold/20 transition-all duration-500 shadow-2xl group min-w-0">
               <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-full bg-gold/10 border border-gold/20 flex items-center justify-center text-sm font-bold text-gold font-serif italic">{s.name?.charAt(0)}</div>
-                <div>
-                  <p className="font-semibold text-soft-white">{s.name}</p>
+                <div className="w-10 h-10 shrink-0 rounded-full bg-gold/10 border border-gold/20 flex items-center justify-center text-sm font-bold text-gold font-serif italic">{s.name?.charAt(0)}</div>
+                <div className="min-w-0">
+                  <p className="font-semibold text-soft-white break-words">{s.name}</p>
                   <p className="text-[12px] text-soft-white/40 font-bold uppercase tracking-wider">{s.role}</p>
                 </div>
               </div>
@@ -1482,7 +1486,7 @@ const ShiftsTab = ({ fetchAllStaff }) => {
     Morning: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
     Evening: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
     Night: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
-    Off: 'bg-white/5 text-soft-white/20 border-white/5',
+    Off: 'bg-white/5 text-muted border-white/10',
   };
 
   if (loading) return <div className="flex justify-center py-20"><div className="w-8 h-8 border-3 border-gold border-t-transparent rounded-full animate-spin" /></div>;
@@ -1494,21 +1498,21 @@ const ShiftsTab = ({ fetchAllStaff }) => {
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b border-white/5 bg-[#1A1A1A]">
-                <th className="text-left py-6 px-6 text-sm font-black uppercase tracking-[0.2em] text-gold sticky left-0 bg-[#1A1A1A] z-10 rounded-tl-2xl">Staff Member</th>
+                <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold sticky left-0 bg-[#1A1A1A] z-10 rounded-tl-2xl">Staff Member</th>
                 {DAYS.map(d => (
-                  <th key={d} className="text-center py-6 px-2 text-sm font-black uppercase tracking-[0.2em] text-gold min-w-[110px]">{d.slice(0, 3)}</th>
+                  <th key={d} className="text-center py-4 sm:py-6 px-2 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold min-w-[96px] sm:min-w-[110px]">{d.slice(0, 3)}</th>
                 ))}
-                <th className="text-center py-6 px-4 text-sm font-black uppercase tracking-[0.2em] text-gold rounded-tr-2xl">Actions</th>
+                <th className="text-center py-4 sm:py-6 px-3 sm:px-4 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold rounded-tr-2xl">Actions</th>
               </tr>
             </thead>
             <tbody>
               {staff.filter(s => s.status === 'Active').map(s => (
                 <tr key={s._id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
-                  <td className="py-3 px-5 sticky left-0 bg-[#121212]/90 backdrop-blur-sm z-10">
+                  <td className="py-3 px-4 sm:px-5 sticky left-0 bg-[#121212] z-10">
                     <div className="flex items-center gap-2">
                       <div className="w-7 h-7 rounded-full bg-gold/10 border border-gold/20 flex items-center justify-center text-[10px] font-bold text-gold font-serif italic">{s.name?.charAt(0)}</div>
                       <div>
-                        <p className="font-semibold text-soft-white text-xs">{s.name}</p>
+                        <p className="font-semibold text-soft-white text-xs break-words">{s.name}</p>
                         <p className="text-[11px] text-soft-white/40 font-medium">{s.role}</p>
                       </div>
                     </div>
@@ -1518,7 +1522,7 @@ const ShiftsTab = ({ fetchAllStaff }) => {
                       <select
                         value={shiftMap[s._id]?.[day] || 'Off'}
                         onChange={e => handleShiftChange(s._id, day, e.target.value)}
-                        className={`w-full text-xs font-bold px-2 py-2 rounded-lg border cursor-pointer focus:outline-none focus:ring-1 focus:ring-gold/30 appearance-none text-center ${shiftColors[shiftMap[s._id]?.[day] || 'Off']}`}
+                        className={`w-full min-h-[44px] text-xs font-bold px-1 sm:px-2 py-2 rounded-lg border cursor-pointer focus:outline-none focus:ring-1 focus:ring-gold/30 appearance-none text-center ${shiftColors[shiftMap[s._id]?.[day] || 'Off']}`}
                         style={{ backgroundColor: '#121212', colorScheme: 'dark' }}
                       >
                         {SHIFTS.map(sh => <option key={sh} value={sh} className="bg-black text-white">{sh}</option>)}
@@ -1527,9 +1531,11 @@ const ShiftsTab = ({ fetchAllStaff }) => {
                   ))}
                   <td className="py-3 px-3 text-center">
                     <button
+                      type="button"
+                      aria-label={`Save shifts for ${s.name}`}
                       onClick={() => saveShifts(s._id)}
                       disabled={saving[s._id]}
-                      className="p-2 hover:bg-white/5 rounded-lg transition-colors"
+                      className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg transition-colors"
                       title="Save Shifts"
                     >
                       {saving[s._id] ? <RefreshCw className="w-4 h-4 text-gold animate-spin" /> : <Save className="w-4 h-4 text-soft-white/40 hover:text-gold" />}

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog } from 'lucide-react';
+import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog, CalendarCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { motion } from 'framer-motion';
 import { BrandLogo } from './BrandingUtils';
@@ -30,6 +30,7 @@ const Sidebar = ({ isOpen, onClose }) => {
     { title: 'Staff', path: '/staff', icon: UserCog },
     // Route existed in App.jsx but had no nav entry, so it was unreachable.
     { title: 'Users', path: '/users', icon: Users },
+    { title: 'Meal Plans', path: '/subscriptions', icon: CalendarCheck },
     { title: 'Reports', path: '/reports', icon: FileText },
   ];
 
@@ -49,12 +50,12 @@ const Sidebar = ({ isOpen, onClose }) => {
       transition={{ type: 'spring', damping: 25, stiffness: 200 }}
       className={`
         fixed lg:sticky top-0 left-0 bottom-0 w-72 max-w-[85vw] shrink-0 glass border-r border-white/5
-        flex flex-col h-screen z-[60] shadow-2xl transition-all duration-300
+        flex flex-col h-dvh z-[60] shadow-2xl transition-all duration-300 pl-[env(safe-area-inset-left)]
         ${!isVisible ? 'pointer-events-none' : 'pointer-events-auto'}
       `}
     >
       {/* Logo Section */}
-      <div className="p-6 sm:p-8 border-b border-white/5 flex items-center justify-between gap-3">
+      <div className="px-6 sm:px-8 pb-6 sm:pb-8 pt-[max(1.5rem,env(safe-area-inset-top))] sm:pt-[max(2rem,env(safe-area-inset-top))] border-b border-white/5 flex items-center justify-between gap-3">
         <BrandLogo size="md" className="flex-1 min-w-0" />
         {/* Mobile Close Button */}
         <button
@@ -67,7 +68,7 @@ const Sidebar = ({ isOpen, onClose }) => {
         </button>
       </div>
 
-      <nav aria-label="Admin" className="flex-1 p-4 sm:p-6 space-y-2 overflow-y-auto overflow-x-hidden">
+      <nav aria-label="Admin" className="flex-1 min-h-0 p-4 sm:p-6 space-y-2 overflow-y-auto overflow-x-clip overscroll-contain">
         {menuItems.map((item) => (
           <NavLink
             key={item.path}
@@ -83,12 +84,12 @@ const Sidebar = ({ isOpen, onClose }) => {
             }
           >
             <item.icon className="w-5 h-5 shrink-0 transition-transform duration-300 group-hover:scale-110" aria-hidden="true" />
-            <span className="font-semibold tracking-wide">{item.title}</span>
+            <span className="font-semibold tracking-wide min-w-0 break-words">{item.title}</span>
           </NavLink>
         ))}
       </nav>
 
-      <div className="p-4 sm:p-6 border-t border-white/5">
+      <div className="px-4 sm:px-6 pt-4 sm:pt-6 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] border-t border-white/5">
         <button
           type="button"
           onClick={logout}

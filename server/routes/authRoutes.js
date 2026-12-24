@@ -23,7 +23,8 @@ router.post('/send-otp', otpSendLimiter, sendOTP);
 router.post('/verify-otp', otpVerifyLimiter, verifyOTP);
 
 // Email-based auth (Admin/Chef/Rider backward compat)
-router.post('/register', registerUser);
+// Rate-limited like login: account creation was previously unthrottled.
+router.post('/register', loginLimiter, registerUser);
 router.post('/login', loginLimiter, authUser);
 router.post('/forgot-password', otpSendLimiter, forgotPassword);
 router.post('/reset-password', otpVerifyLimiter, resetPassword);

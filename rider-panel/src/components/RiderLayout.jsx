@@ -31,7 +31,9 @@ const RiderLayout = () => {
         if (!isSidebarOpen) return;
         const onKey = (e) => { if (e.key === 'Escape') setIsSidebarOpen(false); };
         document.addEventListener('keydown', onKey);
-        return () => document.removeEventListener('keydown', onKey);
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prevOverflow; };
     }, [isSidebarOpen]);
 
     const navItems = [
@@ -41,7 +43,7 @@ const RiderLayout = () => {
     ];
 
     return (
-        <div className="flex min-h-screen bg-charcoal text-soft-white font-sans selection:bg-gold selection:text-charcoal relative overflow-x-hidden">
+        <div className="flex min-h-dvh bg-charcoal text-soft-white font-sans selection:bg-gold selection:text-charcoal relative">
             <a href="#main" className="dx-skip-link">Skip to main content</a>
 
 
@@ -56,11 +58,11 @@ const RiderLayout = () => {
 
             {/* Premium Sidebar Navigation */}
             <aside id="rider-sidebar" aria-label="Rider" className={`
-                fixed top-0 left-0 h-full w-72 glass border-r border-white/5 z-50 transition-transform duration-500 ease-in-out lg:translate-x-0
+                fixed top-0 left-0 h-dvh w-[min(18rem,calc(100vw-3rem))] glass border-r border-white/5 z-50 transition-transform duration-500 ease-in-out lg:translate-x-0
                 ${isSidebarOpen ? 'translate-x-0 visible' : '-translate-x-full invisible lg:visible'}
             `}>
-                <div className="flex flex-col h-full p-8">
-                    <div className="mb-12 flex items-start justify-between gap-3">
+                <div className="flex flex-col h-full p-5 sm:p-8 pb-[calc(1.25rem+env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain">
+                    <div className="mb-8 sm:mb-12 flex items-start justify-between gap-3 shrink-0">
                         <div>
                         <BrandLogo size="md" />
                         <span className={`${typographyClasses.labelSmall} block mt-2 font-black tracking-[0.2em]`}>RIDER TERMINAL</span>
@@ -70,7 +72,7 @@ const RiderLayout = () => {
                         </button>
                     </div>
 
-                    <nav aria-label="Rider sections" className="flex-1 space-y-4">
+                    <nav aria-label="Rider sections" className="flex-1 min-h-0 space-y-3 sm:space-y-4">
                         {navItems.map((item) => (
                             <NavLink
                                 key={item.path}
@@ -104,16 +106,16 @@ const RiderLayout = () => {
             </aside>
 
             {/* Main Content Area */}
-            <main id="main" tabIndex={-1} className="flex-1 min-w-0 lg:ml-72 flex flex-col min-h-screen">
+            <main id="main" tabIndex={-1} className="flex-1 min-w-0 lg:ml-72 flex flex-col min-h-dvh">
                 {/* Standardized Header */}
-                <header className="flex items-center justify-between gap-3 px-4 sm:px-8 py-4 sticky top-0 bg-charcoal/80 backdrop-blur-xl border-b border-white/5 z-40">
+                <header className="flex items-center justify-between gap-2 sm:gap-3 px-3 sm:px-8 py-2.5 sm:py-4 pt-[calc(0.625rem+env(safe-area-inset-top))] sm:pt-[calc(1rem+env(safe-area-inset-top))] sticky top-0 bg-charcoal/90 backdrop-blur-xl border-b border-white/5 z-40">
                     <button
                         type="button"
                         onClick={() => setIsSidebarOpen(true)}
                         aria-expanded={isSidebarOpen}
                         aria-controls="rider-sidebar"
                         aria-label="Open rider navigation"
-                        className="lg:hidden min-h-[48px] min-w-[48px] flex items-center justify-center text-gold"
+                        className="lg:hidden min-h-[52px] min-w-[52px] shrink-0 flex items-center justify-center text-gold"
                     >
                         <MenuIcon className="w-6 h-6" aria-hidden="true" />
                     </button>
@@ -122,29 +124,47 @@ const RiderLayout = () => {
                         type="button"
                         onClick={toggleLanguage}
                         aria-label={i18n.language === 'en' ? 'Switch language to Urdu' : 'Switch language to English'}
-                        className="dx-btn dx-btn-ghost !min-h-[48px] px-4 text-sm"
+                        className="dx-btn dx-btn-ghost !min-h-[52px] shrink-0 px-4 text-base"
                     >
                         {i18n.language === 'en' ? 'اردو' : 'EN'}
                     </button>
 
-                    <div className="flex items-center gap-6 ml-auto">
+                    <div className="flex items-center gap-3 sm:gap-6 ml-auto min-w-0">
                         {/* Profile Summary */}
-                        <div className="flex items-center gap-4 pl-6 border-l border-white/5">
-                            <div className="text-right">
-                                <p className="text-xs font-bold text-white leading-none">{user?.firstName}</p>
+                        <div className="flex items-center gap-2.5 sm:gap-4 pl-3 sm:pl-6 border-l border-white/5 min-w-0">
+                            <div className="text-right min-w-0">
+                                <p className="text-xs font-bold text-white leading-none truncate max-w-[6rem] sm:max-w-[10rem]">{user?.firstName}</p>
                             </div>
                             {user?.avatar
-                                ? <img src={user.avatar} className="w-10 h-10 rounded-md border border-white/10 object-cover" alt="" />
-                                : <div className="w-10 h-10 rounded-md border border-white/10 bg-white/5 flex items-center justify-center"><UserIcon className="w-5 h-5 text-gold/40" /></div>
+                                ? <img src={user.avatar} className="w-10 h-10 shrink-0 rounded-md border border-white/10 object-cover" alt="" />
+                                : <div className="w-10 h-10 shrink-0 rounded-md border border-white/10 bg-white/5 flex items-center justify-center"><UserIcon className="w-5 h-5 text-gold/40" /></div>
                             }
                         </div>
                     </div>
                 </header>
 
                 {/* Main Content Area */}
-                <div className="flex-1 min-w-0 p-4 sm:p-8 md:p-12 relative overflow-x-hidden bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.03),transparent)]">
+                <div className="flex-1 min-w-0 p-4 sm:p-8 md:p-12 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-12 relative bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.03),transparent)]">
                     <Outlet />
                 </div>
+
+                {/* Mobile bottom navigation: one-thumb access while riding stops */}
+                <nav aria-label="Rider quick navigation" className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-charcoal/95 backdrop-blur-xl border-t border-white/10 pb-[env(safe-area-inset-bottom)]">
+                    <ul className="grid grid-cols-3">
+                        {navItems.map((item) => (
+                            <li key={item.path} className="min-w-0">
+                                <NavLink
+                                    to={item.path}
+                                    end={item.path === '/'}
+                                    className={({ isActive }) => `flex flex-col items-center justify-center gap-0.5 min-h-[60px] px-1 py-1.5 text-[11px] font-bold ${isActive ? 'text-gold' : 'text-muted'}`}
+                                >
+                                    <item.icon className="w-6 h-6 shrink-0" aria-hidden="true" />
+                                    <span className="truncate max-w-full">{item.label}</span>
+                                </NavLink>
+                            </li>
+                        ))}
+                    </ul>
+                </nav>
             </main>
         </div>
     );

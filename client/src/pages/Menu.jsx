@@ -206,13 +206,13 @@ const Menu = () => {
     <div className="container mx-auto px-4 md:px-6 py-8 md:py-12">
       {mood && (
         <div className="mb-12 text-center animate-in fade-in slide-in-from-top-4 duration-1000">
-          <p className="text-gold font-black uppercase tracking-[0.4em] text-[10px] mb-2">Tailored Selection</p>
-          <h1 className="text-4xl md:text-6xl font-serif font-black text-white tracking-tighter">
+          <p className="text-gold font-black uppercase tracking-[0.25em] sm:tracking-[0.4em] text-[11px] mb-2">Tailored Selection</p>
+          <h1 className="text-3xl sm:text-4xl md:text-6xl font-serif font-black text-white tracking-tighter">
             Recommended <span className="text-gold">for you</span>
           </h1>
           <button
             onClick={() => navigate('/menu')}
-            className="mt-4 min-h-[44px] px-3 text-[10px] font-black uppercase tracking-widest text-muted hover:text-gold transition-colors underline underline-offset-8"
+            className="mt-4 min-h-[44px] px-3 text-[11px] font-black uppercase tracking-widest text-muted hover:text-gold transition-colors underline underline-offset-8"
           >
             Clear mood filter
           </button>
@@ -229,7 +229,7 @@ const Menu = () => {
             placeholder="Search food or drinks..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-white/5 border border-gold/20 rounded-2xl py-3.5 md:py-4 pl-12 pr-6 focus:border-gold outline-none text-white transition-all placeholder:text-muted shadow-inner text-sm md:text-base"
+            className="w-full bg-white/5 border border-gold/20 rounded-2xl py-3.5 md:py-4 pl-12 pr-4 sm:pr-6 min-h-[52px] focus:border-gold outline-none text-white transition-all placeholder:text-muted shadow-inner text-base"
           />
         </div>
 
@@ -238,7 +238,7 @@ const Menu = () => {
           {/* Scrollable container */}
           <div
             ref={scrollContainerRef}
-            className="flex flex-nowrap gap-2 md:gap-3 overflow-x-auto scroll-smooth no-scrollbar py-1 px-6 lg:px-0"
+            className="flex flex-nowrap gap-2 md:gap-3 overflow-x-auto overscroll-x-contain scroll-smooth no-scrollbar py-1 px-12"
             style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
           >
             {categoryList.map((cat) => (
@@ -247,10 +247,10 @@ const Menu = () => {
                 type="button"
                 aria-pressed={activeCategory === cat}
                 onClick={() => setActiveCategory(cat)}
-                className={`px-8 py-2.5 md:py-3 rounded-2xl transition-all font-black text-[10px] md:text-xs uppercase tracking-widest whitespace-nowrap flex-shrink-0 ${
+                className={`px-5 sm:px-8 py-2.5 md:py-3 min-h-[44px] rounded-2xl transition-all font-black text-[11px] md:text-xs uppercase tracking-widest whitespace-nowrap flex-shrink-0 ${
                   activeCategory === cat
                     ? 'bg-gold text-charcoal shadow-[0_0_20px_rgba(212,175,55,0.4)] scale-105 border-transparent'
-                    : 'bg-white/5 text-gray-400 hover:text-gold border border-white/5 hover:border-gold/30'
+                    : 'bg-white/5 text-muted hover:text-gold border border-white/5 hover:border-gold/30'
                 }`}
               >
                 {cat}
@@ -291,7 +291,7 @@ const Menu = () => {
 
       {/* Product grid */}
       {loading ? (
-        <div role="status" aria-busy="true" aria-label="Loading menu" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
+        <div role="status" aria-busy="true" aria-label="Loading menu" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-8">
           {[...Array(8)].map((_, i) => (
             <SkeletonCard key={i} />
           ))}
@@ -303,7 +303,7 @@ const Menu = () => {
           <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="dx-btn-primary">Retry</button>
         </div>
       ) : filteredProducts.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8 items-stretch min-h-[500px]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-8 items-stretch sm:min-h-[500px]">
           {filteredProducts.map((product) => {
             const isFav = profile?.favorites?.includes(product._id);
             const deal = getDealForProduct(product._id, product.category);
@@ -321,9 +321,9 @@ const Menu = () => {
               <div
                 key={product._id}
                 onClick={() => navigate(`/menu/${product._id}`)}
-                className="bg-white/[0.02] backdrop-blur-3xl border border-white/5 rounded-[2.5rem] overflow-hidden hover:border-gold/40 group transition-all duration-700 transform hover:-translate-y-3 hover:shadow-[0_30px_60px_rgba(0,0,0,0.6)] relative cursor-pointer flex flex-col h-full"
+                className="bg-white/[0.02] backdrop-blur-3xl border border-white/5 rounded-[1.75rem] sm:rounded-[2.5rem] overflow-hidden hover:border-gold/40 min-w-0 group transition-all duration-700 transform hover:-translate-y-3 hover:shadow-[0_30px_60px_rgba(0,0,0,0.6)] relative cursor-pointer flex flex-col h-full"
               >
-                <div className="h-64 overflow-hidden relative shrink-0">
+                <div className="h-52 sm:h-64 overflow-hidden relative shrink-0">
                   <img
                     src={product.image}
                     alt={product.name}
@@ -338,8 +338,8 @@ const Menu = () => {
                     onClick={(e) => toggleFavoriteHandler(product._id, e)}
                     className={`absolute top-4 left-4 w-11 h-11 flex items-center justify-center rounded-2xl backdrop-blur-xl transition-all duration-300 ${
                       isFav
-                        ? 'bg-white/10 border border-red-500/50 shadow-[0_0_15px_rgba(239,68,68,0.3)]'
-                        : 'bg-charcoal/60 text-white hover:text-red-400 border border-white/10'
+                        ? 'bg-white/10 border border-error/50'
+                        : 'bg-charcoal/60 text-white hover:text-error border border-white/10'
                     }`}
                   >
                     {isFav ? (
@@ -360,34 +360,26 @@ const Menu = () => {
                       </div>
                     )}
                     {product.isBestSeller && (
-                      <div className="bg-gold text-charcoal px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest shadow-lg border border-white/10">
+                      <div className="bg-gold text-charcoal px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest shadow-lg border border-white/10">
                         Popular
                       </div>
                     )}
                   </div>
 
-                  <div className="absolute bottom-4 left-4 right-4 flex justify-between items-end">
-                    <div
-                      className={`w-3 h-3 border-2 rounded-sm flex items-center justify-center ${
-                        product.isVegetarian ? 'border-green-500' : 'border-red-500'
-                      }`}
-                    >
-                      <div
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          product.isVegetarian ? 'bg-green-500' : 'bg-red-500'
-                        }`}
-                      ></div>
-                    </div>
-                    <div className="text-muted text-[10px] font-medium">
+                  <div className="absolute bottom-4 left-4 right-4 flex flex-wrap justify-between items-end gap-2">
+                    <span className="dx-badge bg-charcoal/70">
+                      {product.isVegetarian ? 'Vegetarian' : 'Non-vegetarian'}
+                    </span>
+                    <div className="text-white/90 bg-charcoal/60 px-2 py-1 rounded-lg text-[11px] font-medium">
                       {product.preparationTime} mins
                     </div>
                   </div>
                 </div>
 
-                <div className="p-6 flex flex-col flex-grow">
-                  <div className="flex justify-between items-start mb-3">
-                    <h3 className="text-lg font-serif font-bold text-white group-hover:text-gold transition-colors leading-tight">
-                      <button type="button" onClick={(e) => { e.stopPropagation(); navigate(`/menu/${product._id}`); }} className="text-left min-h-[44px]">
+                <div className="p-5 sm:p-6 flex flex-col flex-grow min-w-0">
+                  <div className="flex justify-between items-start gap-3 mb-3">
+                    <h3 className="text-lg font-serif font-bold text-white group-hover:text-gold transition-colors leading-tight min-w-0">
+                      <button type="button" onClick={(e) => { e.stopPropagation(); navigate(`/menu/${product._id}`); }} className="text-left min-h-[44px] dx-break">
                         {product.name}
                       </button>
                     </h3>
@@ -408,7 +400,7 @@ const Menu = () => {
                       )}
                     </div>
                   </div>
-                  <p className="text-muted text-xs mb-4 line-clamp-2 leading-relaxed font-medium">
+                  <p className="text-muted text-sm mb-4 line-clamp-2 leading-relaxed font-medium">
                     "{product.description}"
                   </p>
 
@@ -416,7 +408,7 @@ const Menu = () => {
                     {product.dietaryInfo?.map((info) => (
                       <span
                         key={info}
-                        className="px-2 py-0.5 bg-gold/10 border border-gold/20 text-gold text-[8px] font-black uppercase tracking-widest rounded-md"
+                        className="px-2 py-0.5 bg-gold/10 border border-gold/20 text-gold text-[10px] font-black uppercase tracking-widest rounded-md"
                       >
                         {info}
                       </span>
@@ -432,7 +424,7 @@ const Menu = () => {
                         addToCartHandler({ ...product, price: Math.round(discountedPrice) }, 1, e, []);
                       }
                     }}
-                    className="mt-auto w-full flex items-center justify-between bg-white/5 hover:bg-gold/10 border border-white/5 group-hover:border-gold/30 hover:border-gold/50 px-5 py-3.5 rounded-2xl transition-all duration-300 group/btn"
+                    className="mt-auto w-full min-h-[52px] flex items-center justify-between gap-3 bg-white/5 hover:bg-gold/10 border border-white/5 group-hover:border-gold/30 hover:border-gold/50 px-5 py-3.5 rounded-2xl transition-all duration-300 group/btn"
                   >
                     <span className="text-sm font-black uppercase tracking-widest text-muted group-hover/btn:text-gold transition-colors">
                       Add to Cart
@@ -445,7 +437,7 @@ const Menu = () => {
           })}
         </div>
       ) : (
-        <div className="dx-empty py-24">
+        <div className="dx-empty py-14 sm:py-24">
           <Filter className="w-16 h-16 text-gold/40 mx-auto mb-6" aria-hidden="true" />
           <h2 className="text-2xl font-serif text-white mb-2">No food found</h2>
           <p>Try a different search or category.</p>
@@ -467,7 +459,7 @@ const Menu = () => {
 
 const SkeletonCard = () => (
   <div aria-hidden="true" className="bg-white/[0.03] border border-white/5 rounded-[2rem] overflow-hidden">
-    <div className="dx-skeleton h-64 rounded-none" />
+    <div className="dx-skeleton h-52 sm:h-64 rounded-none" />
     <div className="p-6 space-y-4">
       <div className="dx-skeleton h-5 w-1/2" />
       <div className="dx-skeleton h-4 w-full" />

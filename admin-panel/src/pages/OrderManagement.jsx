@@ -76,9 +76,9 @@ const OrderManagement = () => {
   const currentOrders = filteredOrders.slice((page - 1) * limit, page * limit);
 
   const stats = {
-    pending: orders.filter(o => o.status === 'placed').length,
-    preparing: orders.filter(o => o.status === 'preparing').length,
-    dispatched: orders.filter(o => o.status === 'out-for-delivery').length,
+    pending: orders.filter(o => ['PENDING','RECEIVED'].includes(o.status)).length,
+    preparing: orders.filter(o => o.status === 'PREPARING').length,
+    dispatched: orders.filter(o => ['OUT_FOR_DELIVERY','DISPATCHED','PICKED_UP'].includes(o.status)).length,
   };
 
   return (
@@ -90,21 +90,21 @@ const OrderManagement = () => {
       <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="min-w-0">
           <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Order <span className="text-gold">History</span></h1>
-          <p className="text-soft-white/50 mt-1 sm:mt-2 uppercase text-[7px] sm:text-[9px] md:text-[10px] font-bold tracking-[0.2em]">Restaurant Order Tracker</p>
+          <p className="text-muted mt-2 text-sm">Track orders and move each one to its next stage.</p>
         </div>
         
-        <div className="flex flex-wrap gap-2 bg-white/5 p-1.5 rounded-2xl border border-white/5 overflow-x-auto no-scrollbar">
-          {['all', 'placed', 'preparing', 'out-for-delivery', 'delivered'].map((s) => (
+        <div className="flex flex-wrap gap-2 bg-white/5 p-1.5 rounded-2xl border border-white/5 w-full lg:w-auto max-w-full">
+          {[['all','All'],['PENDING','Placed'],['PREPARING','Preparing'],['OUT_FOR_DELIVERY','Out for Delivery'],['DELIVERED','Delivered']].map(([s,label]) => (
             <button
               key={s}
               type="button"
               aria-pressed={filter === s}
               onClick={() => setFilter(s)}
-              className={`min-h-[44px] px-4 md:px-5 py-2 rounded-xl text-[8px] md:text-[10px] font-bold uppercase tracking-widest transition-all whitespace-nowrap flex-1 lg:flex-none ${
-                filter === s ? 'bg-gold text-charcoal shadow-lg' : 'text-soft-white/40 hover:text-soft-white'
+              className={`min-h-[44px] px-3 sm:px-4 md:px-5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider sm:tracking-widest transition-all whitespace-nowrap flex-1 basis-[calc(50%-0.25rem)] sm:basis-auto lg:flex-none ${
+                filter === s ? 'bg-gold text-charcoal shadow-lg' : 'text-muted hover:text-soft-white'
               }`}
             >
-              {s.replace(/-/g, ' ')}
+              {label}
             </button>
           ))}
         </div>
@@ -118,19 +118,19 @@ const OrderManagement = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 md:gap-8">
         {[
           { label: 'New Orders', value: stats.pending, icon: Clock, color: 'text-gold' },
           { label: 'Cooking', value: stats.preparing, icon: PackageCheck, color: 'text-orange-400' },
           { label: 'Out for Delivery', value: stats.dispatched, icon: Truck, color: 'text-blue-400' },
         ].map((item, idx) => (
-          <div key={idx} className="glass p-6 rounded-2xl border border-white/5 flex items-center gap-5">
-            <div className={`p-4 rounded-xl bg-white/5 ${item.color}`}>
-              <item.icon className="w-6 h-6" />
+          <div key={idx} className="glass p-5 md:p-6 rounded-2xl border border-white/5 flex items-center gap-4 md:gap-5 min-w-0">
+            <div className={`p-3 md:p-4 shrink-0 rounded-xl bg-white/5 ${item.color}`}>
+              <item.icon className="w-6 h-6" aria-hidden="true" />
             </div>
-            <div>
-              <p className="text-soft-white/30 text-[10px] font-bold uppercase tracking-widest">{item.label}</p>
-              <h3 className="text-2xl font-bold text-soft-white">{item.value}</h3>
+            <div className="min-w-0">
+              <p className="text-muted text-xs font-bold uppercase tracking-widest break-words">{item.label}</p>
+              <p className="text-2xl font-bold text-soft-white">{item.value}</p>
             </div>
           </div>
         ))}
@@ -166,23 +166,23 @@ const OrderManagement = () => {
                     >
                       <td className="px-4 sm:px-8 py-6 sm:py-8">
                         <div>
-                          <p className="font-bold text-soft-white text-base sm:text-lg">#{order.orderNumber || order._id.slice(-6).toUpperCase()}</p>
-                          <p className="text-soft-white/40 text-[10px] sm:text-sm mt-1">{order.user?.firstName} {order.user?.lastName || 'Guest'}</p>
-                          <p className="text-[8px] sm:text-[10px] text-gold/50 mt-2 uppercase tracking-tighter">{new Date(order.createdAt).toLocaleString()}</p>
+                          <p className="font-bold text-soft-white text-base sm:text-lg break-words">#{order.orderNumber || order._id.slice(-6).toUpperCase()}</p>
+                          <p className="text-soft-white/40 text-xs sm:text-sm mt-1 break-words">{order.user?.firstName} {order.user?.lastName || 'Guest'}</p>
+                          <p className="text-xs text-muted mt-2">{new Date(order.createdAt).toLocaleString()}</p>
                         </div>
                       </td>
-                      <td className="px-4 sm:px-8 py-6 sm:py-8 font-serif font-bold text-soft-white text-base sm:text-lg">
+                      <td className="px-4 sm:px-8 py-6 sm:py-8 font-serif font-bold text-soft-white text-base sm:text-lg whitespace-nowrap">
                         Rs. {(order.totalPrice ?? 0).toLocaleString()}
                       </td>
                       <td className="px-4 sm:px-8 py-6 sm:py-8">
                         <span className={`dx-badge ${
-                          order.status === 'delivered' ? 'dx-badge-success' :
-                          order.status === 'out-for-delivery' ? 'dx-badge-info' :
-                          order.status === 'preparing' ? 'dx-badge-warning' :
-                          order.status === 'cancelled' ? 'dx-badge-error' :
+                          order.status === 'DELIVERED' ? 'dx-badge-success' :
+                          ['OUT_FOR_DELIVERY','DISPATCHED','PICKED_UP','ARRIVED'].includes(order.status) ? 'dx-badge-info' :
+                          order.status === 'PREPARING' ? 'dx-badge-warning' :
+                          order.status === 'CANCELLED' ? 'dx-badge-error' :
                           'dx-badge-gold'
                         }`}>
-                          {String(order.status ?? 'unknown').replace(/-/g, ' ')}
+                          {String(order.status ?? 'unknown').replace(/_/g, ' ')}
                         </span>
                       </td>
                       <td className="px-4 sm:px-8 py-6 sm:py-8 text-right">
@@ -190,16 +190,16 @@ const OrderManagement = () => {
                           <select
                             aria-label={`Change status of order ${order.orderNumber || order._id.slice(-6).toUpperCase()}`}
                             disabled={updatingId === order._id}
-                            className="min-h-[44px] bg-charcoal border border-white/10 rounded-xl px-4 py-2 text-xs font-bold text-soft-white focus:outline-none focus:border-gold/50 transition-all cursor-pointer hover:bg-white/5 disabled:opacity-50 disabled:cursor-wait [&>option]:bg-black [&>option]:text-white"
+                            className="min-h-[44px] max-w-full bg-charcoal border border-white/10 rounded-xl px-3 sm:px-4 py-2 text-xs font-bold text-soft-white focus:outline-none focus:border-gold/50 transition-all cursor-pointer hover:bg-white/5 disabled:opacity-50 disabled:cursor-wait [&>option]:bg-black [&>option]:text-white"
                             value={order.status}
                             onChange={(e) => updateStatus(order._id, e.target.value)}
                           >
-                            <option value="placed">Placed</option>
-                            <option value="preparing">Preparing</option>
-                            <option value="ready">Ready</option>
-                            <option value="out-for-delivery">Out for Delivery</option>
-                            <option value="delivered">Delivered</option>
-                            <option value="cancelled">Cancel</option>
+                            <option value="PENDING">Placed</option>
+                            <option value="PREPARING">Preparing</option>
+                            <option value="READY_FOR_DELIVERY">Ready</option>
+                            <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
+                            <option value="DELIVERED">Delivered</option>
+                            <option value="CANCELLED">Cancel</option>
                           </select>
                         </div>
                       </td>
@@ -213,7 +213,7 @@ const OrderManagement = () => {
         
         {/* Pagination */}
         {totalRecords > 0 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between px-6 py-4 border-t border-white/5 gap-4 bg-[#1A1A1A]">
+          <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center sm:justify-between px-4 sm:px-6 py-4 border-t border-white/5 gap-4 bg-[#1A1A1A]">
             <div className="flex items-center gap-3">
               <span className="text-[11px] font-bold text-soft-white/40 uppercase tracking-widest">Show</span>
               <div className="relative group">
@@ -232,11 +232,11 @@ const OrderManagement = () => {
               <span className="text-[11px] font-bold text-soft-white/40 uppercase tracking-widest">entries</span>
             </div>
             
-            <div className="text-[11px] font-bold text-soft-white/40 uppercase tracking-widest">
+            <div className="text-[11px] font-bold text-soft-white/40 uppercase tracking-widest text-center break-words">
               Showing {Math.min((page - 1) * limit + 1, totalRecords)}–{Math.min(page * limit, totalRecords)} of <span className="text-white">{totalRecords}</span> entries
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center justify-center gap-1">
               <button 
                 disabled={page <= 1} 
                 onClick={() => setPage(p => p - 1)}
@@ -245,7 +245,7 @@ const OrderManagement = () => {
                 Prev
               </button>
               
-              <div className="flex items-center px-2 gap-1">
+              <div className="flex flex-wrap items-center justify-center px-1 sm:px-2 gap-1">
                 {Array.from({ length: totalPages }, (_, i) => i + 1).map(pageNum => {
                   if (
                     pageNum === 1 || 

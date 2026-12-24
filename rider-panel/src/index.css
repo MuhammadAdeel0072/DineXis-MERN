@@ -26,7 +26,7 @@
     color: var(--color-soft-white);
     font-family: var(--font-sans);
     margin: 0;
-    overflow-x: hidden;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -140,4 +140,46 @@
   background: linear-gradient(135deg, #fff 0%, #a1a1a1 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
+}
+
+/* Round 2: form feedback + invalid state (shared dx-* vocabulary) */
+.dx-alert-success {
+  display: flex; gap: .75rem; align-items: flex-start;
+  background: rgba(52,211,153,.08); border: 1px solid rgba(52,211,153,.4);
+  color: var(--color-soft-white); border-radius: .75rem; padding: 1rem;
+}
+.dx-field-error { color: var(--color-error); font-size: .875rem; font-weight: 600; margin-top: .375rem; }
+.dx-hint { color: var(--color-muted); font-size: .875rem; margin-top: .375rem; }
+.dx-input[aria-invalid="true"] { border-color: var(--color-error); }
+.dx-input::placeholder { color: rgba(224,224,224,.55); }
+.dx-btn-danger:hover:not(:disabled) { background: #b30f32; }
+img { max-width: 100%; }
+/* Map: attribution must stay visible (OSM/CARTO licence); 48px zoom targets */
+.leaflet-control-attribution { display: block !important; background: rgba(18,18,18,.85) !important; color: #b8b3a7 !important; font-size: 11px; line-height: 1.4; max-width: calc(100% - 1rem); white-space: normal; text-align: right; }
+.leaflet-control-attribution a { color: #D4AF37 !important; }
+.leaflet-bar a { width: 48px !important; height: 48px !important; line-height: 48px !important; }
+.leaflet-container:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+
+/* Mobile responsiveness pass: root-cause fixes, not masking.
+   overflow-x:clip (not hidden) avoids creating a scroll container,
+   so position:sticky headers keep working. */
+html, body { overflow-x: clip; max-width: 100%; }
+img, video, canvas { max-width: 100%; }
+.dx-input { font-size: 1rem; }
+.dx-badge { max-width: 100%; white-space: normal; text-align: center; overflow-wrap: anywhere; }
+.dx-btn { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
+dialog.dx-card { max-width: calc(100vw - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 767px) {
+  /* Prevent iOS Safari focus zoom on any form control */
+  input, select, textarea { font-size: 16px !important; }
+  .dx-card { padding: 1rem; }
+}
+
+.leaflet-popup-content { max-width: calc(100vw - 5rem); overflow-wrap: anywhere; }
+.leaflet-popup-close-button { width: 44px !important; height: 44px !important; font-size: 22px !important; line-height: 44px !important; }
+.leaflet-bar a { font-size: 20px; }
+
+/* Tablet: keep form text at 16px (readability + no iOS focus zoom on iPad) */
+@media (max-width: 1023px) {
+  input, select, textarea { font-size: 16px !important; }
 }

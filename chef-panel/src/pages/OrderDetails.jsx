@@ -1,18 +1,33 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import api from "../services/api";
-import { motion } from "framer-motion";
-import { 
-  ArrowLeft, 
-  Clock, 
-  Package, 
-  User, 
-  MapPin, 
-  CreditCard,
-  CheckCircle,
-  Flame,
-  ChefHat
-} from "lucide-react";
+import { ArrowLeft, Clock, User, CreditCard, AlertTriangle, RefreshCw } from "lucide-react";
+
+// Server order statuses (server/models/Order.js) in plain kitchen language.
+const STATUS_LABELS = {
+    PENDING: { label: 'Pending', badge: 'dx-badge-warning' },
+    RECEIVED: { label: 'Received', badge: 'dx-badge-warning' },
+    CONFIRMED: { label: 'Confirmed', badge: 'dx-badge-info' },
+    PREPARING: { label: 'Preparing', badge: 'dx-badge-info' },
+    COOKED: { label: 'Cooked', badge: 'dx-badge-success' },
+    PACKED: { label: 'Packed', badge: 'dx-badge-success' },
+    READY: { label: 'Ready', badge: 'dx-badge-success' },
+    READY_FOR_DELIVERY: { label: 'Ready for delivery', badge: 'dx-badge-success' },
+    DISPATCHED: { label: 'Dispatched', badge: 'dx-badge-gold' },
+    ASSIGNED: { label: 'Rider assigned', badge: 'dx-badge-gold' },
+    ACCEPTED: { label: 'Rider accepted', badge: 'dx-badge-gold' },
+    PICKED_UP: { label: 'Out for delivery', badge: 'dx-badge-gold' },
+    ARRIVED: { label: 'Rider arrived', badge: 'dx-badge-gold' },
+    DELIVERED: { label: 'Delivered', badge: 'dx-badge-success' },
+    CANCELLED: { label: 'Cancelled', badge: 'dx-badge-error' },
+};
+
+const paymentLabel = (order) => {
+    const method = (order.paymentMethod || '').toLowerCase();
+    if (method === 'cod') return order.isPaid ? 'Cash on delivery — paid' : 'Cash on delivery';
+    if (order.isPaid) return 'Paid online';
+    return order.paymentMethod ? order.paymentMethod.replaceAll('_', ' ') : 'Not recorded';
+};
 
 const OrderDetails = () => {
     const { id } = useParams();
@@ -20,155 +35,205 @@ const OrderDetails = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
-    useEffect(() => {
-        const fetchOrder = async () => {
-            if (!id) return;
-            try {
-                setError(null);
-                const { data } = await api.get(`/chef/orders/${id}`);
-                setOrder(data);
-            } catch (error) {
-                console.error("Failed to fetch order", error);
-                setError("Failed to retrieve order details from the server.");
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchOrder();
+    const fetchOrder = useCallback(async () => {
+        if (!id) {
+            setError({ message: 'No order was selected.', notFound: true });
+            setLoading(false);
+            return;
+        }
+        setLoading(true);
+        setError(null);
+        try {
+            const { data } = await api.get(`/chef/orders/${id}`);
+            setOrder(data);
+        } catch (err) {
+            console.error("Failed to fetch order", err);
+            const notFound = err.response?.status === 404;
+            setError({
+                notFound,
+                message: notFound
+                    ? 'This order could not be found. It may have been removed.'
+                    : (err.response?.data?.message || 'Could not load this order. Check the connection and retry.'),
+            });
+        } finally {
+            setLoading(false);
+        }
     }, [id]);
 
+    useEffect(() => { fetchOrder(); }, [fetchOrder]);
+
+    const backLink = (
+        <Link to="/orders" className="dx-btn dx-btn-ghost w-full sm:w-auto min-h-[52px]">
+            <ArrowLeft className="w-5 h-5" aria-hidden="true" /> Back to orders queue
+        </Link>
+    );
+
     if (loading) return (
-        <div className="flex items-center justify-center min-h-[50vh]">
-            <div className="w-12 h-12 border-4 border-gold border-t-transparent rounded-full animate-spin"></div>
+        <div role="status" aria-label="Loading order details" className="space-y-6 max-w-5xl mx-auto">
+            <div className="dx-skeleton h-14 w-72 max-w-full" />
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="dx-skeleton h-96 lg:col-span-2" />
+                <div className="dx-skeleton h-64" />
+            </div>
+            <p className="text-sm text-muted">Loading order details…</p>
         </div>
     );
 
-    if (error) return (
-        <div className="glass p-10 rounded-[3rem] border border-crimson/20 text-center space-y-4 max-w-2xl mx-auto">
-            <p className="text-crimson font-bold uppercase tracking-widest text-xs">Data Error</p>
-            <p className="text-soft-white/60">{error}</p>
-            <Link to="/orders" className="btn-gold scale-90 inline-block">BACK TO ORDERS</Link>
+    if (error || !order) return (
+        <div className="max-w-2xl mx-auto space-y-6">
+            <h1 className="text-3xl font-serif font-black tracking-tighter">
+                {error?.notFound ? 'Order not found' : 'Could not load order'}
+            </h1>
+            <div className="dx-alert-error" role="alert">
+                <AlertTriangle className="w-6 h-6 text-error shrink-0" aria-hidden="true" />
+                <p className="text-sm">{error?.message || 'This order could not be found.'}</p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+                {!error?.notFound && (
+                    <button type="button" className="dx-btn dx-btn-primary" onClick={fetchOrder}>
+                        <RefreshCw className="w-4 h-4" aria-hidden="true" /> Retry
+                    </button>
+                )}
+                {backLink}
+            </div>
         </div>
     );
 
-    if (!order) return (
-        <div className="text-center py-20 glass rounded-[3rem] border border-white/5 max-w-2xl mx-auto">
-            <h2 className="text-2xl text-white/50 font-serif">Order Not Found</h2>
-            <p className="text-soft-white/20 text-xs uppercase tracking-widest mt-2">The requested order ID does not exist in the active records.</p>
-            <Link to="/orders" className="text-gold underline mt-6 inline-block italic font-bold">Back to Kitchen Command</Link>
-        </div>
-    );
+    const status = STATUS_LABELS[order.status?.toUpperCase()] ||
+        { label: (order.status || 'Unknown status').replaceAll('_', ' '), badge: '' };
+    const priority = order.priority?.toLowerCase();
+    const items = Array.isArray(order.orderItems) ? order.orderItems : [];
+    const customerName = [order.user?.firstName, order.user?.lastName].filter(Boolean).join(' ');
+    const receivedAt = order.createdAt ? new Date(order.createdAt) : null;
 
     return (
-        <div className="space-y-10 max-w-5xl mx-auto pb-20">
-            <header className="flex items-center gap-6">
-                <Link to="/orders" className="p-3 bg-white/5 border border-white/10 rounded-2xl text-gold hover:bg-gold/10 transition-all">
-                    <ArrowLeft className="w-6 h-6" />
-                </Link>
-                <div>
-                    <h1 className="text-4xl font-serif font-black tracking-tighter">Order <span className="text-gold ml-1">Breakdown</span></h1>
-                    <p className="text-soft-white/40 tracking-[0.2em] uppercase text-[10px] font-bold">In-depth Culinary Specification</p>
+        <div className="space-y-6 sm:space-y-8 max-w-5xl mx-auto min-w-0">
+            <header className="space-y-4">
+                {backLink}
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="min-w-0">
+                        <h1 className="text-3xl sm:text-4xl font-serif font-black tracking-tighter break-words">
+                            Order <span className="text-gold">#{order.orderNumber || order._id?.slice(-8).toUpperCase()}</span>
+                        </h1>
+                        <p className="text-muted text-sm mt-1">What to prepare for this order.</p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        {priority === 'vip' && <span className="dx-badge dx-badge-gold">VIP</span>}
+                        {priority === 'urgent' && <span className="dx-badge dx-badge-error">Urgent</span>}
+                        <span className={`dx-badge ${status.badge}`}>Status: {status.label}</span>
+                    </div>
                 </div>
             </header>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-                {/* Left Side: Items and Details */}
-                <div className="lg:col-span-2 space-y-8">
-                    <div className="glass rounded-[3rem] border border-white/5 p-10">
-                        <div className="flex items-center justify-between mb-10">
-                            <div className="flex flex-col">
-                                <span className="text-[10px] font-black text-gold/40 tracking-widest uppercase">STATION SLIP</span>
-                                <h2 className="text-3xl font-bold text-white tracking-tighter">#{order.orderNumber || order._id.slice(-8).toUpperCase()}</h2>
-                            </div>
-                            <div className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest border ${
-                                order.status === 'ready' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
-                                order.status === 'preparing' ? 'bg-orange-500/10 text-orange-500 border-orange-500/20' :
-                                'bg-gold/10 text-gold border-gold/20'
-                            }`}>
-                                {order.status}
-                            </div>
-                        </div>
+            {order.specialInstructions && (
+                <section aria-labelledby="chef-special-notes" className="dx-alert-error">
+                    <AlertTriangle className="w-6 h-6 text-error shrink-0" aria-hidden="true" />
+                    <div className="min-w-0">
+                        <h2 id="chef-special-notes" className="font-bold">Special instructions</h2>
+                        <p className="text-sm break-words">{order.specialInstructions}</p>
+                    </div>
+                </section>
+            )}
 
-                        <div className="space-y-6">
-                            {order.orderItems.map((item, i) => (
-                                <div key={i} className="flex gap-6 items-start py-6 border-b border-white/5 last:border-0 hover:bg-white/[0.01] transition-all px-4 rounded-3xl group">
-                                    <div className="w-20 h-20 rounded-2xl overflow-hidden border border-white/10 shrink-0 shadow-2xl">
-                                        <img src={item.image} alt={item.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" />
-                                    </div>
-                                    <div className="flex-1">
-                                        <div className="flex justify-between items-start mb-2">
-                                            <div className="flex flex-col">
-                                                <h3 className="text-xl font-bold text-white group-hover:text-gold transition-colors">{item.name}</h3>
-                                                {item.variantName && (
-                                                    <span className="text-[10px] font-black text-gold/60 uppercase tracking-[0.2em] mt-1">
-                                                        Variation: {item.variantName}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <span className="text-gold font-sans font-black text-lg">x {item.qty}</span>
-                                        </div>
-                                        {item.customizations?.length > 0 && (
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4 transition-all">
-                                                {item.customizations.map((c, ci) => (
-                                                    <div key={ci} className="bg-white/5 border border-white/5 p-3 rounded-xl flex items-center justify-between group/cust">
-                                                        <span className="text-[10px] font-bold text-soft-white/30 uppercase tracking-tighter">{typeof c === 'string' ? "Preference" : c.name}</span>
-                                                        <span className="text-xs font-bold text-gold/80">{typeof c === 'string' ? c : c.selection}</span>
-                                                    </div>
-                                                ))}
-                                            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                <section aria-labelledby="chef-order-items" className="dx-card lg:col-span-2 min-w-0">
+                    <h2 id="chef-order-items" className="text-xl font-serif font-bold text-gold mb-5">Items to prepare</h2>
+                    {items.length === 0 ? (
+                        <div className="dx-empty">
+                            <p className="font-bold text-soft-white">No items on this order</p>
+                            <p className="text-sm mt-1">If this looks wrong, check the orders queue or ask the manager.</p>
+                        </div>
+                    ) : (
+                        <ul className="divide-y divide-white/5">
+                            {items.map((item, i) => (
+                                <li key={item._id || i} className="flex gap-3 sm:gap-4 items-start py-5 min-w-0">
+                                    <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border border-white/10 shrink-0 bg-surface-2" aria-hidden="true">
+                                        {item.image && (
+                                            <img
+                                                src={item.image}
+                                                alt=""
+                                                className="w-full h-full object-cover"
+                                                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                            />
                                         )}
                                     </div>
-                                </div>
+                                    <div className="flex-1 min-w-0">
+                                        <div className="flex flex-wrap justify-between items-start gap-2">
+                                            <h3 className="text-lg font-bold text-soft-white break-words">{item.name}</h3>
+                                            <span className="dx-badge dx-badge-gold">Qty: {item.qty ?? 1}</span>
+                                        </div>
+                                        {item.variantName && (
+                                            <p className="text-sm text-muted mt-1">Variation: <span className="text-soft-white font-semibold">{item.variantName}</span></p>
+                                        )}
+                                        {item.status && (
+                                            <p className="text-sm text-muted mt-1">
+                                                Item status: <span className="text-soft-white font-semibold">{item.status.replaceAll('_', ' ')}</span>
+                                            </p>
+                                        )}
+                                        {item.customizations?.length > 0 && (
+                                            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3" aria-label={`Choices for ${item.name}`}>
+                                                {item.customizations.map((c, ci) => (
+                                                    <li key={ci} className="bg-white/5 border border-white/5 p-3 rounded-xl min-w-0">
+                                                        <span className="block text-xs font-bold text-muted uppercase tracking-wide">
+                                                            {typeof c === 'string' ? 'Preference' : c.name}
+                                                        </span>
+                                                        <span className="block text-sm font-bold text-gold break-words">
+                                                            {typeof c === 'string' ? c : c.selection}
+                                                        </span>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        )}
+                                    </div>
+                                </li>
                             ))}
-                        </div>
-                    </div>
-                </div>
+                        </ul>
+                    )}
+                </section>
 
-                {/* Right Side: Operational Metadata */}
-                <div className="space-y-8 h-fit lg:sticky lg:top-28">
-                    <div className="glass rounded-[2.5rem] border border-white/5 p-8 space-y-8 bg-gold/[0.02]">
-                        <h3 className="text-[10px] font-black text-gold uppercase tracking-[0.2em] mb-4">Operational Summary</h3>
-                        
-                        <div className="space-y-6">
-                            <div className="flex items-center gap-4 group">
-                                <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/5 flex items-center justify-center text-gold/40 group-hover:text-gold group-hover:bg-gold/10 transition-all">
-                                    <User className="w-5 h-5" />
-                                </div>
-                                <div>
-                                    <p className="text-[10px] font-bold text-soft-white/30 uppercase tracking-tighter">Patron</p>
-                                    <p className="font-bold text-white">{order.user?.firstName} {order.user?.lastName}</p>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center gap-4 group">
-                                <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/5 flex items-center justify-center text-gold/40 group-hover:text-gold group-hover:bg-gold/10 transition-all">
-                                    <Clock className="w-5 h-5" />
-                                </div>
-                                <div>
-                                    <p className="text-[10px] font-bold text-soft-white/30 uppercase tracking-tighter">Time Received</p>
-                                    <p className="font-bold text-white">{new Date(order.createdAt).toLocaleString()}</p>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center gap-4 group">
-                                <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/5 flex items-center justify-center text-gold/40 group-hover:text-gold group-hover:bg-gold/10 transition-all">
-                                    <CreditCard className="w-5 h-5" />
-                                </div>
-                                <div>
-                                    <p className="text-[10px] font-bold text-soft-white/30 uppercase tracking-tighter">Settlement</p>
-                                    <p className="font-bold text-gold uppercase tracking-tighter">{order.paymentMethod}</p>
-                                </div>
+                <section aria-labelledby="chef-order-info" className="dx-card min-w-0">
+                    <h2 id="chef-order-info" className="text-xl font-serif font-bold text-gold mb-5">Order information</h2>
+                    <dl className="space-y-5">
+                        <div className="flex items-start gap-3">
+                            <User className="w-5 h-5 text-gold shrink-0 mt-0.5" aria-hidden="true" />
+                            <div className="min-w-0">
+                                <dt className="text-xs font-bold text-muted uppercase tracking-wide">Customer</dt>
+                                <dd className="font-bold text-soft-white break-words">{customerName || 'Name not provided'}</dd>
                             </div>
                         </div>
-                    </div>
-
-                    <div className="glass rounded-[2.5rem] border border-white/5 p-8 flex flex-col items-center justify-center text-center space-y-4">
-                        <div className="w-16 h-16 rounded-2xl bg-crimson/10 flex items-center justify-center border border-crimson/20">
-                           <ChefHat className="text-crimson w-8 h-8" />
+                        <div className="flex items-start gap-3">
+                            <Clock className="w-5 h-5 text-gold shrink-0 mt-0.5" aria-hidden="true" />
+                            <div className="min-w-0">
+                                <dt className="text-xs font-bold text-muted uppercase tracking-wide">Time received</dt>
+                                <dd className="font-bold text-soft-white break-words">
+                                    {receivedAt && !Number.isNaN(receivedAt.getTime())
+                                        ? <time dateTime={receivedAt.toISOString()}>{receivedAt.toLocaleString()}</time>
+                                        : 'Not recorded'}
+                                </dd>
+                            </div>
                         </div>
-                        <p className="text-soft-white font-bold italic">"Maintain perfection in every artisan request."</p>
-                    </div>
-                </div>
+                        {order.orderType && (
+                            <div className="flex items-start gap-3">
+                                <Clock className="w-5 h-5 text-gold shrink-0 mt-0.5" aria-hidden="true" />
+                                <div className="min-w-0">
+                                    <dt className="text-xs font-bold text-muted uppercase tracking-wide">Order type</dt>
+                                    <dd className="font-bold text-soft-white capitalize">{order.orderType.replaceAll('-', ' ')}</dd>
+                                </div>
+                            </div>
+                        )}
+                        <div className="flex items-start gap-3">
+                            <CreditCard className="w-5 h-5 text-gold shrink-0 mt-0.5" aria-hidden="true" />
+                            <div className="min-w-0">
+                                <dt className="text-xs font-bold text-muted uppercase tracking-wide">Payment</dt>
+                                <dd className="font-bold text-gold break-words">{paymentLabel(order)}</dd>
+                            </div>
+                        </div>
+                    </dl>
+                    <p className="text-sm text-muted mt-6">
+                        To start cooking or mark this order ready, use the orders queue.
+                    </p>
+                    <Link to="/orders" className="dx-btn dx-btn-primary w-full mt-3">Open orders queue</Link>
+                </section>
             </div>
         </div>
     );

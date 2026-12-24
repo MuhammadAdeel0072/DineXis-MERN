@@ -126,3 +126,60 @@ Preview locally: `npm run build` then serve `public/` with SPA fallback
 Adeel Khan approval to: (a) commit + rebase branch onto `main`, push branch and
 open PR, (b) deploy a Vercel Preview, (c) add env vars so DB-backed verification
 can run. Nothing pushed/merged/deployed in this work.
+
+---
+
+## Round 2 — 100% page coverage (2026-12-25, same branch, local only)
+
+### Coverage
+- Pages discovered: **46** (client 19, admin 13, chef 8, rider 6)
+- Pages individually redesigned/improved: **46 / 46** (round 1: 21; round 2 full pass on the remaining 25 + consistency pass on round-1 pages + all shared components incl. modals, NotificationTray, ui/Button+Input in every panel, rider maps)
+- Pages not redesigned: **none**. Dead code improved but still unrouted (owner decision to route or remove): client `SignUp`, `SubscriptionManager`, `AuthModal`, `ProductDetailModal`.
+- Admin `SubscriptionManagement` was unreachable (no route/nav) — now routed at `/subscriptions` with "Meal Plans" nav.
+
+### Round-2 bugs fixed (evidence in commit history / code)
+- Client: PlansPage crash (missing import) + dead `/checkout/:id` link; ProductDetailModal undefined `deals` crash; SubscriptionManager nonexistent API endpoints/payload; OrderDetailModal status-map/address mismatch; AdminDashboard hardcoded fake "Total Users: 2"; Profile/Settings blank-name + wallet-reset bugs; dead address/notification/delete buttons wired or made honest; TrackOrderPage crash + fake "Live Signal"; OrderSuccess `Rs. undefined`; PlanEditor wrong address field + fake SSL claim; 15s idle pop-up removed; ETA/stepper/auth-modal fixes.
+- Admin: MealSchedule hardcoded "Active" for every subscriber; StaffSetup wrong "sent to your phone" copy (server emails code); ReportManagement swallowed errors; subscription table colSpan/keyboard/stale-modal/NaN; NotificationTray corrupt-localStorage crash; payment/deal guards.
+- Chef/Rider: rider OrderDetails missing-import crash, endless spinner, local-only fake COD collection (now real API), dead navigation wired, fake distance/area/earnings removed, i18n literal keys, chef Settings corrupt-JSON crash + unlabelled 24px toggles, chef OrderDetails lowercase status mismatch + hidden special instructions, Leaflet attribution restored + tile-failure fallback, fake "live sync" claims removed.
+- Backend: **server-side price recomputation** (`server/services/pricingService.js`) — client prices/totals/`isPaid` ignored, orders start unpaid, `PUT /orders/:id/pay` admin-only; subscription/reservation money fields likewise server-derived. **Wallet top-up / plan self-activate guarded** (403 unless explicit demo env opt-in) — free-money closed. **Socket.IO authenticated** (JWT handshake, role rooms, no full-order broadcasts to guests, rider-location/admin-action authorized) + all 4 clients now send the token and staff panels reconnect after login/logout. Admin order-status alias mapping + frontend enum alignment; terminal-order resurrection blocked; atomic rider claim; password-change requires current password; operator-injection and validation hardening.
+
+### Round-2 QA (actual)
+- Root `npm run build`: all 4 frontends pass.
+- Lint: client 53→10, admin 17→10, chef 19→13, rider 29→14 (remaining mostly pre-existing fast-refresh/exhaustive-deps).
+- Server `node --check`: 87/88 (pre-existing `seedUsers.js` ESM). Boot: `/api/health` 200; DB routes clean 503 without `MONGO_URI`. Pricing + Socket.IO unit/live-stub tests passed in backend workstream (tampered totals overridden; guest/customer do not receive staff order events, chef does).
+- Screenshots: `docs/screenshots/` (390px + 1440px). Authenticated pages render login/empty/error states — no DB credentials exist, so DB-backed E2E remains unverified. This is stated, not hidden.
+
+### Remaining decisions for owner
+1. Payment flow: gateway (Stripe keys + checkout + webhook + currency) vs manual transfer + admin approval queue. Until then wallet top-up / plan pay-now return an explanatory 403 (demo opt-in env vars documented in code).
+2. `selectedOptions` pricing: variation groups are not persisted server-side, so options are display-only in totals.
+3. Route or remove dead client code (SignUp/SubscriptionManager/AuthModal/ProductDetailModal).
+4. Vercel env vars still required for DB-backed verification; Socket.IO real-time needs a long-running host (REST fallback on Vercel).
+5. Lint debt, chunk-size warnings, OTP plaintext storage, JWT lifetime/revocation — documented, not silently changed.
+
+---
+
+## Mobile Responsiveness Pass (2026-12-25, same branch, local only)
+
+### Method (evidence-based)
+- Built all 4 frontends, served `public/` locally with SPA fallback, rendered with headless Chromium (Playwright) at **360 / 390 / 768px**, spot-checked **1024 / 1440px**.
+- Two render modes: (a) unauthenticated/API-down — 141 route-widths; (b) authenticated + data-filled via mocked API responses and seeded auth — 129 route-widths. Mock data is test-only (never shipped); it exists so tables/cards/modals render with realistic long names, emails, addresses and order IDs.
+- Programmatic checks per route-width: page-level horizontal overflow (`scrollWidth > clientWidth`), elements extending past the viewport (excluding closed off-canvas sidebars, decorative blurs, Leaflet tiles, and content inside intentional horizontal-scroll containers), touch targets <40px, inputs <16px (iOS focus zoom), page errors.
+- **Render-verified:** all client routes and all admin/chef/rider routes in mocked-auth mode (43 routes × 3 widths) plus unauthenticated states. **Source-audited additionally:** every page/component file (88 files changed) for fixed widths, unwrapped tables, modal sizing, grids, long-string wrapping. Real DB-backed rendering remains unverified (no credentials/env vars) — stated, not hidden.
+
+### Measurements before → after (mocked-auth, 360/390/768)
+- Page-level horizontal overflow: **4 route-widths → 0** (admin Menu/Deals at 360/390; root cause included an ErrorBoundary `<pre>` at fixed 672px — now viewport-capped).
+- Inputs <16px (iOS zoom): **44 inputs across 14 route-widths → 0 at ≤768px** (16px enforced ≤1023px in every app's design system; remaining 12–14px selects are desktop-only ≥1024px).
+- Small touch targets: menu category/add buttons 37–39px → ≥44px; remaining measured items are skip links (screen-reader only), hidden file inputs, Leaflet attribution links, and one inline text link (WCAG inline exception).
+- Page errors: 0 before and after. Desktop spot-check 1024/1440: 0 page overflow.
+
+### What was fixed, per app
+- **Design system (all 4 `index.css` + `index.html`):** `viewport-fit=cover`, safe-area insets, 16px/44px form controls on mobile+tablet, modal backdrop/panel utilities (`max-w-[calc(100vw-2rem)]`, `max-h-[100dvh]` scrollable, overscroll-contained), table-wrap in-card scrolling, anywhere-wrap for emails/IDs/addresses, container gutters, `overflow-x: clip` root-cause guard, coarse-pointer ≥44px buttons, tiny 8/9px text raised.
+- **Client (33 files):** navbar fits 360px + drawer capped/scrollable; all modals dvh-sized with sticky actions; hero H1/CTAs stack; menu search/chips/cards; cart scaled + fixed bottom checkout bar with safe-area (content padded, never hidden); checkout stepper/payment/address fit + sticky step actions; OTP boxes fluid (were 328px in a 264px box); PlanEditor dish rows/menu modal; sticky add-to-cart on ProductDetail; tables scroll inside cards.
+- **Admin (22 files):** every management table wrapped for in-card horizontal scroll (never page scroll); sidebar off-canvas capped at `100vw-3rem` with overlay; KPI grids stack; charts responsive; header/filter/search/pagination wrap; modals dvh + sticky actions; long emails/IDs wrap.
+- **Chef (17 files):** layout/sidebar mobile behavior, NotificationTray reachable on mobile, order cards stack with 48px queue actions, confirm dialogs dvh-sized, settings switches, forms 16px.
+- **Rider (16 files):** layout + bottom navigation with safe-area, delivery cards stack, sticky delivery/COD actions, maps resize with attribution + tile-failure fallback, order details/address/phone wrap, profile/forms fit 360px.
+
+### QA
+- Root `npm run build`: all 4 frontends pass. Lint unchanged from round 2: client 10, admin 10, chef 13, rider 14.
+- Screenshots: `docs/screenshots/mobile/` — 86 captures (every mocked-auth route at 390px + 768px). Authenticated screens show mocked data, labelled as such here; login screens are real renders.
+- Remaining limitations: no real-device/iOS Safari test; DB-backed data shapes may differ from mocks; Leaflet attribution links remain small (third-party); desktop ≥1024px keeps compact 12–14px selects by design.

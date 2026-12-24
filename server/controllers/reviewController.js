@@ -1,4 +1,5 @@
 const asyncHandler = require('express-async-handler');
+const mongoose = require('mongoose');
 const Review = require('../models/Review');
 
 // @desc    Get all reviews
@@ -54,12 +55,16 @@ const submitReview = asyncHandler(async (req, res) => {
         res.status(400);
         throw new Error('A rating between 1 and 5 and a comment are required');
     }
+    if (orderId !== undefined && orderId !== null && !mongoose.Types.ObjectId.isValid(orderId)) {
+        res.status(400);
+        throw new Error('Invalid order id');
+    }
 
     const review = await Review.create({
         user: req.user._id,
         order: orderId,
         rating: ratingNum,
-        comment: comment.trim()
+        comment: comment.trim().slice(0, 2000)
     });
     
     res.status(201).json(review);

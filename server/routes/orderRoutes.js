@@ -35,8 +35,10 @@ router.route('/:id')
 router.route('/:id/receipt')
   .get(protect, getOrderReceipt);
 
+// Marking paid is the admin manual-payment verification step; customers
+// must not be able to mark their own order paid.
 router.route('/:id/pay')
-  .put(protect, updateOrderToPaid);
+  .put(protect, admin, updateOrderToPaid);
 
 router.route('/:id/status')
   .put(protect, admin, updateOrderStatus);

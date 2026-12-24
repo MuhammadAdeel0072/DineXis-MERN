@@ -30,7 +30,7 @@ const ReadyQueue = () => {
             await dispatchOrder(id, feedback);
 
             toast.dismiss(loadingToast);
-            toast.success("Dispatched Successfully! 🚚");
+            toast.success('Order dispatched to riders.');
 
             // Clear feedback for this order
             setFeedbacks(prev => {
@@ -50,7 +50,7 @@ const ReadyQueue = () => {
     };
 
     if (loading) return (
-        <div role="status" aria-label="Loading ready queue" className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div role="status" aria-label="Loading ready queue" className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-8">
             {[0,1,2,3].map(i => <div key={i} className="dx-skeleton h-72" />)}
         </div>
     );
@@ -67,30 +67,30 @@ const ReadyQueue = () => {
     );
 
     return (
-        <div className="space-y-10 pb-20">
+        <div className="space-y-6 md:space-y-10">
             <header className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div>
-                    <h1 className="text-4xl font-serif font-black mb-1 tracking-tighter">
+                    <h1 className="text-3xl sm:text-4xl font-serif font-black mb-1 tracking-tighter break-words">
                         Ready <span className="text-gold ml-1">Queue</span>
                     </h1>
-                    <p className="text-soft-white/40 tracking-[0.2em] uppercase text-[10px] font-bold italic">Awaiting Dispatch</p>
+                    <p className="text-muted text-sm">Cooked orders waiting to go out for delivery.</p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-4">
-                    <div className="flex items-center gap-2 px-4 py-2 bg-green-500/10 text-green-500 rounded-xl border border-green-500/20 text-[10px] font-bold uppercase tracking-widest">
+                    <span className="dx-badge dx-badge-success" role="status">
                         <CheckCircle className="w-4 h-4" aria-hidden="true" />
-                        Ready: {filteredOrders?.length || 0}
-                    </div>
+                        {filteredOrders?.length || 0} ready
+                    </span>
                 </div>
             </header>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 md:gap-8">
                 <AnimatePresence mode="popLayout">
                     {filteredOrders.length === 0 ? (
                         <motion.div
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
-                            className="col-span-full py-20 text-center glass rounded-[3rem] border border-white/5"
+                            className="col-span-full py-12 sm:py-20 px-4 text-center glass rounded-[2rem] sm:rounded-[3rem] border border-white/5"
                         >
                             <ChefHat className="w-16 h-16 text-success/50 mx-auto mb-6" aria-hidden="true" />
                             <h2 className="text-2xl font-serif text-soft-white uppercase tracking-widest">No Ready Orders</h2>
@@ -111,8 +111,8 @@ const ReadyQueue = () => {
                                         id={`feedback-${order._id}`}
                                         value={feedbacks[order._id] || ""}
                                         onChange={(e) => updateFeedback(order._id, e.target.value)}
-                                        placeholder="Add notes for the staff..."
-                                        className="dx-input resize-none h-20 text-sm"
+                                        placeholder="Optional note for the rider…" maxLength={300}
+                                        className="dx-input resize-none h-24"
                                     />
                                 </div>
                             </OrderCard>

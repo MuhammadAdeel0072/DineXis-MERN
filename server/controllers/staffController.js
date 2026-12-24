@@ -27,11 +27,11 @@ const getAllStaff = async (req, res) => {
       ];
     }
 
-    if (role && role !== 'All') {
+    if (typeof role === 'string' && role && role !== 'All') {
       query.role = role;
     }
 
-    if (status && status !== 'All') {
+    if (typeof status === 'string' && status && status !== 'All') {
       query.status = status;
     }
 

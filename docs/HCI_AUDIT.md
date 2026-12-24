@@ -74,3 +74,6 @@ alert/table-wrap) defined identically in each app's `index.css` (Tailwind 4 `@th
 - No DB credentials → authenticated CRUD/E2E workflows not exercised live.
 - Socket.IO real-time does not run on Vercel serverless (REST fallback only).
 - Lint debt pre-exists (counts in transformation report); not all cleared.
+
+## 6. Round 2 coverage update (2026-12-25)
+All 46 pages (client 19, admin 13, chef 8, rider 6) have now had an individual pass; no page is left on the old styling. Nielsen findings from §3 were re-checked per page: status visibility (skeletons/badges), real-world language (plain restaurant terms, fake "live/SSL/protocol" claims removed), user control (back/cancel/confirmations), consistency (dx-* everywhere), error prevention (inline validation, duplicate-submit guards), recognition (labels/help/empty guidance), efficiency (one-tap routine rider steps, confirmations only for irreversible/money actions), minimalism (fake stats/cards removed), error recovery (error+retry, preserved input), help (contextual guidance, Help page links). Remaining limits: DB-backed flows unverified without env vars; payment verification needs an owner decision (see report).

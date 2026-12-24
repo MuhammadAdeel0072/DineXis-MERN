@@ -1,5 +1,23 @@
 const asyncHandler = require('express-async-handler');
+const mongoose = require('mongoose');
 const Deal = require('../models/Deal');
+
+const validateDealFields = (res, { discountPercentage, discountAmount, productId }) => {
+    if (discountPercentage !== undefined
+        && (!Number.isFinite(Number(discountPercentage)) || Number(discountPercentage) < 0 || Number(discountPercentage) > 100)) {
+        res.status(400);
+        throw new Error('Discount percentage must be between 0 and 100');
+    }
+    if (discountAmount !== undefined
+        && (!Number.isFinite(Number(discountAmount)) || Number(discountAmount) < 0)) {
+        res.status(400);
+        throw new Error('Discount amount must be a non-negative number');
+    }
+    if (productId && !mongoose.Types.ObjectId.isValid(productId)) {
+        res.status(400);
+        throw new Error('Invalid product id');
+    }
+};
 const { emitEvent } = require('../services/socketService');
 
 // @desc    Fetch all deals
@@ -46,6 +64,7 @@ const createDeal = asyncHandler(async (req, res) => {
         res.status(400);
         throw new Error('Please provide title and at least one discount type');
     }
+    validateDealFields(res, { discountPercentage, discountAmount, productId });
 
     const deal = new Deal({
         title,
@@ -78,6 +97,7 @@ const updateDeal = asyncHandler(async (req, res) => {
     }
 
     const { title, description, discountPercentage, discountAmount, productId, category, isActive, startDate, endDate, image } = req.body;
+    validateDealFields(res, { discountPercentage, discountAmount, productId });
 
     deal.title = title || deal.title;
     deal.description = description !== undefined ? description : deal.description;

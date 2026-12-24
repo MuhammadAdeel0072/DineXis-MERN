@@ -106,6 +106,14 @@ const createProduct = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error('Please provide name and category');
   }
+  if (price !== undefined && (!Number.isFinite(Number(price)) || Number(price) < 0)) {
+    res.status(400);
+    throw new Error('Price must be a non-negative number');
+  }
+  if (countInStock !== undefined && (!Number.isFinite(Number(countInStock)) || Number(countInStock) < 0)) {
+    res.status(400);
+    throw new Error('Stock must be a non-negative number');
+  }
 
   // Gracefully handle empty variants
   const finalHasVariants = hasVariants && variants && variants.length > 0;
@@ -139,6 +147,15 @@ const createProduct = asyncHandler(async (req, res) => {
 // @access  Private/Admin
 const updateProduct = asyncHandler(async (req, res) => {
   const { name, price, description, image, category, countInStock, isSpecial, dietaryInfo, hasVariants, variants, tags } = req.body;
+
+  if (price !== undefined && (!Number.isFinite(Number(price)) || Number(price) < 0)) {
+    res.status(400);
+    throw new Error('Price must be a non-negative number');
+  }
+  if (countInStock !== undefined && (!Number.isFinite(Number(countInStock)) || Number(countInStock) < 0)) {
+    res.status(400);
+    throw new Error('Stock must be a non-negative number');
+  }
 
   const product = await Product.findById(req.params.id);
 

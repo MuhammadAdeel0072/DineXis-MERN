@@ -23,9 +23,10 @@ const OrderCard = ({
 }) => {
     if (!order || !order._id) return null;
 
+    const hasDistance = Number.isFinite(parseFloat(order.distance));
     const getDistanceLabel = (dist) => {
         const d = parseFloat(dist);
-        if (isNaN(d)) return { label: 'Nearby', color: 'bg-green-500/10 text-green-500 border-green-500/20' };
+        if (isNaN(d)) return { label: 'Distance not available', color: 'bg-white/5 text-muted border-white/10' };
         if (d < 2) return { label: 'Near', color: 'bg-green-500/10 text-green-500 border-green-500/20' };
         if (d < 5) return { label: 'Medium', color: 'bg-gold/10 text-gold border-gold/20' };
         return { label: 'Far', color: 'bg-crimson/10 text-crimson border-crimson/20' };
@@ -54,9 +55,14 @@ const OrderCard = ({
                     type: isNearby ? 'batch' : 'claim'
                 };
             case 'ASSIGNED':
+                return {
+                    label: 'Accept Assignment',
+                    icon: <CheckCircle2 className="w-4 h-4" />,
+                    type: 'accept'
+                };
             case 'ACCEPTED':
                 return {
-                    label: 'Start Delivery',
+                    label: 'Picked Up — Start Delivery',
                     icon: <Truck className="w-4 h-4" />,
                     type: 'pickup'
                 };
@@ -98,42 +104,44 @@ const OrderCard = ({
                 className="glass rounded-[1.5rem] border border-white/5 p-4 flex flex-col gap-3 relative overflow-hidden hover:border-gold/30 transition-all duration-500 group"
             >
                 {/* Compact Header: Area & Distance */}
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
+                <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
                         <div className="w-8 h-8 rounded-lg bg-gold/10 flex items-center justify-center border border-gold/20 shrink-0">
                             <MapPin className="w-4 h-4 text-gold" />
                         </div>
-                        <div>
-                            <p className="text-sm font-bold text-soft-white leading-tight">
-                                {order.shippingAddress?.area || 'Nearby'}
+                        <div className="min-w-0">
+                            <p className="text-sm font-bold text-soft-white leading-tight break-words">
+                                {order.shippingAddress?.area || 'Area not provided'}
                             </p>
-                            <p className="text-[10px] font-bold text-soft-white/40 uppercase tracking-widest">{distInfo.label} • {order.distance || '0'} KM</p>
+                            <p className="text-xs font-semibold text-muted">{hasDistance ? `${distInfo.label} • ${order.distance} km away` : distInfo.label}</p>
                         </div>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right shrink-0">
                         <p className="text-base font-bold text-soft-white">Rs. {order.totalPrice}</p>
                     </div>
                 </div>
 
                 {/* Footer: Status & Action */}
-                <div className="flex items-center justify-between pt-2 border-t border-white/5">
-                    <span className={`px-2 py-1 rounded-md text-[9px] font-black uppercase tracking-widest border ${statusBadge.style}`}>
-                        {statusBadge.label}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/5">
+                    <span className={`dx-badge ${statusBadge.style}`}>
+                        Status: {statusBadge.label}
                     </span>
                     <button
                         type="button"
                         onClick={() => action && onAction(order._id, action.type)}
                         disabled={actionLoading || !action}
                         aria-busy={!!actionLoading}
-                        className="bg-gold hover:bg-yellow-400 text-charcoal min-h-[48px] px-4 py-1.5 rounded-lg flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50 text-[11px] font-black uppercase tracking-[0.1em] shadow-lg shadow-gold/10"
+                        className="bg-gold hover:bg-yellow-400 text-charcoal w-full sm:w-auto min-h-[52px] px-4 py-2 rounded-lg flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50 text-xs font-black uppercase tracking-wide shadow-lg shadow-gold/10"
                     >
                         {actionLoading ? (
-                            <div className="w-3 h-3 border-2 border-charcoal/30 border-t-charcoal rounded-full animate-spin" />
-                        ) : (
+                            <span>Saving…</span>
+                        ) : action ? (
                             <>
                                 {action.icon}
                                 <span>{action.label}</span>
                             </>
+                        ) : (
+                            <span>No action needed</span>
                         )}
                     </button>
                 </div>
@@ -153,29 +161,29 @@ const OrderCard = ({
                 <span className={`dx-badge ${statusBadge.style}`}>
                     Status: {statusBadge.label}
                 </span>
-                <span className={`px-2.5 py-1.5 rounded-md text-[10px] font-black uppercase tracking-widest border ${distInfo.color}`}>
-                    {order.distance || '0'} KM
+                <span className={`dx-badge ${distInfo.color}`}>
+                    {hasDistance ? `${order.distance} km away` : 'Distance not available'}
                 </span>
-                <span className={`px-2.5 py-1.5 rounded-md text-[10px] font-black uppercase tracking-widest border border-white/10 bg-white/5 text-soft-white/60 ml-auto`}>
-                    {order.paymentMethod?.toLowerCase() === 'cod' ? 'COD' : 'Prepaid'}
+                <span className={`px-2.5 py-1.5 rounded-md text-[11px] font-black uppercase tracking-wide border border-white/10 bg-white/5 text-soft-white/60 sm:ml-auto max-w-full text-center`}>
+                    {order.paymentMethod?.toLowerCase() === 'cod' ? (cashCollected ? 'Cash collected' : 'Cash on delivery') : (order.isPaid ? 'Paid online' : 'Prepaid')}
                 </span>
             </div>
 
             {/* Middle Section — Info Grid */}
             <div className="flex flex-col gap-4 pt-1">
-                <div className="flex justify-between items-start">
-                    <div className="flex items-center gap-3">
+                <div className="flex justify-between items-start gap-3">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                         <div className="w-10 h-10 rounded-xl bg-gold/10 flex items-center justify-center border border-gold/20 shrink-0">
                             <User className="w-5 h-5 text-gold" />
                         </div>
-                        <div>
-                            <h3 className="text-lg sm:text-xl font-bold text-soft-white tracking-tight leading-none">
-                                {order.user?.firstName} {order.user?.lastName}
+                        <div className="min-w-0">
+                            <h3 className="text-lg sm:text-xl font-bold text-soft-white tracking-tight leading-tight break-words">
+                                {[order.user?.firstName, order.user?.lastName].filter(Boolean).join(' ') || 'Customer'}
                             </h3>
                         </div>
                     </div>
-                    <div className="text-right mt-1 sm:mt-0">
-                        <p className="text-xl font-bold text-soft-white">Rs. {order.totalPrice}</p>
+                    <div className="text-right mt-1 sm:mt-0 shrink-0">
+                        <p className="text-lg sm:text-xl font-bold text-soft-white">Rs. {order.totalPrice}</p>
                     </div>
                 </div>
 
@@ -183,22 +191,23 @@ const OrderCard = ({
                     {/* Address */}
                     <div className="flex items-start gap-3">
                         <MapPin className="w-4 h-4 text-soft-white/60 shrink-0 mt-1" />
-                        <div className="flex-1">
-                            <p className="text-sm font-bold text-soft-white leading-tight">
-                                {order.shippingAddress?.address}
+                        <div className="flex-1 min-w-0">
+                            <p className="text-sm font-bold text-soft-white leading-tight break-words">
+                                {order.shippingAddress?.address || 'Address not provided'}
                             </p>
                             {order.shippingAddress?.area && (
-                                <p className="text-[11px] font-bold text-soft-white/60 mt-1 uppercase tracking-wider">{order.shippingAddress.area}</p>
+                                <p className="text-[11px] font-bold text-soft-white/60 mt-1 uppercase tracking-wide break-words">{order.shippingAddress.area}</p>
                             )}
                         </div>
                     </div>
 
                     {/* Contact */}
-                    <div className="flex items-start gap-3 sm:border-l sm:border-white/5 sm:pl-4">
+                    <div className="flex flex-wrap items-start gap-3 sm:border-l sm:border-white/5 sm:pl-4 min-w-0">
                         <Phone className="w-4 h-4 text-soft-white/60 shrink-0 mt-1" />
-                        <div className="flex-1">
-                            <p className="text-base font-bold text-soft-white tracking-wider">{order.shippingAddress?.phoneNumber}</p>
+                        <div className="flex-1 min-w-[8rem]">
+                            <p className="text-base font-bold text-soft-white tracking-wide break-all">{order.shippingAddress?.phoneNumber || 'Phone not provided'}</p>
                         </div>
+                        {order.shippingAddress?.phoneNumber && (
                         <div className="flex items-center gap-2 shrink-0">
                             <a
                                 href={`tel:${order.shippingAddress?.phoneNumber?.replace(/[^0-9+]/g, '')}`}
@@ -217,6 +226,7 @@ const OrderCard = ({
                                 <Zap className="w-5 h-5" aria-hidden="true" />
                             </a>
                         </div>
+                        )}
                     </div>
                 </div>
 
@@ -225,7 +235,7 @@ const OrderCard = ({
                     <div className={`p-3 rounded-xl flex items-center gap-3 border ${cashCollected ? 'glass border-green-500/20' : 'glass-gold border-gold/20'}`}>
                         {cashCollected ? <CheckCircle2 className="w-5 h-5 text-green-500 shrink-0" /> : <Banknote className="w-5 h-5 text-gold shrink-0" />}
                         <div>
-                            <p className={`text-[11px] font-bold tracking-wide ${cashCollected ? 'text-green-500' : 'text-gold'}`}>
+                            <p className={`text-sm font-bold tracking-wide break-words ${cashCollected ? 'text-green-500' : 'text-gold'}`}>
                                 {cashCollected ? `Rs. ${order.totalPrice} Collected` : `Collect Cash: Rs. ${order.totalPrice}`}
                             </p>
                         </div>
@@ -234,22 +244,24 @@ const OrderCard = ({
 
                 {/* Bottom Section — Compact Action Buttons */}
                 {action && (
-                    <div className="pt-3 flex justify-end items-center gap-3 border-t border-white/5 mt-1">
+                    <div className="pt-3 flex flex-col-reverse sm:flex-row sm:flex-wrap sm:justify-end sm:items-center gap-3 border-t border-white/5 mt-1">
                         {['PICKED_UP', 'ARRIVED'].includes(order.status) && (
                             <button
+                                type="button"
+                                aria-label="Open directions to customer (opens in new tab)"
+                                disabled={!order.shippingAddress?.address && !(order.shippingAddress?.lat && order.shippingAddress?.lng)}
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     const lat = order.shippingAddress?.lat;
                                     const lng = order.shippingAddress?.lng;
-                                    if (lat && lng) {
-                                        window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`, '_blank');
-                                    } else {
-                                        window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(order.shippingAddress?.address)}&travelmode=driving`, '_blank');
+                                    const destination = (lat && lng) ? `${lat},${lng}` : encodeURIComponent(order.shippingAddress?.address || '');
+                                    if (destination) {
+                                        window.open(`https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=driving`, '_blank', 'noopener,noreferrer');
                                     }
                                 }}
-                                className="min-h-[48px] px-4 py-1.5 rounded-md font-bold transition-all text-gold border border-gold/20 hover:bg-gold/10 active:scale-95 text-[11px] uppercase tracking-widest flex items-center gap-2"
+                                className="dx-btn dx-btn-ghost w-full sm:w-auto min-h-[52px] px-4 text-sm disabled:opacity-50"
                             >
-                                <Navigation className="w-3 h-3" /> Navigate
+                                <Navigation className="w-4 h-4" aria-hidden="true" /> Directions
                             </button>
                         )}
                         <button
@@ -257,10 +269,10 @@ const OrderCard = ({
                             onClick={() => onAction(order._id, action.type)}
                             disabled={actionLoading}
                             aria-busy={!!actionLoading}
-                            className="btn-gold min-h-[52px] px-5 py-1.5 flex items-center justify-center gap-2 relative overflow-hidden group/btn text-[11px] shadow-none disabled:opacity-60"
+                            className="btn-gold w-full sm:w-auto min-h-[56px] px-5 py-2 flex items-center justify-center gap-2 relative overflow-hidden group/btn text-xs shadow-none disabled:opacity-60"
                         >
                             {actionLoading ? (
-                                <div className="w-4 h-4 border-2 border-charcoal/30 border-t-charcoal rounded-full animate-spin" />
+                                <span className="relative z-10">Saving…</span>
                             ) : (
                                 <>
                                     {action.icon}

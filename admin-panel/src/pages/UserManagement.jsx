@@ -29,11 +29,11 @@ const UserManagement = () => {
     <motion.div 
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="space-y-10"
+      className="space-y-6 md:space-y-10"
     >
       <header>
         <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">User <span className="text-gold">Directory</span></h1>
-        <p className="text-soft-white/50 mt-1 sm:mt-2 uppercase text-[7px] sm:text-[9px] md:text-[10px] font-bold tracking-[0.2em]">DINEXIS USER MANAGEMENT</p>
+        <p className="text-muted mt-2 text-sm">Registered customers and their loyalty points.</p>
       </header>
 
       {error && (
@@ -60,7 +60,7 @@ const UserManagement = () => {
               {loading ? (
                 <tr><td colSpan="4" className="px-8 py-10"><div role="status" aria-label="Loading users" className="space-y-3"><div className="dx-skeleton h-14" /><div className="dx-skeleton h-14" /><span className="sr-only">Loading users…</span></div></td></tr>
               ) : users.length === 0 ? (
-                <tr><td colSpan="4" className="dx-empty">{error ? 'Users could not be loaded.' : 'No users registered yet.'}</td></tr>
+                <tr><td colSpan="4" className="dx-empty">{error ? 'Users could not be loaded.' : 'No users registered yet. Customers who sign up will appear here.'}</td></tr>
               ) : (
                 <AnimatePresence>
                   {users.map((user) => (
@@ -73,13 +73,13 @@ const UserManagement = () => {
                     >
                       <td className="px-4 sm:px-8 py-6 sm:py-8">
                         <div className="flex items-center gap-3 sm:gap-5">
-                          <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl bg-gold/10 flex items-center justify-center border border-gold/20 text-gold font-serif font-bold text-base sm:text-xl group-hover:bg-gold group-hover:text-charcoal transition-all duration-500">
+                          <div className="w-10 h-10 sm:w-14 sm:h-14 shrink-0 rounded-xl sm:rounded-2xl bg-gold/10 flex items-center justify-center border border-gold/20 text-gold font-serif font-bold text-base sm:text-xl group-hover:bg-gold group-hover:text-charcoal transition-all duration-500">
                             {user.firstName ? user.firstName[0] : 'U'}
                           </div>
-                          <div>
+                          <div className="min-w-0">
                             <p className="font-bold text-soft-white text-base sm:text-lg tracking-tight break-words">{user.firstName} {user.lastName}</p>
-                            <p className="text-soft-white/40 text-[10px] sm:text-xs mt-1 flex items-center gap-2">
-                              <Mail className="w-3 h-3 text-gold/40" />
+                            <p className="text-soft-white/40 text-xs mt-1 flex items-center gap-2 break-all">
+                              <Mail className="w-3 h-3 shrink-0 text-gold/40" />
                               {user.email}
                             </p>
                           </div>
@@ -90,12 +90,12 @@ const UserManagement = () => {
                           {user.role === 'admin' ? (
                             <>
                               <ShieldCheck className="w-3 h-3 sm:w-4 sm:h-4 text-gold" />
-                              <span className="text-[8px] sm:text-[10px] font-bold text-gold uppercase tracking-widest">Admin</span>
+                              <span className="text-xs font-bold text-gold uppercase tracking-widest">Admin</span>
                             </>
                           ) : (
                             <>
                               <Shield className="w-3 h-3 sm:w-4 sm:h-4 text-soft-white/30" />
-                              <span className="text-[8px] sm:text-[10px] font-bold text-soft-white/40 uppercase tracking-widest">User</span>
+                              <span className="text-xs font-bold text-muted uppercase tracking-widest">User</span>
                             </>
                           )}
                         </span>
@@ -111,7 +111,7 @@ const UserManagement = () => {
                           </span>
                         </div>
                       </td>
-                      <td className="px-4 sm:px-8 py-6 sm:py-8 text-soft-white/40 font-mono text-[10px] sm:text-xs">
+                      <td className="px-4 sm:px-8 py-6 sm:py-8 text-soft-white/40 font-mono text-xs whitespace-nowrap">
                         {new Date(user.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
                       </td>
                     </motion.tr>

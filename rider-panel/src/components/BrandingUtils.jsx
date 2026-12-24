@@ -11,8 +11,8 @@ export const BrandLogo = ({
   variant = 'default' // 'default', 'minimal', 'full'
 }) => {
   const sizeMap = {
-    sm: { dine: 'text-lg', xis: 'text-lg', tag: 'text-[6px]' },
-    md: { dine: 'text-2xl md:text-3xl', xis: 'text-2xl md:text-3xl', tag: 'text-[8px] md:text-[10px]' },
+    sm: { dine: 'text-lg', xis: 'text-lg', tag: 'text-[8px]' },
+    md: { dine: 'text-2xl md:text-3xl', xis: 'text-2xl md:text-3xl', tag: 'text-[9px] md:text-[10px]' },
     lg: { dine: 'text-4xl md:text-5xl', xis: 'text-4xl md:text-5xl', tag: 'text-[10px] md:text-[12px]' },
     xl: { dine: 'text-5xl md:text-6xl', xis: 'text-5xl md:text-6xl', tag: 'text-[12px] md:text-[14px]' },
   };
@@ -89,7 +89,7 @@ export const typographyClasses = {
   
   // Labels and captions
   label: 'text-xs md:text-sm font-bold uppercase tracking-widest text-soft-white/60',
-  labelSmall: 'text-[10px] md:text-xs font-bold uppercase tracking-wider text-soft-white/50',
+  labelSmall: 'text-[11px] md:text-xs font-bold uppercase tracking-wider text-soft-white/50',
   caption: 'text-xs text-soft-white/50 font-normal',
   
   // Accents

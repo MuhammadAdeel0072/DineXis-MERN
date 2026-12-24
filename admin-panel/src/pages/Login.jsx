@@ -22,7 +22,7 @@ const Login = () => {
         try {
             await login(email, password);
             toast.dismiss(loadingToast);
-            toast.success('Login Successful! 🛡️');
+            toast.success('Signed in successfully.');
             navigate('/');
         } catch (err) {
             toast.dismiss(loadingToast);
@@ -35,8 +35,8 @@ const Login = () => {
     };
 
     return (
-        <main className="min-h-screen bg-charcoal flex items-center justify-center p-4 sm:p-6 font-sans">
-            <div className="w-full max-w-md min-w-0 bg-surface border border-white/5 rounded-[2rem] p-6 sm:p-10 shadow-2xl relative overflow-hidden group">
+        <main className="min-h-dvh bg-charcoal flex items-center justify-center px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] font-sans">
+            <div className="w-full max-w-[calc(100vw-2rem)] sm:max-w-md min-w-0 bg-surface border border-white/5 rounded-[2rem] p-5 sm:p-10 shadow-2xl relative overflow-hidden group">
                 {/* Visual Background Elements */}
                 <div className="absolute -top-24 -right-24 w-48 h-48 bg-gold/10 rounded-full blur-[80px]"></div>
                 <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-crimson/10 rounded-full blur-[80px]"></div>
@@ -54,9 +54,9 @@ const Login = () => {
                         <p id="login-error" role="alert" className="dx-alert-error !py-3 text-sm">{error}</p>
                     )}
                     <div className="space-y-2">
-                        <label htmlFor="login-email" className="dx-label !mb-0 ml-1">Email Address</label>
+                        <label htmlFor="login-email" className="dx-label !mb-0 ml-1">Email address <span className="text-error normal-case tracking-normal">*<span className="sr-only"> (required)</span></span></label>
                         <div className="relative group/input">
-                            <User className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20 group-focus-within/input:text-gold transition-colors" size={20} />
+                            <User className="absolute left-4 top-1/2 -translate-y-1/2 text-muted group-focus-within/input:text-gold transition-colors" size={20} />
                             <input
                                 id="login-email"
                                 name="email"
@@ -65,7 +65,7 @@ const Login = () => {
                                 onChange={(e) => setEmail(e.target.value)}
                                 required
                                 autoComplete="email"
-                                className="w-full bg-white/[0.03] border border-white/10 rounded-2xl py-4 pl-12 pr-12 text-white font-medium placeholder:text-white/10 focus:border-gold/50 focus:bg-white/[0.05] outline-none transition-all"
+                                className="w-full bg-white/[0.03] border border-white/10 rounded-2xl py-4 pl-12 pr-12 text-white font-medium placeholder:text-muted/60 focus:border-gold/50 focus:bg-white/[0.05] outline-none transition-all"
                                 placeholder="admin@dinexis.com"
                             />
                             {email && (
@@ -82,9 +82,9 @@ const Login = () => {
                     </div>
 
                     <div className="space-y-2">
-                        <label htmlFor="login-password" className="dx-label !mb-0 ml-1">Password</label>
+                        <label htmlFor="login-password" className="dx-label !mb-0 ml-1">Password <span className="text-error normal-case tracking-normal">*<span className="sr-only"> (required)</span></span></label>
                         <div className="relative group/input">
-                            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20 group-focus-within/input:text-gold transition-colors" size={20} />
+                            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-muted group-focus-within/input:text-gold transition-colors" size={20} />
                             <input
                                 id="login-password"
                                 name="password"
@@ -93,7 +93,7 @@ const Login = () => {
                                 onChange={(e) => setPassword(e.target.value)}
                                 required
                                 autoComplete="current-password"
-                                className="w-full bg-white/[0.03] border border-white/10 rounded-2xl py-4 pl-12 pr-12 text-white font-medium placeholder:text-white/10 focus:border-gold/50 focus:bg-white/[0.05] outline-none transition-all"
+                                className="w-full bg-white/[0.03] border border-white/10 rounded-2xl py-4 pl-12 pr-12 text-white font-medium placeholder:text-muted/60 focus:border-gold/50 focus:bg-white/[0.05] outline-none transition-all"
                                 placeholder="••••••••"
                             />
                             {password && (
@@ -126,15 +126,15 @@ const Login = () => {
                         <button 
                             type="button"
                             onClick={() => navigate('/setup-account')}
-                            className="min-h-[44px] px-3 text-[11px] font-bold text-muted hover:text-gold uppercase tracking-[0.2em] transition-colors"
+                            className="min-h-[44px] max-w-full px-3 text-[11px] font-bold text-muted hover:text-gold uppercase tracking-[0.14em] sm:tracking-[0.2em] transition-colors break-words"
                         >
                             First time here? <span className="text-gold/60 underline decoration-gold/20 underline-offset-4">Sign-up</span>
                         </button>
                     </div>
                 </form>
 
-                <div className="mt-10 pt-6 border-t border-white/5 flex items-center justify-center gap-4 text-[9px] font-bold text-white/20 uppercase tracking-widest">
-                    <span>V3.0 Secure</span>
+                <div className="mt-10 pt-6 border-t border-white/5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-center text-xs font-bold text-muted uppercase tracking-widest">
+                    <span>Secure sign-in</span>
                     <span className="w-1 h-1 bg-white/10 rounded-full"></span>
                     <span>Admin Panel</span>
                 </div>

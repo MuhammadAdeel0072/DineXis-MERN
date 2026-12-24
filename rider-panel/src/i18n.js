@@ -31,13 +31,18 @@ i18n
           "address": "Address",
           "phone": "Phone",
           "profile": "Profile",
-          "online": "Online",
           "active_delivery": "Active Delivery",
           "account_details": "Account Details",
           "signin_to_continue": "Sign In to Continue",
           "login_button": "LOGIN",
           "track_orders": "Track Your Orders",
-          "reject": "REJECT"
+          "reject": "REJECT",
+          "rider_login": "Rider login",
+          "first_time_setup": "First time here?",
+          "sign_up": "Set up your account",
+          "ready_orders": "Ready Orders",
+          "active_deliveries": "Active Deliveries",
+          "logout": "Log out"
         }
       },
       ur: {
@@ -64,13 +69,18 @@ i18n
           "address": "پتہ",
           "phone": "فون",
           "profile": "پروفائل",
-          "online": "آن لائن",
           "active_delivery": "فعال ڈیلیوری",
           "account_details": "اکاؤنٹ کی تفصیلات",
           "signin_to_continue": "جاری رکھنے کے لیے سائن ان کریں",
           "login_button": "لاگ ان کریں",
           "track_orders": "اپنے آرڈرز ٹریک کریں",
-          "reject": "مسترد کریں"
+          "reject": "مسترد کریں",
+          "rider_login": "رائڈر لاگ ان",
+          "first_time_setup": "پہلی بار یہاں ہیں؟",
+          "sign_up": "اپنا اکاؤنٹ بنائیں",
+          "ready_orders": "تیار آرڈرز",
+          "active_deliveries": "فعال ڈیلیوریز",
+          "logout": "لاگ آؤٹ"
         }
       }
     },

@@ -165,7 +165,7 @@ const SignIn = () => {
 
 
     return (
-        <div className="min-h-[90vh] flex items-center justify-center p-4 bg-charcoal">
+        <div className="min-h-dvh flex items-center justify-center px-4 py-8 sm:p-4 bg-charcoal">
             <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -193,8 +193,8 @@ const SignIn = () => {
                 </AnimatePresence>
 
                 {/* Header */}
-                <div className="p-8 border-b border-white/10 text-center">
-                    <h2 className="text-4xl font-serif font-black text-gold tracking-wider uppercase">
+                <div className="p-6 sm:p-8 border-b border-white/10 text-center">
+                    <h2 className="text-3xl sm:text-4xl font-serif font-black text-gold tracking-wide sm:tracking-wider uppercase">
                         {step === 'phone' ? (
                             <>SIGN <span className="text-gold">IN</span></>
                         ) : (
@@ -206,7 +206,7 @@ const SignIn = () => {
                     </p>
                 </div>
 
-                <div className="p-8">
+                <div className="p-5 sm:p-8">
                     <AnimatePresence mode="wait">
                         {/* ======== STEP 1: PHONE INPUT ======== */}
                         {step === 'phone' && (
@@ -223,15 +223,15 @@ const SignIn = () => {
                                     <label htmlFor="email-input" className="dx-label">Email Address</label>
                                     <div className="flex gap-2">
                                         {/* Email Input */}
-                                        <div className="relative flex-1">
-                                            <Mail className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${isEmailValid ? 'text-green-400' : 'text-gray-500'}`} size={20} />
+                                        <div className="relative flex-1 min-w-0">
+                                            <Mail className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${isEmailValid ? 'text-success' : 'text-muted'}`} size={20} />
                                             <input
                                                 id="email-input"
                                                 type="email"
                                                 autoComplete="email"
                                                 aria-describedby="email-hint"
                                                 aria-invalid={email.length > 0 && !isEmailValid}
-                                                className={`w-full pl-12 pr-4 py-4 bg-white/5 border rounded-2xl outline-none transition-all font-bold text-white placeholder:text-muted text-lg tracking-wider ${isEmailValid ? 'border-green-400/50 focus:border-green-400' : 'border-white/10 focus:border-gold'}`}
+                                                className={`w-full pl-12 pr-4 py-4 bg-white/5 border rounded-2xl outline-none transition-all font-bold text-white placeholder:text-muted text-base sm:text-lg tracking-normal sm:tracking-wider min-h-[56px] ${isEmailValid ? 'border-success/50 focus:border-success' : 'border-white/10 focus:border-gold'}`}
                                                 placeholder="alex@example.com"
                                                 value={email}
                                                 onChange={handleEmailChange}
@@ -249,7 +249,7 @@ const SignIn = () => {
                                 <button
                                     type="submit"
                                     disabled={!isEmailValid || loading}
-                                    className={`w-full py-4 rounded-2xl font-bold text-lg transition-all flex items-center justify-center gap-3 shadow-xl ${(!isEmailValid || loading) ? 'bg-white/5 text-gray-500 cursor-not-allowed border border-white/10' : 'bg-gold hover:bg-yellow-400 text-charcoal hover:shadow-[0_0_20px_rgba(212,175,55,0.4)] active:scale-[0.98]'}`}
+                                    className={`w-full py-4 rounded-2xl font-bold text-lg transition-all flex items-center justify-center gap-3 shadow-xl ${(!isEmailValid || loading) ? 'bg-white/5 text-muted cursor-not-allowed border border-white/10' : 'bg-gold hover:opacity-90 text-charcoal hover:shadow-[0_0_20px_rgba(212,175,55,0.4)] active:scale-[0.98]'}`}
                                 >
                                     {loading ? 'Sending code...' : 'Send OTP'}
                                     <ArrowRight size={20} aria-hidden="true" />
@@ -272,7 +272,7 @@ const SignIn = () => {
                                 <button
                                     type="button"
                                     onClick={() => setStep('phone')}
-                                    className="flex items-center gap-2 text-muted hover:text-gold transition-colors text-sm font-bold"
+                                    className="flex items-center gap-2 min-h-[44px] px-2 -ml-2 text-muted hover:text-gold transition-colors text-sm font-bold"
                                 >
                                     <ChevronLeft size={16} />
                                     Change Email
@@ -281,7 +281,7 @@ const SignIn = () => {
                                 {/* OTP Input Grid */}
                                 <div className="space-y-2">
                                     <span id="otp-label" className="dx-label">Enter 6-Digit Code</span>
-                                    <div role="group" aria-labelledby="otp-label" className="flex gap-2 justify-center">
+                                    <div role="group" aria-labelledby="otp-label" className="flex gap-1.5 sm:gap-2 justify-center max-w-full">
                                         {otpDigits.map((digit, idx) => (
                                             <input
                                                 key={idx}
@@ -295,7 +295,7 @@ const SignIn = () => {
                                                 onChange={(e) => handleOtpChange(idx, e.target.value)}
                                                 onKeyDown={(e) => handleOtpKeyDown(idx, e)}
                                                 onPaste={idx === 0 ? handleOtpPaste : undefined}
-                                                className={`w-12 h-14 sm:w-14 sm:h-16 text-center text-2xl font-black bg-white/5 border rounded-2xl outline-none transition-all text-white focus:border-gold focus:shadow-[0_0_15px_rgba(212,175,55,0.2)] ${digit ? 'border-gold/50' : 'border-white/10'}`}
+                                                className={`flex-1 min-w-0 max-w-12 h-14 sm:w-14 sm:h-16 sm:flex-none text-center text-xl sm:text-2xl font-black bg-white/5 border rounded-2xl outline-none transition-all text-white focus:border-gold focus:shadow-[0_0_15px_rgba(212,175,55,0.2)] ${digit ? 'border-gold/50' : 'border-white/10'}`}
                                             />
                                         ))}
                                     </div>
@@ -312,7 +312,7 @@ const SignIn = () => {
                                             type="button"
                                             onClick={handleResend}
                                             disabled={loading}
-                                            className="flex items-center gap-2 text-gold hover:text-yellow-400 transition-colors text-xs font-bold uppercase tracking-widest mx-auto"
+                                            className="flex items-center gap-2 min-h-[44px] px-3 text-gold hover:text-gold transition-colors text-xs font-bold uppercase tracking-widest mx-auto"
                                         >
                                             <RefreshCw size={12} />
                                             Resend Code
@@ -324,7 +324,7 @@ const SignIn = () => {
                                 <button
                                     type="submit"
                                     disabled={otpDigits.some(d => !d) || loading}
-                                    className={`w-full py-4 rounded-2xl font-bold text-lg transition-all flex items-center justify-center gap-3 shadow-xl ${(otpDigits.some(d => !d) || loading) ? 'bg-white/5 text-gray-500 cursor-not-allowed border border-white/10' : 'bg-gold hover:bg-yellow-400 text-charcoal hover:shadow-[0_0_20px_rgba(212,175,55,0.4)] active:scale-[0.98]'}`}
+                                    className={`w-full py-4 rounded-2xl font-bold text-lg transition-all flex items-center justify-center gap-3 shadow-xl ${(otpDigits.some(d => !d) || loading) ? 'bg-white/5 text-muted cursor-not-allowed border border-white/10' : 'bg-gold hover:opacity-90 text-charcoal hover:shadow-[0_0_20px_rgba(212,175,55,0.4)] active:scale-[0.98]'}`}
                                 >
                                     {loading ? 'Verifying...' : 'Verify & Continue'}
                                     <Shield size={20} aria-hidden="true" />
@@ -340,9 +340,9 @@ const SignIn = () => {
                 </div>
 
                 {/* Footer */}
-                <div className="bg-white/5 p-4 border-t border-white/10 flex justify-between items-center text-[9px] font-black uppercase tracking-widest text-muted px-8">
-                    <span className="flex items-center gap-2 text-green-400">
-                        <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse shadow-[0_0_5px_currentColor]"></span>
+                <div className="bg-white/5 py-4 border-t border-white/10 flex flex-wrap justify-between items-center gap-x-4 gap-y-2 text-[10px] font-black uppercase tracking-wide sm:tracking-widest text-muted px-5 sm:px-8">
+                    <span className="flex items-center gap-2 text-success">
+                        <span className="w-1.5 h-1.5 bg-success rounded-full animate-pulse shadow-[0_0_5px_currentColor]"></span>
                         Secure Connection
                     </span>
                     <span>DineXis</span>

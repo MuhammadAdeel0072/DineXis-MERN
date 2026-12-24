@@ -40,19 +40,19 @@ const Sidebar = ({ isOpen, onClose }) => {
       inert={!isOpen && !isDesktop ? true : undefined}
       initial={false}
       animate={{
-        x: isOpen || isDesktop ? 0 : -300,
+        x: isOpen || isDesktop ? 0 : -320,
         opacity: isOpen || isDesktop ? 1 : 0
       }}
       transition={{ type: 'spring', damping: 25, stiffness: 200 }}
       className={`
-        fixed lg:sticky top-0 left-0 bottom-0 w-72 glass border-r border-white/5 
-        flex flex-col h-screen z-[60] shadow-2xl transition-all duration-300
+        fixed lg:sticky top-0 left-0 bottom-0 w-[min(18rem,calc(100vw-3rem))] glass border-r border-white/5
+        flex flex-col h-dvh lg:h-screen z-[60] shadow-2xl transition-all duration-300
         ${!isOpen && !isDesktop ? 'pointer-events-none' : 'pointer-events-auto'}
       `}
     >
       {/* Logo Section */}
-      <div className="p-8 border-b border-white/5 flex items-center justify-between">
-        <div className="flex flex-col flex-1">
+      <div className="p-5 sm:p-8 border-b border-white/5 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex flex-col flex-1 min-w-0">
           <BrandLogo size="md" />
           <span className={`${typographyClasses.labelSmall} mt-2`}>PRO KITCHEN STATION</span>
         </div>
@@ -66,7 +66,7 @@ const Sidebar = ({ isOpen, onClose }) => {
         </button>
       </div>
 
-      <nav aria-label="Kitchen sections" className="flex-1 p-6 space-y-3 overflow-y-auto">
+      <nav aria-label="Kitchen sections" className="flex-1 min-h-0 p-4 sm:p-6 space-y-3 overflow-y-auto overscroll-contain">
         {menuItems?.map((item, idx) => (
           <NavLink
             key={item?.path || idx}
@@ -85,7 +85,7 @@ const Sidebar = ({ isOpen, onClose }) => {
         ))}
       </nav>
 
-      <div className="p-6 border-t border-white/5">
+      <div className="p-4 sm:p-6 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] border-t border-white/5 shrink-0">
         <button
           type="button"
           onClick={logout}

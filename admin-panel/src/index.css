@@ -37,6 +37,14 @@
 }
 
 @layer base {
+  /* Page itself never scrolls sideways; wide content (tables) scrolls
+     inside its own wrap. `clip` (not hidden) keeps position:sticky working. */
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
   body {
     background-color: var(--color-charcoal);
     color: var(--color-soft-white);
@@ -79,7 +87,8 @@
   .dx-btn-primary,
   .dx-btn-ghost,
   .dx-btn-danger {
-    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 min-h-[44px] max-w-full px-5 py-2.5 rounded-xl font-bold text-center transition-all disabled:opacity-50 disabled:cursor-not-allowed;
+    overflow-wrap: break-word;
     transition-duration: var(--dx-transition-fast);
   }
   .dx-btn-primary {
@@ -97,7 +106,8 @@
     @apply block text-xs font-bold uppercase tracking-widest text-muted mb-2;
   }
   .dx-input {
-    @apply w-full min-h-[44px] px-4 py-3 rounded-xl bg-surface border border-white/10 text-soft-white placeholder:text-muted/60 focus:border-gold/50 focus:outline-none transition-colors;
+    /* text-base = 16px: anything smaller makes iOS Safari zoom on focus. */
+    @apply w-full min-w-0 min-h-[44px] px-4 py-3 rounded-xl bg-surface border border-white/10 text-base text-soft-white placeholder:text-muted/60 focus:border-gold/50 focus:outline-none transition-colors;
   }
 
   .dx-card {
@@ -130,9 +140,35 @@
   .dx-table-wrap {
     @apply w-full max-w-full overflow-x-auto;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
   }
   .dx-table-wrap > table {
     @apply min-w-[640px];
+  }
+
+  /* Below desktop the first column (who/what the row is about) stays
+     pinned while the rest scrolls under it, capped so it cannot eat
+     the whole 360px screen. Solid background: rows are translucent
+     glass, so scrolled cells would otherwise show through. The
+     colspan exclusion keeps loading/empty rows full width. */
+  @media (max-width: 1023px) {
+    .dx-table-wrap th:first-child,
+    .dx-table-wrap td:first-child:not([colspan]) {
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      max-width: 46vw;
+      background-color: #1a1a1a;
+      box-shadow: 1px 0 0 rgba(255, 255, 255, 0.08), 14px 0 18px -14px rgba(0, 0, 0, 0.8);
+      overflow-wrap: break-word;
+    }
+    .dx-table-wrap th:first-child {
+      z-index: 3;
+      background-color: #202020;
+    }
+    .dx-table-wrap td:first-child > div {
+      min-width: 0;
+    }
   }
 }
 
@@ -151,7 +187,8 @@
 }
 
 .btn-gold {
-  @apply bg-gold text-charcoal px-6 py-2 rounded-md font-bold transition-all hover:scale-105 active:scale-95 shadow-[0_0_15px_rgba(212,175,55,0.3)] disabled:opacity-50 disabled:cursor-not-allowed;
+  @apply bg-gold text-charcoal px-6 py-2 rounded-md font-bold max-w-full text-center transition-all hover:scale-105 active:scale-95 shadow-[0_0_15px_rgba(212,175,55,0.3)] disabled:opacity-50 disabled:cursor-not-allowed;
+  overflow-wrap: break-word;
 }
 
 .btn-close-gold {
@@ -183,4 +220,36 @@
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* ---- Mobile usability floor (below lg, where the sidebar is off-canvas) ---- */
+@media (max-width: 1023px) {
+  /* Every button is a real touch target, including the small icon /
+     pagination / attendance buttons that predate .dx-touch. */
+  button {
+    min-height: 44px;
+  }
+  /* Form controls likewise; checkboxes/radios keep their own sizing
+     and are wrapped in 44px labels instead. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  select,
+  textarea {
+    min-height: 44px;
+  }
+}
+
+/* iOS Safari auto-zooms when a focused field's font is under 16px.
+   Force 16px on small screens, but leave intentionally larger fields
+   (menu name / price at text-xl) at their designed size. */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not(.text-lg):not(.text-xl):not(.text-2xl),
+  select:not(.text-lg):not(.text-xl):not(.text-2xl),
+  textarea:not(.text-lg):not(.text-xl):not(.text-2xl) {
+    font-size: 16px !important;
+  }
+}
+
+/* Tablet: keep form text at 16px (readability + no iOS focus zoom on iPad) */
+@media (max-width: 1023px) {
+  input, select, textarea { font-size: 16px !important; }
 }
