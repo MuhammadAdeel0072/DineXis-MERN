@@ -4,7 +4,6 @@ import { ArrowRight, Coffee, Utensils, Pizza, Cake, RotateCcw, Loader2 } from 'l
 import { useAuth } from '../context/AuthContext';
 import { getUserOrderHistory } from '../services/orderService';
 import useReorder from '../hooks/useReorder';
-import heroImg from '../assets/hero.png';
 import { useState, useEffect } from 'react';
 
 const Home = () => {
@@ -68,7 +67,7 @@ const Home = () => {
           className="absolute inset-0"
         >
           <img 
-            src={heroImg} 
+            src="https://images.unsplash.com/photo-1504674900247-0877df9cc836?ixlib=rb-1.2.1&auto=format&fit=crop&w=1950&q=80" 
             alt="Hero Background" 
             className="w-full h-full object-cover opacity-40"
           />
