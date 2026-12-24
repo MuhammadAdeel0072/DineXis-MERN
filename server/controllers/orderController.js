@@ -16,10 +16,6 @@ const asyncHandler = require('express-async-handler');
 // @route   POST /api/orders
 // @access  Private
 const addOrderItems = asyncHandler(async (req, res) => {
-  // 📝 Structured Diagnostic Log
-  console.log('--- Incoming Order Protocol ---');
-  console.log('Timestamp:', new Date().toISOString());
-  console.log('Payload:', JSON.stringify(req.body, null, 2));
 
   // 🛡️ Pre-emptive Destructuring with Defaults
   const {
@@ -60,7 +56,22 @@ const addOrderItems = asyncHandler(async (req, res) => {
     }
   }
 
-  if (!shippingAddress.phoneNumber || !shippingAddress.address) {
+  // Quantities/prices must be sane numbers (client-supplied prices are
+  // still trusted for the amount itself - see audit note - but negative,
+  // fractional-qty or internally inconsistent totals are rejected).
+  const itemsSum = orderItems.reduce((sum, item) => sum + Number(item.qty) * Number(item.price), 0);
+  const totalsValid = [normalizedTotalPrice, normalizedItemsPrice, normalizedTaxPrice, normalizedShippingPrice]
+    .every(n => Number.isFinite(n) && n >= 0)
+    && orderItems.every(item => Number.isInteger(Number(item.qty)) && Number(item.qty) > 0 && Number(item.qty) <= 1000
+      && Number.isFinite(Number(item.price)) && Number(item.price) >= 0)
+    && Math.abs(itemsSum - normalizedItemsPrice) <= 1
+    && Math.abs((normalizedItemsPrice + normalizedTaxPrice + normalizedShippingPrice) - normalizedTotalPrice) <= 1;
+  if (!totalsValid) {
+    res.status(400);
+    throw new Error('Invalid order totals');
+  }
+
+  if (!shippingAddress || typeof shippingAddress !== 'object' || !shippingAddress.phoneNumber || !shippingAddress.address) {
     res.status(400);
     throw new Error('Identity Verification Failed: Phone and Address are required protocol');
   }
@@ -138,7 +149,7 @@ const addOrderItems = asyncHandler(async (req, res) => {
     console.error('System Exception [Order Save]:', error);
     res.status(500).json({
       message: error.name === 'ValidationError' ? 'Database Validation Breach' : 'Internal System Exception',
-      details: error.name === 'ValidationError' ? Object.values(error.errors).map(e => e.message) : error.message
+      details: error.name === 'ValidationError' ? Object.values(error.errors).map(e => e.message) : 'Order could not be placed'
     });
   }
 });
@@ -149,7 +160,8 @@ const addOrderItems = asyncHandler(async (req, res) => {
 const getOrderReceipt = asyncHandler(async (req, res) => {
   const order = await Order.findById(req.params.id).populate('user', 'firstName lastName email').lean();
 
-  if (order) {
+  const ownerId = order?.user?._id?.toString();
+  if (order && (ownerId === req.user._id.toString() || req.user.role === 'admin')) {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename=receipt-${order.orderNumber}.pdf`);
     generateReceipt(order, res);
@@ -168,7 +180,9 @@ const getOrderById = asyncHandler(async (req, res) => {
     .populate('rider', 'firstName lastName phoneNumber')
     .lean();
 
-  if (order) {
+  const ownerId = order?.user?._id?.toString();
+  const isAssignedRider = order?.rider?._id?.toString() === req.user._id.toString();
+  if (order && (ownerId === req.user._id.toString() || req.user.role === 'admin' || req.user.role === 'chef' || isAssignedRider)) {
     // Return a clean structure for the tracking system
     res.json({
       orderId: order._id,
@@ -197,7 +211,7 @@ const getOrderById = asyncHandler(async (req, res) => {
 const updateOrderToPaid = asyncHandler(async (req, res) => {
   const order = await Order.findById(req.params.id);
 
-  if (order) {
+  if (order && (order.user.toString() === req.user._id.toString() || req.user.role === 'admin')) {
     order.isPaid = true;
     order.paidAt = Date.now();
     order.paymentReference = req.body.id || order.paymentReference;
@@ -215,6 +229,10 @@ const updateOrderToPaid = asyncHandler(async (req, res) => {
 // @access  Private/Staff
 const updateOrderStatus = asyncHandler(async (req, res) => {
   const { status } = req.body;
+  if (typeof status !== 'string' || !status.trim()) {
+    res.status(400);
+    throw new Error('Order status is required');
+  }
   const order = await Order.findById(req.params.id);
 
   if (order) {

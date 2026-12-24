@@ -7,14 +7,18 @@ import { BrandLogo } from '../components/BrandingUtils';
 const Dashboard = () => {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const fetchStats = async () => {
+    setLoading(true);
     try {
       const { data } = await api.get('/analytics/dashboard');
       setStats(data);
-    } catch (error) {
-      console.error('Failed to fetch stats', error);
-      setStats(null);
+      setError('');
+    } catch (err) {
+      console.error('Failed to fetch stats', err);
+      // Keep any previously loaded stats; only blank the page on first load.
+      setError(err.response?.data?.message || 'Could not load dashboard statistics.');
     } finally {
       setLoading(false);
     }
@@ -50,9 +54,21 @@ const Dashboard = () => {
     };
   }, []);
 
-  if (loading) return (
-    <div className="flex items-center justify-center h-full">
-      <div className="w-12 h-12 border-4 border-gold border-t-transparent rounded-full animate-spin"></div>
+  if (loading && !stats) return (
+    <div role="status" aria-label="Loading dashboard" className="space-y-6">
+      <div className="dx-skeleton h-16 w-64 max-w-full" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-8">
+        {[0, 1, 2, 3].map((i) => <div key={i} className="dx-skeleton h-32 md:h-40" />)}
+      </div>
+      <span className="sr-only">Loading dashboard…</span>
+    </div>
+  );
+
+  if (error && !stats) return (
+    <div className="dx-alert-error" role="alert">
+      <AlertCircle className="w-5 h-5 shrink-0 text-error" aria-hidden="true" />
+      <p className="flex-1 min-w-0">{error}</p>
+      <button type="button" onClick={fetchStats} className="dx-btn-ghost shrink-0">Retry</button>
     </div>
   );
 
@@ -70,7 +86,7 @@ const Dashboard = () => {
   };
 
   const mainCards = [
-    { title: 'Total Revenue', value: `Rs. ${(stats?.totalSales + (stats?.subscriptionStats?.revenue || 0))?.toLocaleString() || 0}`, icon: DollarSign, color: 'text-gold' },
+    { title: 'Total Revenue', value: `Rs. ${((stats?.totalSales || 0) + (stats?.subscriptionStats?.revenue || 0)).toLocaleString()}`, icon: DollarSign, color: 'text-gold' },
     { title: 'Total Users', value: stats?.totalUsers || 0, icon: Users, color: 'text-blue-400' },
     { title: 'Active Plans', value: stats?.subscriptionStats?.active || 0, icon: Calendar, color: 'text-green-400' },
     { title: 'Orders Today', value: stats?.orderStats?.find(s => s._id === 'placed')?.count || 0, icon: ShoppingBag, color: 'text-orange-400' },
@@ -90,7 +106,16 @@ const Dashboard = () => {
       animate="visible"
       className="space-y-6 md:space-y-10"
     >
+      {error && (
+        <div className="dx-alert-error" role="alert">
+          <AlertCircle className="w-5 h-5 shrink-0 text-error" aria-hidden="true" />
+          <p className="flex-1 min-w-0">{error} Showing the last loaded figures.</p>
+          <button type="button" onClick={fetchStats} className="dx-btn-ghost shrink-0">Retry</button>
+        </div>
+      )}
+
       <header>
+        <h1 className="sr-only">Dashboard</h1>
         <BrandLogo size="lg" className="mb-2" />
         <p className="text-soft-white/40 tracking-[0.4em] uppercase text-[8px] md:text-[10px] font-black">Culinary Control Center</p>
       </header>
@@ -147,14 +172,17 @@ const Dashboard = () => {
             Popular Items
           </h2>
           <div className="space-y-6">
+            {!stats?.popularItems?.length && (
+              <p className="dx-empty !py-8">No items sold yet.</p>
+            )}
             {stats?.popularItems?.map((item, idx) => (
               <div key={idx} className="flex items-center justify-between group/item">
-                <span className="text-soft-white/70 group-hover/item:text-soft-white transition-colors">{item._id}</span>
+                <span className="text-soft-white/70 group-hover/item:text-soft-white transition-colors min-w-0 break-words">{item._id}</span>
                 <div className="flex items-center gap-4">
                   <div className="h-1.5 w-24 bg-white/5 rounded-full overflow-hidden">
                     <motion.div
                       initial={{ width: 0 }}
-                      animate={{ width: `${(item.totalSold / stats.popularItems[0].totalSold) * 100}%` }}
+                      animate={{ width: `${stats.popularItems[0].totalSold ? (item.totalSold / stats.popularItems[0].totalSold) * 100 : 0}%` }}
                       transition={{ duration: 1, delay: 0.5 }}
                       className="h-full bg-gold/40"
                     />
@@ -172,11 +200,14 @@ const Dashboard = () => {
             Order Statistics
           </h2>
           <div className="space-y-6">
+            {!stats?.orderStats?.length && (
+              <p className="dx-empty !py-8">No orders recorded yet.</p>
+            )}
             {stats?.orderStats?.map((stat, idx) => (
               <div key={idx} className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="w-2 h-2 rounded-full bg-gold/40"></div>
-                  <span className="capitalize text-soft-white/70">{stat._id.replace(/-/g, ' ')}</span>
+                  <span className="capitalize text-soft-white/70">{String(stat._id ?? 'unknown').replace(/-/g, ' ')}</span>
                 </div>
                 <span className="font-bold text-soft-white px-3 py-1 bg-white/5 rounded-lg text-sm">{stat.count}</span>
               </div>

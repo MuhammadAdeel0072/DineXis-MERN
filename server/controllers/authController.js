@@ -1,4 +1,9 @@
 const asyncHandler = require('express-async-handler');
+const crypto = require('crypto');
+
+// Cryptographically secure 6-digit OTP (Math.random is predictable).
+const generateOTP = () => crypto.randomInt(100000, 1000000).toString();
+const isNonEmptyString = (v) => typeof v === 'string' && v.length > 0;
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
@@ -25,8 +30,8 @@ const generateToken = (id) => {
 const sendOTP = asyncHandler(async (req, res) => {
   const { email } = req.body;
 
-  // Validate email
-  if (!email) {
+  // Validate email (strict type: objects would enable NoSQL injection)
+  if (!isNonEmptyString(email)) {
     res.status(400);
     throw new Error('Email is required');
   }
@@ -53,7 +58,7 @@ const sendOTP = asyncHandler(async (req, res) => {
   await OTP.deleteMany({ email: email.toLowerCase() });
 
   // Generate 6-digit OTP
-  const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+  const otpCode = generateOTP();
 
   // Store in DB with 5-minute TTL (Plain text for 6-digit OTP reliability)
   await OTP.create({
@@ -66,8 +71,7 @@ const sendOTP = asyncHandler(async (req, res) => {
   const emailSent = await sendOTPEmail(email.toLowerCase(), otpCode);
 
   if (!emailSent) {
-    console.log(`\n📧 [OTP FALLBACK] Code for ${email}: ${otpCode}\n`);
-    
+
     // If in production and email fails, we must return an error so the user doesn't get stuck on the OTP screen
     if (process.env.NODE_ENV !== 'development') {
       res.status(500);
@@ -89,7 +93,7 @@ const sendOTP = asyncHandler(async (req, res) => {
 const verifyOTP = asyncHandler(async (req, res) => {
   const { email, otp } = req.body;
 
-  if (!email || !otp) {
+  if (!isNonEmptyString(email) || !isNonEmptyString(otp)) {
     res.status(400);
     throw new Error('Email and OTP are required');
   }
@@ -98,17 +102,6 @@ const verifyOTP = asyncHandler(async (req, res) => {
 
   // Find the OTP record
   const otpRecord = await OTP.findOne({ email: cleanEmail });
-
-  // DEBUG LOGGING
-  console.log(`\n🔍 [AUTH DEBUG] Verification Attempt:`);
-  console.log(`- Received Email: ${cleanEmail}`);
-  console.log(`- Received OTP  : ${otp}`);
-  console.log(`- DB Record Found: ${otpRecord ? 'YES ✅' : 'NO ❌'}`);
-  if (otpRecord) {
-    console.log(`- DB Stored OTP: ${otpRecord.otp}`);
-    console.log(`- Match Result : ${otp === otpRecord.otp ? 'MATCH' : 'MISMATCH'}`);
-  }
-  console.log(`---------------------------\n`);
 
   if (!otpRecord) {
     res.status(401);
@@ -150,8 +143,11 @@ const verifyOTP = asyncHandler(async (req, res) => {
       role: 'customer'
     });
     console.log(`✅ New user auto-registered via OTP: ${cleanEmail}`);
-  } else {
-    console.log(`✅ Existing user authenticated via OTP: ${cleanEmail}`);
+  } else if (user.isActive === false || user.isOnboarded === false) {
+    // OTP login must not bypass the inactive/not-onboarded gate that
+    // password login enforces (e.g. pending or deactivated staff).
+    res.status(401);
+    throw new Error('Your account is not fully setup or is inactive. Please complete onboarding or contact admin.');
   }
 
   const token = generateToken(user._id);
@@ -184,7 +180,7 @@ const registerUser = asyncHandler(async (req, res, next) => {
   const { firstName, lastName, email, password } = req.body;
 
   // Validate required fields
-  if (!email || !password) {
+  if (!isNonEmptyString(email) || !isNonEmptyString(password)) {
     console.error('❌ Registration Error: Missing required fields', { email: !!email, password: !!password });
     res.status(400);
     throw new Error('Email and password are required');
@@ -205,7 +201,8 @@ const registerUser = asyncHandler(async (req, res, next) => {
     throw new Error('Password must be at least 6 characters long');
   }
 
-  const userExists = await User.findOne({ email });
+  const cleanEmail = email.toLowerCase();
+  const userExists = await User.findOne({ email: cleanEmail });
 
   if (userExists) {
     console.error(`❌ Registration Error: User already exists: ${email}`);
@@ -218,7 +215,7 @@ const registerUser = asyncHandler(async (req, res, next) => {
     const user = await User.create({
       firstName: firstName || 'User',
       lastName: lastName || '',
-      email,
+      email: cleanEmail,
       password,
       role: 'customer',
     });
@@ -258,14 +255,14 @@ const authUser = asyncHandler(async (req, res, next) => {
   const { email, password } = req.body;
 
   // Validate input
-  if (!email || !password) {
+  if (!isNonEmptyString(email) || !isNonEmptyString(password)) {
     console.error('❌ Login Error: Missing email or password', { email: !!email, password: !!password });
     res.status(400);
     throw new Error('Email and password are required');
   }
 
   // Find user
-  const user = await User.findOne({ email });
+  const user = await User.findOne({ email: email.toLowerCase() });
   console.log(`🔍 User lookup for ${email}:`, user ? 'Found' : 'Not found');
 
   // Check if user exists
@@ -291,12 +288,7 @@ const authUser = asyncHandler(async (req, res, next) => {
   // Compare passwords safely
   let isPasswordValid = false;
   try {
-console.log("Entered Password:", password);
-console.log("Stored Hash:", user.password);
-
 isPasswordValid = await bcrypt.compare(password, user.password);
-
-console.log("Password Match:", isPasswordValid);
   } catch (bcryptError) {
     console.error(`❌ Bcrypt Error during password comparison for ${email}:`, bcryptError.message);
     res.status(500);
@@ -332,7 +324,7 @@ console.log("Password Match:", isPasswordValid);
 // @route   GET /api/auth/profile
 // @access  Private
 const getUserProfile = asyncHandler(async (req, res, next) => {
-  const user = await User.findById(req.user._id).select('-password').lean();
+  const user = await User.findById(req.user._id).select('-password -resetPasswordOTP -resetPasswordExpires').lean();
 
   if (user) {
     res.json(user);
@@ -363,6 +355,10 @@ const updateUserProfile = asyncHandler(async (req, res, next) => {
   if (favorites !== undefined) user.favorites = favorites;
 
   if (password) {
+    if (!isNonEmptyString(password) || password.length < 6) {
+      res.status(400);
+      throw new Error('Password must be at least 6 characters long');
+    }
     user.password = password;
   }
 
@@ -396,6 +392,10 @@ const getCart = asyncHandler(async (req, res, next) => {
 // @route   POST /api/auth/cart
 const updateCart = asyncHandler(async (req, res, next) => {
   const { cartItems } = req.body;
+  if (!Array.isArray(cartItems)) {
+    res.status(400);
+    throw new Error('cartItems must be an array');
+  }
   let cart = await Cart.findOne({ user: req.user._id });
 
   if (cart) {
@@ -462,32 +462,28 @@ const deleteUserAccount = asyncHandler(async (req, res, next) => {
 const forgotPassword = asyncHandler(async (req, res) => {
   const { email } = req.body;
 
-  if (!email) {
+  if (!isNonEmptyString(email)) {
     res.status(400);
     throw new Error('Please provide an email address');
   }
 
-  const user = await User.findOne({ email });
+  const user = await User.findOne({ email: email.toLowerCase() });
 
-  if (!user) {
-    res.status(404);
-    throw new Error('No user found with that email address');
+  if (user) {
+    const otp = generateOTP();
+    user.resetPasswordOTP = otp;
+    user.resetPasswordExpires = Date.now() + 10 * 60 * 1000;
+    await user.save();
+    // Actually deliver the code (previously it was only written to the
+    // server log, so password reset could never work for real users).
+    const sent = await sendOTPEmail(user.email, otp);
+    if (!sent) console.error('Password reset email failed to send');
   }
 
-  // Generate 6-digit OTP
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
-
-  // Set OTP and Expiry (10 minutes)
-  user.resetPasswordOTP = otp;
-  user.resetPasswordExpires = Date.now() + 10 * 60 * 1000;
-  await user.save();
-
-  // For development: Log OTP to console
-  console.log(`\n🔑 [PASSWORD RESET] OTP for ${email}: ${otp}\n`);
-
+  // Generic response either way: do not reveal whether the email exists.
   res.status(200).json({
     success: true,
-    message: 'OTP sent to your email (simulated)'
+    message: 'If an account exists for that email, a password reset OTP has been sent.'
   });
 });
 
@@ -497,29 +493,29 @@ const forgotPassword = asyncHandler(async (req, res) => {
 const resetPassword = asyncHandler(async (req, res) => {
   const { email, otp, newPassword } = req.body;
 
-  if (!email || !otp || !newPassword) {
+  if (!isNonEmptyString(email) || !isNonEmptyString(otp) || !isNonEmptyString(newPassword)) {
     res.status(400);
     throw new Error('Please provide email, OTP, and new password');
   }
+  if (newPassword.length < 6) {
+    res.status(400);
+    throw new Error('Password must be at least 6 characters long');
+  }
 
-  const user = await User.findOne({
-    email,
-    resetPasswordOTP: otp,
-    resetPasswordExpires: { $gt: Date.now() }
-  });
+  // Look up by email only and compare in code: putting a client-supplied
+  // otp object into the query would allow NoSQL operator injection.
+  const user = await User.findOne({ email: email.toLowerCase() });
 
-  if (!user) {
+  if (!user || !user.resetPasswordOTP || user.resetPasswordOTP !== otp
+      || !user.resetPasswordExpires || user.resetPasswordExpires.getTime() <= Date.now()) {
     res.status(400);
     throw new Error('Invalid or expired OTP');
   }
 
-  // Update password and clear OTP fields
   user.password = newPassword;
   user.resetPasswordOTP = undefined;
   user.resetPasswordExpires = undefined;
   await user.save();
-
-  console.log(`✅ Password successfully reset for user: ${email}`);
 
   res.status(200).json({
     success: true,
@@ -533,9 +529,13 @@ const resetPassword = asyncHandler(async (req, res) => {
 const changePassword = asyncHandler(async (req, res) => {
   const { currentPassword, newPassword } = req.body;
 
-  if (!currentPassword || !newPassword) {
+  if (!isNonEmptyString(currentPassword) || !isNonEmptyString(newPassword)) {
     res.status(400);
     throw new Error('Please provide current and new password');
+  }
+  if (newPassword.length < 6) {
+    res.status(400);
+    throw new Error('Password must be at least 6 characters long');
   }
 
   const user = await User.findById(req.user._id);
@@ -568,14 +568,19 @@ const changePassword = asyncHandler(async (req, res) => {
 const verifyStaffOTP = asyncHandler(async (req, res) => {
   const { email, otp } = req.body;
 
-  if (!email || !otp) {
+  if (!isNonEmptyString(email) || !isNonEmptyString(otp)) {
     res.status(400);
     throw new Error('Email and OTP are required');
   }
 
-  const otpRecord = await OTP.findOne({ email: email.toLowerCase(), otp });
-
-  if (!otpRecord) {
+  // Lookup by email only, compare in code (injection-safe), count attempts.
+  const otpRecord = await OTP.findOne({ email: email.toLowerCase() });
+  if (!otpRecord || otpRecord.otp !== otp) {
+    if (otpRecord) {
+      otpRecord.attempts = (otpRecord.attempts || 0) + 1;
+      if (otpRecord.attempts >= 5) await OTP.deleteOne({ _id: otpRecord._id });
+      else await otpRecord.save();
+    }
     res.status(401);
     throw new Error('Invalid or expired OTP');
   }
@@ -603,14 +608,22 @@ const verifyStaffOTP = asyncHandler(async (req, res) => {
 const setupStaffPassword = asyncHandler(async (req, res) => {
   const { email, otp, password } = req.body;
 
-  if (!email || !otp || !password) {
+  if (!isNonEmptyString(email) || !isNonEmptyString(otp) || !isNonEmptyString(password)) {
     res.status(400);
     throw new Error('All fields are required');
   }
+  if (password.length < 6) {
+    res.status(400);
+    throw new Error('Password must be at least 6 characters long');
+  }
 
-  // Double check OTP
-  const otpRecord = await OTP.findOne({ email: email.toLowerCase(), otp });
-  if (!otpRecord) {
+  const otpRecord = await OTP.findOne({ email: email.toLowerCase() });
+  if (!otpRecord || otpRecord.otp !== otp) {
+    if (otpRecord) {
+      otpRecord.attempts = (otpRecord.attempts || 0) + 1;
+      if (otpRecord.attempts >= 5) await OTP.deleteOne({ _id: otpRecord._id });
+      else await otpRecord.save();
+    }
     res.status(401);
     throw new Error('Verification failed. Please try again.');
   }
@@ -621,13 +634,18 @@ const setupStaffPassword = asyncHandler(async (req, res) => {
     throw new Error('User not found');
   }
 
-  // Update password and status
+  // Onboarding only: this endpoint must not reset an already-setup
+  // account's password or reactivate a deactivated account.
+  if (user.isOnboarded) {
+    res.status(400);
+    throw new Error('Account already setup. Please login normally.');
+  }
+
   user.password = password;
   user.isOnboarded = true;
   user.isActive = true;
   await user.save();
 
-  // Delete OTP
   await OTP.deleteOne({ _id: otpRecord._id });
 
   const token = generateToken(user._id);

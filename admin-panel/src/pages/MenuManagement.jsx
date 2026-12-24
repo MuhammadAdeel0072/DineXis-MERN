@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api, { socket } from '../services/api';
-import { Plus, Edit, Trash2, Search, X, Image as ImageIcon, Save, Check, Layers } from 'lucide-react';
+import { Plus, Edit, Trash2, Search, X, Image as ImageIcon, Save, Check, Layers, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 
@@ -8,6 +8,9 @@ const MenuManagement = () => {
   const [items, setItems] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [categoryBusy, setCategoryBusy] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -42,28 +45,32 @@ const MenuManagement = () => {
     // Listen for real-time updates from other admin sessions or system
     socket.on('menuUpdated', fetchItems);
 
-    // Listen for admin actions (in case multiple admins are working)
-    socket.on('adminAction', (data) => {
+    // Listen for admin actions (in case multiple admins are working).
+    // Named handler so cleanup does not unregister other listeners.
+    const handleAdminAction = (data) => {
       if (data?.type?.includes('category')) {
         fetchCategories();
       }
       if (data?.type === 'menuUpdate') {
         fetchItems();
       }
-    });
+    };
+    socket.on('adminAction', handleAdminAction);
 
     return () => {
-      socket.off('menuUpdated');
-      socket.off('adminAction');
+      socket.off('menuUpdated', fetchItems);
+      socket.off('adminAction', handleAdminAction);
     };
   }, []);
 
   const fetchItems = async () => {
     try {
       const { data } = await api.get('/products');
-      setItems(data);
-    } catch (error) {
-      console.error('Failed to fetch items', error);
+      setItems(Array.isArray(data) ? data : []);
+      setError('');
+    } catch (err) {
+      console.error('Failed to fetch items', err);
+      setError(err.response?.data?.message || 'Could not load menu items.');
     } finally {
       setLoading(false);
     }
@@ -83,6 +90,7 @@ const MenuManagement = () => {
 
   const handleAddCategory = async (e) => {
     e.preventDefault();
+    if (categoryBusy) return;
     if (!newCategoryName.trim()) {
       toast.error('Category name cannot be empty âŒ');
       return;
@@ -93,6 +101,7 @@ const MenuManagement = () => {
       return;
     }
 
+    setCategoryBusy(true);
     const loadingToast = toast.loading('Adding category...');
     try {
       // Save category to backend
@@ -111,6 +120,8 @@ const MenuManagement = () => {
     } catch (error) {
       toast.dismiss(loadingToast);
       toast.error(error.response?.data?.message || 'Failed to add category âŒ');
+    } finally {
+      setCategoryBusy(false);
     }
   };
 
@@ -120,6 +131,7 @@ const MenuManagement = () => {
   };
 
   const handleUpdateCategory = async () => {
+    if (categoryBusy) return;
     if (!editingCategoryName.trim()) {
       toast.error('Category name cannot be empty âŒ');
       return;
@@ -130,6 +142,7 @@ const MenuManagement = () => {
       return;
     }
 
+    setCategoryBusy(true);
     const loadingToast = toast.loading('Updating category...');
     try {
       const oldName = categories[editingCategoryId];
@@ -158,6 +171,8 @@ const MenuManagement = () => {
     } catch (error) {
       toast.dismiss(loadingToast);
       toast.error(error.response?.data?.message || 'Failed to update category âŒ');
+    } finally {
+      setCategoryBusy(false);
     }
   };
 
@@ -243,6 +258,8 @@ const MenuManagement = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return; // prevent duplicate submits
+    setSubmitting(true);
     try {
       // Prepare data
       const dataToSubmit = { ...formData };
@@ -252,6 +269,7 @@ const MenuManagement = () => {
         dataToSubmit.variants = formData.variants.filter(v => v.name.trim() && v.price);
         if (dataToSubmit.variants.length === 0) {
           toast.error('Please add at least one valid variant');
+          setSubmitting(false);
           return;
         }
 
@@ -259,6 +277,7 @@ const MenuManagement = () => {
         const names = dataToSubmit.variants.map(v => v.name.toLowerCase().trim());
         if (new Set(names).size !== names.length) {
           toast.error('Duplicate variant names are not allowed');
+          setSubmitting(false);
           return;
         }
 
@@ -277,7 +296,6 @@ const MenuManagement = () => {
         await api.post('/products', dataToSubmit);
       }
       toast.dismiss(loadingToast);
-      toast.success(editingItem ? 'Product updated successfully âœ…' : 'Product added successfully âœ…');
       toast.success(editingItem ? 'Product updated successfully ✅' : 'Product added successfully ✅');
       socket.emit('adminAction', { type: 'menuUpdate' });
       fetchItems();
@@ -286,11 +304,14 @@ const MenuManagement = () => {
       toast.dismiss();
       toast.error(error.response?.data?.message || 'Failed to save product ❌');
       console.error('Failed to save item', error);
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this exquisite item?')) {
+  const handleDelete = async (item) => {
+    if (window.confirm(`Delete "${item.name}" from the menu? This cannot be undone.`)) {
+      const id = item._id;
       try {
         const loadingToast = toast.loading('Deleting product...');
         await api.delete(`/products/${id}`);
@@ -340,50 +361,75 @@ const MenuManagement = () => {
         </div>
       </header>
 
+      {error && (
+        <div className="dx-alert-error" role="alert">
+          <AlertCircle className="w-5 h-5 shrink-0 text-error" aria-hidden="true" />
+          <p className="flex-1 min-w-0">{error}</p>
+          <button type="button" onClick={() => { setLoading(true); fetchItems(); fetchCategories(); }} className="dx-btn-ghost shrink-0">Retry</button>
+        </div>
+      )}
+
       <div className="glass rounded-3xl border border-white/5 overflow-hidden">
         <div className="p-6 border-b border-white/5 bg-white/5">
           <div className="relative max-w-md">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gold w-5 h-5 opacity-70" />
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gold w-5 h-5 opacity-70" aria-hidden="true" />
+            <label htmlFor="menu-search" className="sr-only">Search menu items</label>
             <input
-              type="text"
+              id="menu-search"
+              type="search"
               placeholder="Search menu items..."
-              className="w-full pl-12 pr-6 py-3 rounded-2xl bg-charcoal border border-white/10 text-soft-white focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all"
+              className="w-full min-h-[44px] pl-12 pr-6 py-3 rounded-2xl bg-charcoal border border-white/10 text-soft-white focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="dx-table-wrap">
           <table className="w-full text-left border-collapse">
+            <caption className="sr-only">Menu items with category, price and actions</caption>
             <thead>
               <tr className="bg-white/5 border-b border-white/10">
-                <th className="text-left py-6 px-4 sm:px-8 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Item Name</th>
-                <th className="text-left py-6 px-4 sm:px-8 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Category</th>
-                <th className="text-center py-6 px-4 sm:px-8 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Price</th>
-                <th className="text-right py-6 px-4 sm:px-8 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Action</th>
+                <th scope="col" className="text-left py-6 px-4 sm:px-8 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Item Name</th>
+                <th scope="col" className="text-left py-6 px-4 sm:px-8 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Category</th>
+                <th scope="col" className="text-center py-6 px-4 sm:px-8 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Price</th>
+                <th scope="col" className="text-right py-6 px-4 sm:px-8 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
               {loading ? (
-                <tr><td colSpan="5" className="px-8 py-20 text-center"><div className="w-8 h-8 border-2 border-gold border-t-transparent rounded-full animate-spin mx-auto"></div></td></tr>
+                <tr><td colSpan="4" className="px-8 py-10"><div role="status" aria-label="Loading menu items" className="space-y-3"><div className="dx-skeleton h-14" /><div className="dx-skeleton h-14" /><span className="sr-only">Loading menu items…</span></div></td></tr>
               ) : filteredItems.length === 0 ? (
-                <tr><td colSpan="5" className="px-8 py-20 text-center text-soft-white/30 ">No items match your search.</td></tr>
+                <tr><td colSpan="4" className="dx-empty">
+                  {error ? 'Menu items could not be loaded.' : searchTerm ? <>No items match “{searchTerm}”. <button type="button" onClick={() => setSearchTerm('')} className="text-gold underline underline-offset-4 min-h-[44px] px-2">Clear search</button></> : 'No menu items yet. Add your first item to get started.'}
+                </td></tr>
               ) : (
                 filteredItems.map((item) => (
                   <tr key={item._id} className="hover:bg-white/[0.02] transition-colors group">
                     <td className="px-4 sm:px-8 py-4 sm:py-6">
                       <div className="flex items-center space-x-3 sm:space-x-5">
-                        <div className="relative group/img">
-                          <img src={item.image} alt={item.name} className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl object-cover glass-gold p-1 flex-shrink-0" onerror="this.src='https://placehold.co/100x100?text=Food'" />
-                          <div className="absolute inset-0 bg-gold/10 opacity-0 group-hover/img:opacity-100 transition-opacity rounded-xl sm:rounded-2xl"></div>
+                        <div className="relative group/img shrink-0">
+                          {item.image ? (
+                            <img
+                              src={item.image}
+                              alt=""
+                              loading="lazy"
+                              onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                              className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl object-cover glass-gold p-1"
+                            />
+                          ) : (
+                            <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl glass-gold flex items-center justify-center" aria-hidden="true">
+                              <ImageIcon className="w-5 h-5 text-gold/40" />
+                            </div>
+                          )}
+                          <div className="absolute inset-0 bg-gold/10 opacity-0 group-hover/img:opacity-100 transition-opacity rounded-xl sm:rounded-2xl pointer-events-none"></div>
                         </div>
                         <div>
                           <p className="font-bold text-soft-white group-hover:text-gold transition-colors text-base sm:text-lg">{item.name}</p>
                           <div className="flex flex-wrap gap-1 sm:gap-2 mt-1 sm:mt-2">
-                            {item.isVegetarian && <span className="px-1.5 py-0.5 rounded text-[8px] sm:text-[10px] font-bold bg-green-500/10 text-green-500 border border-green-500/20 uppercase tracking-tighter">VEG</span>}
-                            {item.isSpecial && <span className="px-1.5 py-0.5 rounded text-[8px] sm:text-[10px] font-bold bg-gold/10 text-gold border border-gold/20 uppercase tracking-tighter">SPECIAL</span>}
-                            {item.spicyLevel > 0 && <span className="px-1.5 py-0.5 rounded text-[8px] sm:text-[10px] font-bold bg-crimson/10 text-crimson border border-crimson/20 uppercase tracking-tighter">SPICY {item.spicyLevel}</span>}
+                            {item.isVegetarian && <span className="dx-badge dx-badge-success !px-2 !py-0.5">VEG</span>}
+                            {item.isSpecial && <span className="dx-badge dx-badge-gold !px-2 !py-0.5">SPECIAL</span>}
+                            {item.spicyLevel > 0 && <span className="dx-badge dx-badge-crimson !px-2 !py-0.5">SPICY {item.spicyLevel}</span>}
                           </div>
                         </div>
                       </div>
@@ -408,16 +454,20 @@ const MenuManagement = () => {
                     <td className="px-4 sm:px-8 py-4 sm:py-6 text-right">
                       <div className="flex justify-end gap-2 sm:gap-4">
                         <button
+                          type="button"
                           onClick={() => handleOpenModal(item)}
-                          className="p-2 sm:p-2.5 text-soft-white/40 hover:text-gold hover:bg-gold/10 rounded-xl transition-all"
+                          aria-label={`Edit ${item.name}`}
+                          className="dx-touch inline-flex items-center justify-center p-2 sm:p-2.5 text-soft-white/40 hover:text-gold hover:bg-gold/10 rounded-xl transition-all"
                         >
-                          <Edit className="w-4 h-4 sm:w-5 sm:h-5" />
+                          <Edit className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
                         </button>
                         <button
-                          onClick={() => handleDelete(item._id)}
-                          className="p-2 sm:p-2.5 text-soft-white/40 hover:text-crimson hover:bg-crimson/10 rounded-xl transition-all"
+                          type="button"
+                          onClick={() => handleDelete(item)}
+                          aria-label={`Delete ${item.name}`}
+                          className="dx-touch inline-flex items-center justify-center p-2 sm:p-2.5 text-soft-white/40 hover:text-crimson hover:bg-crimson/10 rounded-xl transition-all"
                         >
-                          <Trash2 className="w-4 h-4 sm:w-5 sm:h-5" />
+                          <Trash2 className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
                         </button>
                       </div>
                     </td>
@@ -444,13 +494,14 @@ const MenuManagement = () => {
               initial={{ scale: 0.9, opacity: 0, y: 50 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.9, opacity: 0, y: 50 }}
+              role="dialog" aria-modal="true" aria-label={editingItem ? 'Edit menu item' : 'New menu item'}
               className="glass rounded-[32px] w-full max-w-4xl max-h-full overflow-y-auto relative z-10 shadow-[0_32px_128px_rgba(0,0,0,0.5)] border border-white/10"
             >
               <div className="sticky top-0 bg-charcoal p-5 md:p-8 border-b border-white/5 flex items-center justify-between z-20">
                 <h2 className="text-xl md:text-3xl font-serif font-bold text-gold tracking-tighter">
                   {editingItem ? 'Edit Menu Item' : 'New Menu Item'}
                 </h2>
-                <button onClick={handleCloseModal} className="btn-close-gold">
+                <button type="button" onClick={handleCloseModal} aria-label="Close" className="btn-close-gold">
                   <X className="w-5 h-5 md:w-6 md:h-6" />
                 </button>
               </div>
@@ -458,8 +509,9 @@ const MenuManagement = () => {
               <form onSubmit={handleSubmit} className="p-8 lg:p-12 space-y-10">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
                   <div className="space-y-4 md:col-span-2">
-                    <label className="text-xs font-bold uppercase tracking-widest text-gold opacity-70">Item Name</label>
+                    <label htmlFor="menu-item-name" className="dx-label">Item Name</label>
                     <input
+                      id="menu-item-name"
                       required
                       placeholder="e.g., Truffle-Infused Risotto"
                       className="w-full px-6 py-4 rounded-2xl bg-white/5 border border-white/10 text-soft-white focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all text-xl"
@@ -469,9 +521,10 @@ const MenuManagement = () => {
                   </div>
 
                   <div className="space-y-4">
-                    <label className="text-xs font-bold uppercase tracking-widest text-gold opacity-70">Category</label>
+                    <label htmlFor="menu-item-category" className="dx-label">Category</label>
                     <select
-                      className="w-full px-6 py-4 rounded-2xl bg-white/5 border border-white/10 text-soft-white focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all [&>option]:bg-black [&>option]:text-white"
+                      id="menu-item-category"
+                      className="w-full min-h-[44px] px-6 py-4 rounded-2xl bg-white/5 border border-white/10 text-soft-white focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all [&>option]:bg-black [&>option]:text-white"
                       value={formData.category}
                       onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                     >
@@ -482,9 +535,12 @@ const MenuManagement = () => {
                   </div>
 
                   <div className="space-y-4">
-                    <label className="text-xs font-bold uppercase tracking-widest text-gold opacity-70">Price (Rs.)</label>
+                    <label htmlFor="menu-item-price" className="dx-label">Price (Rs.)</label>
                     <input
+                      id="menu-item-price"
                       type="number"
+                      min="0"
+                      step="0.01"
                       required
                       placeholder="0.00"
                       className="w-full px-6 py-4 rounded-2xl bg-white/5 border border-white/10 font-bold text-gold focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all text-xl"
@@ -494,8 +550,9 @@ const MenuManagement = () => {
                   </div>
 
                   <div className="space-y-4 md:col-span-2">
-                    <label className="text-xs font-bold uppercase tracking-widest text-gold opacity-70">Description</label>
+                    <label htmlFor="menu-item-description" className="dx-label">Description</label>
                     <textarea
+                      id="menu-item-description"
                       required
                       placeholder="The artistic vision behind this dish..."
                       rows="4"
@@ -506,16 +563,18 @@ const MenuManagement = () => {
                   </div>
 
                   <div className="space-y-4 md:col-span-2">
-                    <label className="text-xs font-bold uppercase tracking-widest text-gold opacity-70">Visual Identity (Image URL)</label>
+                    <label htmlFor="menu-item-image" className="dx-label">Visual Identity (Image URL)</label>
                     <div className="flex gap-4 items-center">
                       <input
+                        id="menu-item-image"
+                        type="url"
                         placeholder="https://images.unsplash.com/..."
-                        className="flex-1 px-6 py-4 rounded-2xl bg-white/5 border border-white/10 text-soft-white text-sm focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all"
+                        className="flex-1 min-w-0 min-h-[44px] px-6 py-4 rounded-2xl bg-white/5 border border-white/10 text-soft-white text-sm focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all"
                         value={formData.image}
                         onChange={(e) => setFormData({ ...formData, image: e.target.value })}
                       />
                       <div className="w-16 h-16 rounded-2xl glass-gold p-1 flex items-center justify-center border border-white/10 overflow-hidden flex-shrink-0">
-                        {formData.image ? <img src={formData.image} className="object-cover w-full h-full rounded-xl" /> : <ImageIcon className="text-gold/30 w-8 h-8" />}
+                        {formData.image ? <img src={formData.image} alt="Menu item preview" onError={(e) => { e.currentTarget.style.display = 'none'; }} className="object-cover w-full h-full rounded-xl" /> : <ImageIcon className="text-gold/30 w-8 h-8" aria-hidden="true" />}
                       </div>
                     </div>
                   </div>
@@ -570,7 +629,7 @@ const MenuManagement = () => {
 
                     {formData.hasVariants && (
                       <div className="space-y-4">
-                        <div className="grid grid-cols-[1fr_1fr_1fr_40px] gap-4 text-[10px] font-black uppercase tracking-widest text-soft-white/30 px-4">
+                        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_44px] gap-4 text-[10px] font-black uppercase tracking-widest text-soft-white/30 px-4">
                           <span>Variant Name</span>
                           <span>Price (Rs.)</span>
                           <span>Prep Time (min)</span>
@@ -579,10 +638,10 @@ const MenuManagement = () => {
                         {formData.variants.map((variant, idx) => {
                           const isDuplicateName = formData.variants.filter((v, i) => i !== idx && v.name.toLowerCase().trim() === variant.name.toLowerCase().trim() && v.name.trim() !== '').length > 0;
                           return (
-                            <div key={idx} className={`grid grid-cols-[1fr_1fr_1fr_40px] gap-4 items-center bg-white/5 p-3 rounded-xl border transition-all ${isDuplicateName ? 'border-crimson/40' : 'border-white/5'}`}>
+                            <div key={idx} className={`grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_44px] gap-4 items-center bg-white/5 p-3 rounded-xl border transition-all ${isDuplicateName ? 'border-crimson/40' : 'border-white/5'}`}>
                               <div className="relative">
                                 <input
-                                  placeholder="e.g. Small"
+                                  aria-label={`Variant ${idx + 1} name`} placeholder="e.g. Small"
                                   className="bg-transparent border-none text-soft-white focus:outline-none font-bold w-full"
                                   value={variant.name}
                                   onChange={(e) => {
@@ -595,7 +654,7 @@ const MenuManagement = () => {
                               </div>
                               <input
                                 type="number"
-                                placeholder="Price"
+                                aria-label={`Variant ${idx + 1} price in rupees`} placeholder="Price"
                                 className="bg-transparent border-none text-gold font-bold focus:outline-none w-full"
                                 value={variant.price}
                                 onChange={(e) => {
@@ -606,7 +665,7 @@ const MenuManagement = () => {
                               />
                               <input
                                 type="number"
-                                placeholder="Min"
+                                aria-label={`Variant ${idx + 1} prep time in minutes`} placeholder="Min"
                                 className="bg-transparent border-none text-soft-white/60 focus:outline-none text-center w-full"
                                 value={variant.prepTime}
                                 onChange={(e) => {
@@ -625,7 +684,8 @@ const MenuManagement = () => {
                                   const newVariants = formData.variants.filter((_, i) => i !== idx);
                                   setFormData({ ...formData, variants: newVariants });
                                 }}
-                                className="p-1.5 text-soft-white/30 hover:text-crimson hover:bg-crimson/10 rounded-lg transition-all"
+                                aria-label={`Remove variant ${variant.name || idx + 1}`}
+                                className="dx-touch inline-flex items-center justify-center p-1.5 text-soft-white/30 hover:text-crimson hover:bg-crimson/10 rounded-lg transition-all"
                                 title="Remove variant"
                               >
                                 <Trash2 className="w-4 h-4" />
@@ -652,16 +712,18 @@ const MenuManagement = () => {
                   <button
                     type="button"
                     onClick={handleCloseModal}
-                    className="flex-1 sm:flex-none px-8 py-3 text-soft-white/50 hover:text-soft-white transition-colors font-bold uppercase tracking-widest text-xs md:text-sm"
+                    disabled={submitting}
+                    className="flex-1 sm:flex-none min-h-[44px] px-8 py-3 text-soft-white/50 hover:text-soft-white transition-colors font-bold uppercase tracking-widest text-xs md:text-sm disabled:opacity-50"
                   >
                     Discard
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 sm:flex-none btn-gold px-12 py-3 text-sm md:text-lg flex items-center justify-center gap-3 rounded-2xl"
+                    disabled={submitting}
+                    className="flex-1 sm:flex-none btn-gold min-h-[44px] px-12 py-3 text-sm md:text-lg flex items-center justify-center gap-3 rounded-2xl"
                   >
-                    <Save className="w-5 h-5 md:w-6 md:h-6" />
-                    <span>{editingItem ? 'UPDATE' : 'CREATE'}</span>
+                    <Save className="w-5 h-5 md:w-6 md:h-6" aria-hidden="true" />
+                    <span>{submitting ? 'SAVING…' : editingItem ? 'UPDATE' : 'CREATE'}</span>
                   </button>
                 </div>
               </form>
@@ -686,6 +748,7 @@ const MenuManagement = () => {
               initial={{ scale: 0.9, opacity: 0, y: 50 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.9, opacity: 0, y: 50 }}
+              role="dialog" aria-modal="true" aria-label="Manage categories"
               className="glass rounded-[32px] w-full max-w-2xl max-h-[90vh] overflow-y-auto relative z-10 shadow-[0_32px_128px_rgba(0,0,0,0.5)] border border-white/10"
             >
               <div className="bg-charcoal p-5 md:p-8 border-b border-white/5 flex items-center justify-between sticky top-0 z-20">
@@ -693,6 +756,8 @@ const MenuManagement = () => {
                   Manage Categories
                 </h2>
                 <button
+                  type="button"
+                  aria-label="Close category manager"
                   onClick={() => {
                     setIsCategoryModalOpen(false);
                     setEditingCategoryId(null);
@@ -707,17 +772,20 @@ const MenuManagement = () => {
                 {/* Add New Category Section */}
                 <div className="glass p-6 rounded-2xl border border-white/5">
                   <h3 className="text-sm font-bold uppercase tracking-widest text-gold opacity-70 mb-4">Add New Category</h3>
-                  <form onSubmit={handleAddCategory} className="flex gap-4">
+                  <form onSubmit={handleAddCategory} className="flex flex-col sm:flex-row gap-4">
+                    <label htmlFor="new-category-name" className="sr-only">New category name</label>
                     <input
+                      id="new-category-name"
                       required
                       placeholder="e.g., Appetizers, Desserts"
-                      className="flex-1 px-6 py-3 rounded-2xl bg-white/5 border border-white/10 text-soft-white focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all"
+                      className="flex-1 min-w-0 min-h-[44px] px-6 py-3 rounded-2xl bg-white/5 border border-white/10 text-soft-white focus:outline-none focus:ring-2 focus:ring-gold/30 focus:border-gold/50 transition-all"
                       value={newCategoryName}
                       onChange={(e) => setNewCategoryName(e.target.value)}
                     />
                     <button
                       type="submit"
-                      className="btn-gold px-8 py-3 text-sm flex items-center justify-center gap-2 rounded-2xl whitespace-nowrap"
+                      disabled={categoryBusy}
+                      className="btn-gold min-h-[44px] px-8 py-3 text-sm flex items-center justify-center gap-2 rounded-2xl whitespace-nowrap"
                     >
                       <Plus className="w-4 h-4" />
                       <span>Add</span>
@@ -764,8 +832,11 @@ const MenuManagement = () => {
                                     placeholder="Category name"
                                   />
                                   <button
+                                    type="button"
                                     onClick={handleUpdateCategory}
-                                    className="p-2 bg-green-500/20 hover:bg-green-500/30 text-green-500 rounded-lg transition-all"
+                                    disabled={categoryBusy}
+                                    aria-label="Save category name"
+                                    className="dx-touch inline-flex items-center justify-center p-2 bg-success/20 hover:bg-success/30 text-success rounded-lg transition-all disabled:opacity-50"
                                     title="Update changes"
                                   >
                                     <Check className="w-4 h-4" />
@@ -795,17 +866,21 @@ const MenuManagement = () => {
                             </div>
 
                             {editingCategoryId !== index && (
-                              <div className="flex gap-2 ml-4 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <div className="flex gap-2 ml-4 shrink-0">
                                 <button
+                                  type="button"
                                   onClick={() => handleEditCategory(index, category)}
-                                  className="p-2 bg-gold/20 hover:bg-gold/30 text-gold rounded-lg transition-all"
+                                  aria-label={`Edit category ${category}`}
+                                  className="dx-touch inline-flex items-center justify-center p-2 bg-gold/20 hover:bg-gold/30 text-gold rounded-lg transition-all"
                                   title="Edit category"
                                 >
                                   <Edit className="w-4 h-4" />
                                 </button>
                                 <button
+                                  type="button"
                                   onClick={() => handleDeleteCategory(index)}
-                                  className="p-2 bg-crimson/20 hover:bg-crimson/30 text-crimson rounded-lg transition-all"
+                                  aria-label={`Delete category ${category}`}
+                                  className="dx-touch inline-flex items-center justify-center p-2 bg-crimson/20 hover:bg-crimson/30 text-crimson rounded-lg transition-all"
                                   title="Delete category"
                                 >
                                   <Trash2 className="w-4 h-4" />

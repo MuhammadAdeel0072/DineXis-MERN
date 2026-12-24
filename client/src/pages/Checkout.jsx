@@ -36,6 +36,7 @@ const Checkout = () => {
   const [hasPaid, setHasPaid] = useState(false);
   const [paymentRef, setPaymentRef] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
+  const [deliveryError, setDeliveryError] = useState('');
 
   useEffect(() => {
     const fetchConfig = async () => {
@@ -64,6 +65,7 @@ const Checkout = () => {
   const prevStep = () => setStep(s => s - 1);
 
   const submitHandler = async () => {
+    if (isSubmitting) return;
     if (!shippingAddress.phoneNumber || !shippingAddress.address) {
       return toast.error('Phone and Address are required');
     }
@@ -97,7 +99,7 @@ const Checkout = () => {
         totalPrice: total,
       };
 
-      const createdOrder = await createOrder(orderData);
+      await createOrder(orderData);
       setIsSuccess(true);
       toast.dismiss(loadingToast);
       toast.success('Order placed successfully 🎉');
@@ -122,7 +124,7 @@ const Checkout = () => {
   return (
     <div className="container mx-auto px-6 py-12 max-w-5xl">
       {/* Progress Stepper */}
-      <div className="flex justify-between items-center mb-16 max-w-2xl mx-auto relative">
+      <ol aria-label="Checkout progress" className="flex justify-between items-center mb-16 max-w-2xl mx-auto relative">
         <div className="absolute top-1/2 left-0 right-0 h-0.5 bg-white/5 -translate-y-1/2 -z-10"></div>
         <div
           className="absolute top-1/2 left-0 h-0.5 bg-gold transition-all duration-500 -translate-y-1/2 -z-10"
@@ -130,17 +132,17 @@ const Checkout = () => {
         ></div>
 
         {steps.map((s) => (
-          <div key={s.id} className="flex flex-col items-center gap-2">
+          <li key={s.id} aria-current={step === s.id ? 'step' : undefined} className="flex flex-col items-center gap-2">
             <div className={`w-12 h-12 rounded-full flex items-center justify-center transition-all duration-500 border-2 ${step >= s.id ? 'bg-gold border-gold text-charcoal' : 'bg-charcoal border-white/10 text-gray-500'
               }`}>
               <s.icon className="w-5 h-5" />
             </div>
-            <span className={`text-[10px] font-black uppercase tracking-tighter ${step >= s.id ? 'text-gold' : 'text-gray-500'}`}>
+            <span className={`text-[10px] font-black uppercase tracking-tighter ${step >= s.id ? 'text-gold' : 'text-muted'}`}>
               {s.title}
             </span>
-          </div>
+          </li>
         ))}
-      </div>
+      </ol>
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-16">
         <div className="lg:col-span-3">
@@ -157,40 +159,52 @@ const Checkout = () => {
                   <h2 className="text-3xl font-serif font-black text-white mb-10 border-b border-white/5 pb-6">Delivery Details</h2>
                   <div className="space-y-8">
                     <div className="space-y-3">
-                      <label className="text-[10px] uppercase font-black text-gold tracking-widest block ml-1">Phone Number</label>
+                      <label htmlFor="checkout-phone" className="dx-label">Phone Number</label>
                       <input
+                        id="checkout-phone"
                         type="tel"
-                        className="w-full bg-white/[0.03] border border-white/10 rounded-2xl p-5 focus:border-gold outline-none text-white transition-all font-bold shadow-inner"
+                        autoComplete="tel"
+                        aria-describedby="checkout-phone-hint"
+                        aria-invalid={!!deliveryError}
+                        className="dx-input p-5 font-bold shadow-inner"
                         placeholder="03XXXXXXXXX"
                         value={shippingAddress.phoneNumber}
-                        onChange={(e) => setShippingAddress({ ...shippingAddress, phoneNumber: e.target.value })}
+                        onChange={(e) => { setShippingAddress({ ...shippingAddress, phoneNumber: e.target.value }); setDeliveryError(''); }}
                       />
+                      <p id="checkout-phone-hint" className="text-xs text-muted ml-1">11-digit mobile number, e.g. 03001234567. We call this number for delivery.</p>
                     </div>
 
                     <div className="space-y-3">
-                      <label className="text-[10px] uppercase font-black text-gold tracking-widest block ml-1">Complete Address</label>
+                      <label htmlFor="checkout-address" className="dx-label">Complete Address</label>
                       <input
+                        id="checkout-address"
                         type="text"
-                        className="w-full bg-white/[0.03] border border-white/10 rounded-2xl p-5 focus:border-gold outline-none text-white transition-all font-bold shadow-inner"
+                        autoComplete="street-address"
+                        aria-invalid={!!deliveryError}
+                        className="dx-input p-5 font-bold shadow-inner"
                         placeholder="House no, street, area, city"
                         value={shippingAddress.address}
-                        onChange={(e) => setShippingAddress({ ...shippingAddress, address: e.target.value })}
+                        onChange={(e) => { setShippingAddress({ ...shippingAddress, address: e.target.value }); setDeliveryError(''); }}
                       />
                     </div>
+                    {deliveryError && <p role="alert" className="dx-alert-error">{deliveryError}</p>}
                   </div>
                   <button
                     onClick={() => {
                       const { phoneNumber, address } = shippingAddress;
                       if (!phoneNumber || !address) {
-                        return toast.error('Both fields are required');
+                        setDeliveryError('Phone number and address are both required.');
+                        return;
                       }
-                      
+
                       // Enhanced Phone Validation (Pakistan Standard: 03XXXXXXXXX)
                       const phoneRegex = /^03\d{9}$/;
                       if (!phoneRegex.test(phoneNumber.replace(/\s/g, ''))) {
-                        return toast.error('Please enter a valid 11-digit phone number (e.g., 03001234567)');
+                        setDeliveryError('Please enter a valid 11-digit phone number (e.g., 03001234567).');
+                        return;
                       }
 
+                      setDeliveryError('');
                       nextStep();
                     }}
                     className="mt-12 w-full bg-gold text-charcoal font-black py-5 rounded-[2rem] flex items-center justify-center gap-3 uppercase tracking-[0.2em] text-xs shadow-2xl shadow-gold/20 hover:bg-yellow-400 active:scale-95 transition-all"
@@ -218,35 +232,44 @@ const Checkout = () => {
                       { id: 'Bank', icon: Landmark, label: 'Bank' },
                       { id: 'cod', icon: Truck, label: 'COD' }
                     ].map((m) => (
-                      <div
+                      <button
+                        type="button"
                         key={m.id}
+                        aria-pressed={paymentMethod === m.id}
                         onClick={() => { setPaymentMethod(m.id); setHasPaid(m.id === 'cod'); }}
-                        className={`p-6 rounded-[2rem] border-2 transition-all cursor-pointer flex flex-col items-center justify-center gap-3 ${paymentMethod === m.id ? 'border-gold bg-gold/10 shadow-[0_0_20px_rgba(212,175,55,0.2)]' : 'border-white/5 bg-white/[0.01] hover:border-white/20'}`}
+                        className={`p-6 min-h-[44px] rounded-[2rem] border-2 transition-all cursor-pointer flex flex-col items-center justify-center gap-3 ${paymentMethod === m.id ? 'border-gold bg-gold/10 shadow-[0_0_20px_rgba(212,175,55,0.2)]' : 'border-white/5 bg-white/[0.01] hover:border-white/20'}`}
                       >
-                        <m.icon className={`w-8 h-8 ${paymentMethod === m.id ? 'text-gold' : 'text-gray-500'}`} />
-                        <h3 className={`font-black text-[10px] uppercase tracking-widest ${paymentMethod === m.id ? 'text-white' : 'text-gray-600'}`}>{m.label}</h3>
-                      </div>
+                        <m.icon className={`w-8 h-8 ${paymentMethod === m.id ? 'text-gold' : 'text-muted'}`} aria-hidden="true" />
+                        <span className={`font-black text-[10px] uppercase tracking-widest ${paymentMethod === m.id ? 'text-white' : 'text-muted'}`}>{m.label}</span>
+                      </button>
                     ))}
                   </div>
 
                   {paymentMethod !== 'cod' && (
                     <div className="mt-10 p-8 card-premium bg-gold/5 border border-gold/20 rounded-[2.5rem] animate-in fade-in slide-in-from-bottom-4">
                       <div className="text-center space-y-6">
-                        <p className="text-gray-500 text-xs font-medium">Please send the total amount to the number below</p>
-                        <div className="text-3xl font-black text-gold tracking-[0.2em] bg-black/40 p-6 rounded-2xl border border-white/5 shadow-inner">
-                          0300 0000000
+                        <p className="text-muted text-xs font-medium">Please send the total amount to the {paymentMethod} account below</p>
+                        <div className="text-2xl sm:text-3xl font-black text-gold tracking-[0.15em] bg-black/40 p-6 rounded-2xl border border-white/5 shadow-inner break-words">
+                          {paymentMethod === 'EasyPaisa' && (paymentConfig?.easypaisaNumber || 'Payment details unavailable — please choose COD or contact the restaurant.')}
+                          {paymentMethod === 'JazzCash' && (paymentConfig?.jazzcashNumber || 'Payment details unavailable — please choose COD or contact the restaurant.')}
+                          {paymentMethod === 'Bank' && (paymentConfig?.bankAccount ? `${paymentConfig.bankName || 'Bank'} - ${paymentConfig.bankAccount}` : 'Payment details unavailable — please choose COD or contact the restaurant.')}
                         </div>
                         <div className="space-y-3 text-left">
-                          <label className="text-[10px] uppercase font-black text-gold/60 tracking-widest ml-1">Transaction Reference</label>
+                          <label htmlFor="checkout-payment-ref" className="dx-label">Transaction Reference</label>
                           <input
+                            id="checkout-payment-ref"
                             type="text"
+                            aria-describedby="checkout-payment-ref-hint"
                             placeholder="Enter TRX-ID / REF-ID"
                             value={paymentRef}
                             onChange={(e) => setPaymentRef(e.target.value)}
-                            className="w-full bg-white/[0.03] border border-white/10 rounded-2xl p-5 focus:border-gold outline-none text-white transition-all text-center font-black tracking-widest shadow-inner placeholder:text-gray-700"
+                            className="w-full bg-white/[0.03] border border-white/10 rounded-2xl p-5 focus:border-gold outline-none text-white transition-all text-center font-black tracking-widest shadow-inner placeholder:text-muted"
                           />
+                          <p id="checkout-payment-ref-hint" className="text-xs text-muted ml-1">Enter the TRX-ID from your payment app so we can verify it.</p>
                         </div>
                         <button
+                          type="button"
+                          disabled={!paymentRef}
                           onClick={() => {
                             if (paymentRef) { setHasPaid(true); toast.success('Payment Received'); }
                           }}
@@ -259,7 +282,7 @@ const Checkout = () => {
                   )}
 
                   <div className="flex flex-col sm:flex-row gap-4 mt-12">
-                    <button onClick={prevStep} className="flex-1 bg-white/5 text-gray-500 hover:text-white font-black py-5 rounded-[2rem] border border-white/5 flex items-center justify-center gap-2 uppercase tracking-[0.2em] text-[10px] transition-all">
+                    <button onClick={prevStep} className="flex-1 bg-white/5 text-muted hover:text-white font-black py-5 rounded-[2rem] border border-white/5 flex items-center justify-center gap-2 uppercase tracking-[0.2em] text-[10px] transition-all">
                       <ChevronLeft className="w-4 h-4" /> Go Back
                     </button>
                     <button
@@ -293,7 +316,7 @@ const Checkout = () => {
                         </div>
                         <div className="flex-1">
                           <h4 className="font-serif font-bold text-white text-xl mb-1">{item.name}</h4>
-                          <div className="flex items-center gap-3 text-[10px] text-gray-500 font-black uppercase tracking-widest">
+                          <div className="flex items-center gap-3 text-[10px] text-muted font-black uppercase tracking-widest">
                             <span>Qty: {item.qty}</span>
                             {item.selectedVariant?.name && <><span className="w-1 h-1 bg-white/10 rounded-full"></span><span>{item.selectedVariant.name}</span></>}
                             <span className="w-1 h-1 bg-white/10 rounded-full"></span>
@@ -313,21 +336,23 @@ const Checkout = () => {
                       <div className="flex-1 min-w-0">
                         <p className="text-gold/60 font-black uppercase tracking-[0.2em] text-[10px] mb-2 opacity-80">Delivery Address</p>
                         <p className="text-white font-serif font-bold text-2xl truncate mb-1">{shippingAddress.address}</p>
-                        <p className="text-gray-500 font-black uppercase tracking-widest text-[9px]">Direct Delivery</p>
+                        <p className="text-muted font-black uppercase tracking-widest text-[9px]">Direct Delivery</p>
                       </div>
                     </div>
                   </div>
 
                   <div className="flex flex-col sm:flex-row gap-4 mt-12">
-                    <button onClick={prevStep} className="flex-1 bg-white/5 text-gray-500 hover:text-white font-black py-5 rounded-[2rem] border border-white/5 flex items-center justify-center gap-2 uppercase tracking-[0.2em] text-[10px] transition-all">
+                    <button type="button" onClick={prevStep} disabled={isSubmitting} className="flex-1 bg-white/5 text-muted hover:text-white font-black py-5 rounded-[2rem] border border-white/5 flex items-center justify-center gap-2 uppercase tracking-[0.2em] text-[10px] transition-all disabled:opacity-40">
                       <ChevronLeft className="w-4 h-4" /> Go Back
                     </button>
                     <button
+                      type="button"
                       onClick={submitHandler}
                       disabled={isSubmitting}
+                      aria-busy={isSubmitting}
                       className="flex-[2] bg-crimson text-white font-black py-5 rounded-[2rem] flex items-center justify-center gap-4 shadow-2xl shadow-crimson/20 active:scale-95 hover:bg-red-500 transition-all disabled:opacity-30 uppercase tracking-[0.2em] text-xs"
                     >
-                      {isSubmitting ? <Loader2 className="w-6 h-6 animate-spin" /> : 'Confirm Order'}
+                      {isSubmitting ? <><Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" /> Placing order...</> : 'Confirm Order'}
                       {!isSubmitting && <CheckCircle className="w-5 h-5" />}
                     </button>
                   </div>

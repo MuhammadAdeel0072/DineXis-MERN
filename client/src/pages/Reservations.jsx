@@ -352,12 +352,12 @@ const Reservations = () => {
                                                                 </p>
                                                                 {formData.paymentMethod === 'EasyPaisa' && (
                                                                     <div className="text-lg font-black text-gold tracking-widest font-mono bg-black/20 p-3 rounded-xl border border-white/5 inline-block">
-                                                                        {paymentConfig?.easypaisaNumber || '0300 1234567'}
+                                                                        {paymentConfig?.easypaisaNumber || 'Not configured — please choose Cash on Delivery'}
                                                                     </div>
                                                                 )}
                                                                 {formData.paymentMethod === 'JazzCash' && (
                                                                     <div className="text-lg font-black text-gold tracking-widest font-mono bg-black/20 p-3 rounded-xl border border-white/5 inline-block">
-                                                                        {paymentConfig?.jazzcashNumber || '0300 7654321'}
+                                                                        {paymentConfig?.jazzcashNumber || 'Not configured — please choose Cash on Delivery'}
                                                                     </div>
                                                                 )}
                                                                 {formData.paymentMethod === 'Bank Transfer' && (

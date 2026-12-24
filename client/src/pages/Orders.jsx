@@ -10,6 +10,8 @@ import NextDeliveryBanner from '../components/NextDeliveryBanner';
 const Orders = () => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const { siteUpdate } = useSocket();
@@ -18,6 +20,7 @@ const Orders = () => {
     const fetchOrders = async () => {
       try {
         setLoading(true);
+        setLoadError(false);
         const data = await getMyOrders();
         const allOrders = data.orders || data || [];
         // Filter to show only active orders (not delivered)
@@ -27,12 +30,13 @@ const Orders = () => {
         console.error('Failed to load orders:', err);
         toast.error('Failed to load orders');
         setOrders([]);
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
     };
     fetchOrders();
-  }, [siteUpdate]);
+  }, [siteUpdate, reloadKey]);
 
   const getStatusColor = (status) => {
     switch (status) {
@@ -64,20 +68,29 @@ const Orders = () => {
       </div>
 
 
+      <NextDeliveryBanner />
+
       {loading ? (
-        <div className="space-y-6">
+        <div role="status" aria-busy="true" aria-label="Loading orders" className="space-y-6">
           {[...Array(3)].map((_, i) => (
-            <div key={i} className="h-32 bg-white/[0.03] rounded-3xl animate-pulse border border-white/5" />
+            <div key={i} aria-hidden="true" className="dx-skeleton h-32 border border-white/5" />
           ))}
+        </div>
+      ) : loadError ? (
+        <div role="alert" className="dx-empty">
+          <p className="text-xl text-white font-serif mb-3">Could not load your orders</p>
+          <p className="mb-6">Check your connection and try again.</p>
+          <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="dx-btn-primary">Retry</button>
         </div>
       ) : orders.length === 0 ? (
         <div className="bg-white/[0.02] border border-white/5 p-20 rounded-[3rem] text-center backdrop-blur-xl">
           <div className="w-20 h-20 bg-gold/10 rounded-full flex items-center justify-center mx-auto mb-6">
             <Package className="w-10 h-10 text-gold/40" />
           </div>
-          <p className="text-xl text-white font-serif mb-6">No orders found</p>
-          <Link to="/menu" className="text-gold font-bold underline underline-offset-8 decoration-gold/30 hover:decoration-gold transition-all text-sm uppercase tracking-widest font-black">
-            Menu
+          <p className="text-xl text-white font-serif mb-3">No active orders</p>
+          <p className="text-muted mb-6">When you place an order, you can track it here.</p>
+          <Link to="/menu" className="dx-btn-primary">
+            Browse the menu
           </Link>
         </div>
       ) : (
@@ -107,7 +120,7 @@ const Orders = () => {
                     {order.status}
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-6 text-sm text-gray-400">
+                <div className="flex flex-wrap gap-6 text-sm text-muted">
                   <span className="flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5 text-gray-500" />
                     {new Date(order.createdAt).toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -125,6 +138,8 @@ const Orders = () => {
               {/* Actions */}
               <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
                 <button
+                  type="button"
+                  aria-label={`View details for order ${order.orderNumber || order._id.slice(-8).toUpperCase()}`}
                   onClick={() => handleViewDetails(order)}
                   className="flex-shrink-0 flex items-center justify-center gap-2 bg-white/5 hover:bg-white/10 border border-white/10 px-6 py-3.5 rounded-2xl font-bold text-sm transition-all group/btn"
                 >

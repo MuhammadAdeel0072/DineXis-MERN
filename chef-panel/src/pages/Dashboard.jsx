@@ -86,8 +86,23 @@ const Dashboard = () => {
     }, []);
 
     if (loading) return (
-        <div className="flex items-center justify-center h-full min-h-[50vh]">
-            <div className="w-12 h-12 border-4 border-gold border-t-transparent rounded-full animate-spin"></div>
+        <div role="status" aria-label="Loading kitchen statistics" className="space-y-6">
+            <div className="dx-skeleton h-16 w-64" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {[0,1,2,3].map(i => <div key={i} className="dx-skeleton h-36" />)}
+            </div>
+        </div>
+    );
+
+    // Error was captured in state but never rendered — dashboard silently showed zeros.
+    if (error) return (
+        <div className="dx-alert-error" role="alert">
+            <AlertTriangle className="w-6 h-6 text-error shrink-0" aria-hidden="true" />
+            <div className="space-y-3">
+                <p className="font-bold">Could not load kitchen statistics.</p>
+                <p className="text-sm text-muted">Check the connection, then retry. Orders already on screen elsewhere are unaffected.</p>
+                <button type="button" className="dx-btn dx-btn-primary" onClick={() => { setLoading(true); fetchStats(); }}>Retry</button>
+            </div>
         </div>
     );
 
@@ -106,12 +121,13 @@ const Dashboard = () => {
         >
             <header className="flex items-center justify-between">
                 <div>
+                    <h1 className="sr-only">Kitchen dashboard</h1>
                     <BrandLogo size="lg" className="mb-2" />
                     <p className="text-soft-white/40 tracking-[0.4em] uppercase text-[8px] md:text-[10px] font-black italic">Kitchen Intelligence Center</p>
                 </div>
                 <div className="flex items-center gap-3">
-                    <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
-                    <span className="text-[10px] font-black text-soft-white/40 uppercase tracking-widest">Live Sync Active</span>
+                    <span aria-hidden="true" className="w-2 h-2 rounded-full bg-success animate-pulse"></span>
+                    <span className="dx-badge dx-badge-success">Live sync active</span>
                 </div>
             </header>
 
@@ -182,8 +198,8 @@ const Dashboard = () => {
 
                         <div className="grid grid-cols-2 gap-4">
                             {[
-                                { title: 'Dine-In Wait', val: '~12m' },
-                                { title: 'Rider ETA', val: '~18m' }
+                                { title: 'Pending Orders', val: stats.pending },
+                                { title: 'Ready Orders', val: stats.ready }
                             ].map((h, i) => (
                                 <div key={i} className="p-5 rounded-2xl bg-white/5 border border-white/5">
                                     <p className="text-[9px] font-black text-soft-white/30 uppercase tracking-[0.2em] mb-2">{h.title}</p>

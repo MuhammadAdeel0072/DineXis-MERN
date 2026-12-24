@@ -39,6 +39,18 @@ const Navbar = () => {
   }, []);
 
   useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsMobileMenuOpen(false);
+        setDropdownOpen(false);
+        setShowSignOutModal(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  useEffect(() => {
     const handleResize = () => {
       if (window.innerWidth >= 768) {
         setIsMobileMenuOpen(false);
@@ -63,36 +75,39 @@ const Navbar = () => {
 
   return (
     <>
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[1000] dx-btn-primary">
+        Skip to content
+      </a>
       {/* ---- FULL-WIDTH BACKGROUND WRAPPER (sticky) ---- */}
-      <div className="sticky top-0 z-50 w-full bg-charcoal/80 backdrop-blur-md border-b border-gold/30 transition-all duration-300">
+      <header className="sticky top-0 z-50 w-full bg-charcoal/80 backdrop-blur-md border-b border-gold/30 transition-all duration-300">
         {/* ---- CENTERED CONTENT CONTAINER ---- */}
         <div className="max-w-7xl mx-auto px-4 md:px-8 py-4 flex justify-between items-center">
           {/* Logo */}
-          <Link to="/" className="flex items-center z-50 group flex-shrink-0">
+          <Link to="/" aria-label="DineXis home" className="flex items-center z-50 group flex-shrink-0 min-h-[44px]">
             <span className="text-2xl md:text-3xl font-serif font-black text-white tracking-tighter">Dine</span>
             <span className="text-2xl md:text-3xl font-serif font-black text-gold tracking-tighter">Xis</span>
           </Link>
 
           {/* Desktop Nav links */}
-          <div className="hidden md:flex gap-8 items-center text-sm font-black uppercase tracking-widest">
+          <nav aria-label="Primary" className="hidden md:flex gap-8 items-center text-sm font-black uppercase tracking-widest">
             {navLinks.map(link => (
               <NavLink
                 key={link.path}
                 to={link.path}
                 end={link.path === '/'}
                 className={({ isActive }) =>
-                  `transition-colors ${isActive ? 'text-gold' : 'text-gray-300 hover:text-gold'}`
+                  `inline-flex items-center min-h-[44px] px-1 transition-colors ${isActive ? 'text-gold' : 'text-gray-300 hover:text-gold'}`
                 }
               >
                 {link.name}
               </NavLink>
             ))}
-          </div>
+          </nav>
 
           {/* Right side */}
           <div className="flex items-center gap-3 md:gap-5 flex-shrink-0">
             {/* Cart */}
-            <Link to="/cart" className="relative flex items-center gap-2 group">
+            <Link to="/cart" aria-label={totalItems > 0 ? `Cart, ${totalItems} items` : 'Cart'} className="relative flex items-center justify-center gap-2 group min-w-[44px] min-h-[44px]">
               <ShoppingCart className="w-5 h-5 md:w-6 md:h-6 text-gold group-hover:scale-110 transition-transform" />
               {totalItems > 0 && (
                 <span className="absolute -top-2 -right-2 bg-crimson text-white text-[10px] w-4 h-4 md:w-5 md:h-5 flex items-center justify-center rounded-full font-bold">
@@ -109,8 +124,10 @@ const Navbar = () => {
               <div className="relative" ref={dropdownRef}>
                 <button
                   onClick={() => setDropdownOpen((prev) => !prev)}
-                  className="flex items-center gap-2.5 p-1 rounded-full border-2 border-gold/40 hover:border-gold transition-all duration-300"
+                  className="flex items-center gap-2.5 p-1 min-h-[44px] rounded-full border-2 border-gold/40 hover:border-gold transition-all duration-300"
                   aria-label="User menu"
+                  aria-haspopup="true"
+                  aria-expanded={dropdownOpen}
                 >
                   {user?.avatar ? (
                     <img src={user.avatar} alt="avatar" className="w-7 h-7 md:w-8 md:h-8 rounded-full object-cover" />
@@ -135,7 +152,7 @@ const Navbar = () => {
                     >
                       <div className="px-5 py-5 border-b border-white/5 bg-white/[0.02]">
                         <p className="text-white font-bold text-sm truncate">{user?.firstName} {user?.lastName}</p>
-                        <p className="text-gold/40 text-[9px] font-black uppercase tracking-widest truncate mt-0.5">{user?.email}</p>
+                        <p className="text-muted text-[9px] font-black uppercase tracking-widest truncate mt-0.5">{user?.email}</p>
                       </div>
 
                       <div className="py-2">
@@ -188,7 +205,7 @@ const Navbar = () => {
             ) : (
               <Link
                 to="/signin"
-                className="flex items-center gap-2 bg-gold text-charcoal px-4 md:px-5 py-2 md:py-2.5 rounded-full font-black text-xs md:text-sm uppercase tracking-widest shadow-lg shadow-gold/20 hover:shadow-gold/40 hover:scale-105 active:scale-95 transition-all"
+                className="flex items-center gap-2 bg-gold text-charcoal px-4 md:px-5 py-2 md:py-2.5 min-h-[44px] rounded-full font-black text-xs md:text-sm uppercase tracking-widest shadow-lg shadow-gold/20 hover:shadow-gold/40 hover:scale-105 active:scale-95 transition-all"
               >
                 <LogIn size={14} className="md:w-4 md:h-4" />
                 <span>Sign In</span>
@@ -196,14 +213,18 @@ const Navbar = () => {
             )}
 
             <button
-              className="md:hidden p-2 text-gold z-50 relative"
+              type="button"
+              className="md:hidden p-2 text-gold z-50 relative dx-touch flex items-center justify-center"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+              aria-expanded={isMobileMenuOpen}
+              aria-controls="mobile-menu"
+              aria-label={isMobileMenuOpen ? 'Close menu' : 'Open menu'}
             >
               {isMobileMenuOpen ? <X className="w-7 h-7" /> : <MenuIcon className="w-7 h-7" />}
             </button>
           </div>
         </div>
-      </div>
+      </header>
 
       {/* ---- Mobile Menu ---- */}
       <AnimatePresence>
@@ -223,7 +244,7 @@ const Navbar = () => {
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
               className="fixed top-0 right-0 bottom-0 w-[72%] max-w-[300px] bg-neutral-900 backdrop-blur-xl border-l border-gold/20 shadow-[-10px_0_40px_rgba(0,0,0,.45)] z-[100] px-6 pt-24 pb-8 flex flex-col"
             >
-              <div className="flex flex-col gap-2">
+              <nav id="mobile-menu" aria-label="Mobile" className="flex flex-col gap-2">
                 {navLinks.map((link) => (
                   <NavLink
                     key={link.path}
@@ -231,7 +252,7 @@ const Navbar = () => {
                     end={link.path === '/'}
                     onClick={() => setIsMobileMenuOpen(false)}
                     className={({ isActive }) =>
-                      `text-xl font-semibold tracking-wide transition-colors flex items-center justify-between group py-2 ${isActive ? 'text-gold' : 'text-gray-400 hover:text-white'}`
+                      `text-xl font-semibold tracking-wide transition-colors flex items-center justify-between group py-2 min-h-[44px] ${isActive ? 'text-gold' : 'text-gray-300 hover:text-white'}`
                     }
                   >
                     <span className="group-hover:translate-x-2 transition-transform duration-300">{link.name}</span>
@@ -247,7 +268,7 @@ const Navbar = () => {
                   <Link
                     to="/profile"
                     onClick={() => setIsMobileMenuOpen(false)}
-                    className="text-xl font-semibold text-white hover:text-gold transition-colors flex items-center justify-between group py-2 border-t border-white/5 pt-8"
+                    className="text-xl font-semibold text-white hover:text-gold transition-colors flex items-center justify-between group py-2 min-h-[44px] border-t border-white/5 pt-8"
                   >
                     <span className="group-hover:translate-x-1 transition-transform duration-300">Profile & Settings</span>
                     <motion.div
@@ -258,7 +279,7 @@ const Navbar = () => {
                     </motion.div>
                   </Link>
                 )}
-              </div>
+              </nav>
 
               <div className="mt-auto pb-8">
                 {!isSignedIn ? (
@@ -286,7 +307,7 @@ const Navbar = () => {
       {/* ---- Sign Out Modal ---- */}
       <AnimatePresence>
         {showSignOutModal && (
-          <div className="fixed inset-0 z-[999] flex items-center justify-center p-6 bg-black/90 backdrop-blur-md">
+          <div role="dialog" aria-modal="true" aria-label="Confirm sign out" className="fixed inset-0 z-[999] flex items-center justify-center p-6 bg-black/90 backdrop-blur-md">
             <motion.div
               initial={{ opacity: 0, scale: 0.92, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -295,7 +316,8 @@ const Navbar = () => {
             >
               <button
                 onClick={() => setShowSignOutModal(false)}
-                className="absolute top-8 right-8 p-3 text-gray-500 hover:text-white transition-colors rounded-2xl hover:bg-white/5"
+                aria-label="Close"
+                className="absolute top-8 right-8 p-3 dx-touch flex items-center justify-center text-muted hover:text-white transition-colors rounded-2xl hover:bg-white/5"
               >
                 <X className="w-6 h-6" />
               </button>
@@ -305,7 +327,7 @@ const Navbar = () => {
               </div>
 
               <h2 className="text-4xl font-serif font-black text-white tracking-wider uppercase">SIGN <span className="text-gold">OUT?</span></h2>
-              <p className="text-gray-500 mb-10 text-sm leading-relaxed px-4">Your current gourmet session and preferences will be secured. Re-authentication will be required for future orders.</p>
+              <p className="text-muted mb-10 text-sm leading-relaxed px-4">Your current gourmet session and preferences will be secured. Re-authentication will be required for future orders.</p>
 
               <div className="flex gap-4 mt-8 px-2">
                 <button
@@ -319,12 +341,12 @@ const Navbar = () => {
                   disabled={signingOut}
                   className="flex-1 py-4.5 rounded-[2rem] bg-red-500 hover:bg-red-400 text-white font-black text-sm transition-all disabled:opacity-60 active:scale-95 shadow-xl shadow-red-500/20 uppercase tracking-widest"
                 >
-                  {signingOut ? '...' : 'Sign Out'}
+                  {signingOut ? 'Signing out...' : 'Sign Out'}
                 </button>
               </div>
 
               <div className="mt-10 pt-6 border-t border-white/5">
-                <p className="text-[10px] font-black uppercase tracking-[0.3em] text-gray-700">Secure sign out</p>
+                <p className="text-[10px] font-black uppercase tracking-[0.3em] text-muted">Secure sign out</p>
               </div>
             </motion.div>
           </div>

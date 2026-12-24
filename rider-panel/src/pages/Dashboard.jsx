@@ -14,6 +14,7 @@ import { useRider } from '../hooks/useRider';
 import OrderCard from '../components/OrderCard';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
+import ConfirmDialog from '../components/ConfirmDialog';
 
 import { BrandLogo } from '../components/BrandingUtils';
 
@@ -24,6 +25,7 @@ const Dashboard = () => {
         myOrders,
         stats,
         loading,
+        error,
         refreshData,
         claim,
         accept,
@@ -36,11 +38,14 @@ const Dashboard = () => {
     } = useRider();
 
     const [loadingOrders, setLoadingOrders] = useState({});
+    const [confirmDeliverId, setConfirmDeliverId] = useState(null);
 
     // Filter active missions for the dashboard
     const activeOrders = myOrders.filter(o => ['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED'].includes(o.status));
 
     const handleAction = async (orderId, type) => {
+        if (loadingOrders[orderId]) return; // prevent duplicate submits
+        if (type === 'deliver' && confirmDeliverId !== orderId) { setConfirmDeliverId(orderId); return; }
         setLoadingOrders(prev => ({ ...prev, [orderId]: true }));
         const loadingToast = toast.loading(`Processing: ${type.toUpperCase()}...`);
         try {
@@ -61,18 +66,32 @@ const Dashboard = () => {
             toast.error(error.response?.data?.message || `Action failed: ${type.toUpperCase()} ❌`);
         } finally {
             setLoadingOrders(prev => ({ ...prev, [orderId]: false }));
+            setConfirmDeliverId(null);
         }
     };
 
     if (loading) return (
-        <div className="flex items-center justify-center min-h-[50vh]">
-            <div className="w-10 h-10 border-4 border-gold border-t-transparent rounded-full animate-spin"></div>
+        <div role="status" aria-label="Loading deliveries" className="space-y-6 px-4 pt-6">
+            <div className="dx-skeleton h-16 w-64" />
+            <div className="dx-skeleton h-48" />
+            <div className="dx-skeleton h-48" />
+        </div>
+    );
+
+    if (error) return (
+        <div className="dx-alert-error m-4" role="alert">
+            <AlertCircle className="w-6 h-6 text-error shrink-0" aria-hidden="true" />
+            <div className="space-y-3">
+                <p className="font-bold">Could not load deliveries.</p>
+                <p className="text-sm text-muted">{error}</p>
+                <button type="button" className="dx-btn dx-btn-primary" onClick={refreshData}>Retry</button>
+            </div>
         </div>
     );
 
     const mainCards = [
         { title: 'Deliveries Completed', value: `${stats?.completedToday || 0} / ${stats?.totalDeliveries || 0}`, icon: Target, color: 'text-gold' },
-        { title: 'Estimated Earnings', value: `Rs. ${(stats?.completedToday || 0) * 100}`, icon: Trophy, color: 'text-green-400' }
+        { title: 'Active Deliveries', value: activeOrders.length, icon: Trophy, color: 'text-success' }
     ];
 
     return (
@@ -83,6 +102,7 @@ const Dashboard = () => {
         >
             <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-8 pb-4 border-b border-white/5">
                 <div>
+                    <h1 className="sr-only">Rider dashboard</h1>
                     <BrandLogo size="lg" className="mb-2" />
                     <p className="text-[10px] font-bold text-white/20 uppercase tracking-[0.4em] mt-2">Operational Command Center</p>
                 </div>
@@ -148,8 +168,8 @@ const Dashboard = () => {
                                     <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mb-6 border border-white/5">
                                         <AlertCircle className="w-8 h-8 text-white/5" />
                                     </div>
-                                    <h3 className="text-xl font-serif text-white/20 uppercase tracking-[0.2em]">Idle</h3>
-                                    <p className="text-[10px] text-white/10 font-bold uppercase tracking-widest mt-4">Waiting for delivery assignment...</p>
+                                    <h3 className="text-xl font-serif text-soft-white uppercase tracking-[0.2em]">Idle — no active delivery</h3>
+                                    <p className="text-sm text-muted mt-4">Waiting for a delivery assignment. Ready orders appear in the queue.</p>
                                 </motion.div>
                             )}
                         </AnimatePresence>
@@ -177,8 +197,8 @@ const Dashboard = () => {
                                     <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mb-6 border border-white/5 rotate-12">
                                         <Zap className="w-8 h-8 text-white/5" />
                                     </div>
-                                    <p className="text-[10px] text-white/20 font-black uppercase tracking-[0.3em] leading-none mb-2">Network Scanning</p>
-                                    <p className="text-[9px] text-white/10 font-bold uppercase tracking-widest">Awaiting dispatch signals...</p>
+                                    <p className="text-sm font-black uppercase tracking-[0.2em] leading-none mb-2 text-soft-white">No ready orders yet</p>
+                                    <p className="text-sm text-muted">Waiting for the kitchen to dispatch an order.</p>
                                 </motion.div>
                             ) : (
                                 availableOrders.map((order) => (
@@ -209,6 +229,15 @@ const Dashboard = () => {
                     </div>
                 </section>
             </div>
+            <ConfirmDialog
+                open={!!confirmDeliverId}
+                title="Mark this order delivered?"
+                message="This completes the delivery and cannot be undone. Make sure the customer has the order (and cash is collected for COD)."
+                confirmLabel="Yes, delivered"
+                busy={!!(confirmDeliverId && loadingOrders[confirmDeliverId])}
+                onConfirm={() => handleAction(confirmDeliverId, 'deliver')}
+                onCancel={() => setConfirmDeliverId(null)}
+            />
         </motion.div>
     );
 };

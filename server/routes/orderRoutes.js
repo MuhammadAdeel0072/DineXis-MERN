@@ -13,6 +13,7 @@ const {
 } = require('../controllers/orderController');
 const { protect } = require('../middleware/authMiddleware');
 const { admin } = require('../middleware/adminMiddleware');
+const { isChef } = require('../middleware/chefMiddleware');
 
 router.route('/')
   .post(protect, addOrderItems)
@@ -43,13 +44,15 @@ router.route('/:id/status')
 // Chef Action APIs
 const { startCooking, markReady, dispatchOrder } = require('../controllers/orderController');
 
+// Kitchen transitions are chef/admin only (previously any authenticated
+// customer could start/ready/dispatch any order).
 router.route('/:id/start')
-  .put(protect, startCooking);
+  .put(protect, isChef, startCooking);
 
 router.route('/:id/ready')
-  .put(protect, markReady);
+  .put(protect, isChef, markReady);
 
 router.route('/:id/dispatch')
-  .put(protect, dispatchOrder);
+  .put(protect, isChef, dispatchOrder);
 
 module.exports = router;

@@ -1,43 +1,53 @@
 import React, { useState, useEffect } from 'react';
 import api, { socket } from '../services/api';
 import toast from 'react-hot-toast';
-import { ShoppingBag, Clock, CheckCircle, Truck, PackageCheck, Search, ChevronRight, ChevronLeft, ChevronDown } from 'lucide-react';
+import { Clock, Truck, PackageCheck, ChevronDown, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const OrderManagement = () => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [updatingId, setUpdatingId] = useState(null);
   const [filter, setFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
 
   useEffect(() => {
     fetchOrders();
-    
-    // Listen for real-time order updates
+
+    // Listen for real-time order updates. Named handlers so cleanup does
+    // not unregister other components' listeners (bare socket.off() did).
+    const handleIncoming = (order) => {
+      setOrders(prev => (prev.some(o => o._id === order._id) ? prev : [order, ...prev]));
+    };
     socket.on('orderUpdate', fetchOrders);
-    socket.on('incomingOrder', (order) => {
-      setOrders(prev => [order, ...prev]);
-    });
-    
+    socket.on('incomingOrder', handleIncoming);
+
     return () => {
-      socket.off('orderUpdate');
-      socket.off('incomingOrder');
+      socket.off('orderUpdate', fetchOrders);
+      socket.off('incomingOrder', handleIncoming);
     };
   }, []);
 
   const fetchOrders = async () => {
     try {
       const { data } = await api.get('/orders');
-      setOrders(data);
-    } catch (error) {
-      console.error('Failed to fetch orders', error);
+      setOrders(Array.isArray(data) ? data : []);
+      setError('');
+    } catch (err) {
+      console.error('Failed to fetch orders', err);
+      setError(err.response?.data?.message || 'Could not load orders.');
     } finally {
       setLoading(false);
     }
   };
 
   const updateStatus = async (orderId, status) => {
+    if (updatingId) return; // prevent duplicate submits while one is in flight
+    // Cancelling is destructive for the customer: confirm first.
+    if (status === 'cancelled' && !window.confirm('Cancel this order? The customer will see it as cancelled.')) return;
+    setUpdatingId(orderId);
     const loadingToast = toast.loading('Updating order status...');
     try {
       await api.put(`/orders/${orderId}/status`, { status });
@@ -48,6 +58,8 @@ const OrderManagement = () => {
       toast.dismiss(loadingToast);
       toast.error(error.response?.data?.message || 'Failed to update status ❌');
       console.error('Failed to update status', error);
+    } finally {
+      setUpdatingId(null);
     }
   };
 
@@ -76,17 +88,19 @@ const OrderManagement = () => {
       className="space-y-6 md:space-y-10"
     >
       <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-        <header>
+        <div className="min-w-0">
           <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Order <span className="text-gold">History</span></h1>
           <p className="text-soft-white/50 mt-1 sm:mt-2 uppercase text-[7px] sm:text-[9px] md:text-[10px] font-bold tracking-[0.2em]">Restaurant Order Tracker</p>
-        </header>
+        </div>
         
         <div className="flex flex-wrap gap-2 bg-white/5 p-1.5 rounded-2xl border border-white/5 overflow-x-auto no-scrollbar">
           {['all', 'placed', 'preparing', 'out-for-delivery', 'delivered'].map((s) => (
             <button
               key={s}
+              type="button"
+              aria-pressed={filter === s}
               onClick={() => setFilter(s)}
-              className={`px-4 md:px-5 py-2 rounded-xl text-[8px] md:text-[10px] font-bold uppercase tracking-widest transition-all whitespace-nowrap flex-1 lg:flex-none ${
+              className={`min-h-[44px] px-4 md:px-5 py-2 rounded-xl text-[8px] md:text-[10px] font-bold uppercase tracking-widest transition-all whitespace-nowrap flex-1 lg:flex-none ${
                 filter === s ? 'bg-gold text-charcoal shadow-lg' : 'text-soft-white/40 hover:text-soft-white'
               }`}
             >
@@ -95,6 +109,14 @@ const OrderManagement = () => {
           ))}
         </div>
       </header>
+
+      {error && (
+        <div className="dx-alert-error" role="alert">
+          <AlertCircle className="w-5 h-5 shrink-0 text-error" aria-hidden="true" />
+          <p className="flex-1 min-w-0">{error}</p>
+          <button type="button" onClick={() => { setLoading(true); fetchOrders(); }} className="dx-btn-ghost shrink-0">Retry</button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
         {[
@@ -115,21 +137,22 @@ const OrderManagement = () => {
       </div>
 
       <div className="glass rounded-[32px] border border-white/5 overflow-hidden shadow-2xl">
-        <div className="overflow-x-auto">
+        <div className="dx-table-wrap">
           <table className="w-full text-left border-collapse">
+            <caption className="sr-only">Orders, with status and status-change action</caption>
             <thead>
               <tr className="bg-white/5 border-b border-white/10">
-                <th className="text-left py-6 px-4 sm:px-6 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Customer & Order ID</th>
-                <th className="text-left py-6 px-4 sm:px-6 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Total Price</th>
-                <th className="text-left py-6 px-4 sm:px-6 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Order Status</th>
-                <th className="text-right py-6 px-4 sm:px-6 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Action</th>
+                <th scope="col" className="text-left py-6 px-4 sm:px-6 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Customer & Order ID</th>
+                <th scope="col" className="text-left py-6 px-4 sm:px-6 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Total Price</th>
+                <th scope="col" className="text-left py-6 px-4 sm:px-6 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Order Status</th>
+                <th scope="col" className="text-right py-6 px-4 sm:px-6 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
               {loading ? (
-                <tr><td colSpan="5" className="px-8 py-20 text-center"><div className="w-8 h-8 border-2 border-gold border-t-transparent rounded-full animate-spin mx-auto"></div></td></tr>
+                <tr><td colSpan="4" className="px-8 py-10"><div role="status" aria-label="Loading orders" className="space-y-3"><div className="dx-skeleton h-14" /><div className="dx-skeleton h-14" /><span className="sr-only">Loading orders…</span></div></td></tr>
               ) : filteredOrders.length === 0 ? (
-                <tr><td colSpan="5" className="px-8 py-20 text-center text-soft-white/30 italic">No orders currently in this state.</td></tr>
+                <tr><td colSpan="4" className="dx-empty">{error ? 'Orders could not be loaded.' : 'No orders currently in this state.'}</td></tr>
               ) : (
                 <AnimatePresence mode="popLayout">
                   {currentOrders.map((order) => (
@@ -149,22 +172,25 @@ const OrderManagement = () => {
                         </div>
                       </td>
                       <td className="px-4 sm:px-8 py-6 sm:py-8 font-serif font-bold text-soft-white text-base sm:text-lg">
-                        Rs. {order.totalPrice.toLocaleString()}
+                        Rs. {(order.totalPrice ?? 0).toLocaleString()}
                       </td>
                       <td className="px-4 sm:px-8 py-6 sm:py-8">
-                        <span className={`px-3 sm:px-4 py-1 sm:py-1.5 rounded-full text-[8px] sm:text-[10px] font-bold uppercase tracking-widest border transition-all ${
-                          order.status === 'delivered' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
-                          order.status === 'out-for-delivery' ? 'bg-blue-500/10 text-blue-500 border-blue-500/20' :
-                          order.status === 'preparing' ? 'bg-orange-500/10 text-orange-500 border-orange-500/20' :
-                          'bg-gold/10 text-gold border-gold/20'
+                        <span className={`dx-badge ${
+                          order.status === 'delivered' ? 'dx-badge-success' :
+                          order.status === 'out-for-delivery' ? 'dx-badge-info' :
+                          order.status === 'preparing' ? 'dx-badge-warning' :
+                          order.status === 'cancelled' ? 'dx-badge-error' :
+                          'dx-badge-gold'
                         }`}>
-                          {order.status.replace(/-/g, ' ')}
+                          {String(order.status ?? 'unknown').replace(/-/g, ' ')}
                         </span>
                       </td>
                       <td className="px-4 sm:px-8 py-6 sm:py-8 text-right">
                         <div className="flex justify-end gap-2">
-                          <select 
-                            className="bg-charcoal border border-white/10 rounded-xl px-4 py-2 text-[10px] font-bold text-soft-white focus:outline-none focus:border-gold/50 transition-all cursor-pointer hover:bg-white/5 [&>option]:bg-black [&>option]:text-white"
+                          <select
+                            aria-label={`Change status of order ${order.orderNumber || order._id.slice(-6).toUpperCase()}`}
+                            disabled={updatingId === order._id}
+                            className="min-h-[44px] bg-charcoal border border-white/10 rounded-xl px-4 py-2 text-xs font-bold text-soft-white focus:outline-none focus:border-gold/50 transition-all cursor-pointer hover:bg-white/5 disabled:opacity-50 disabled:cursor-wait [&>option]:bg-black [&>option]:text-white"
                             value={order.status}
                             onChange={(e) => updateStatus(order._id, e.target.value)}
                           >
@@ -192,10 +218,11 @@ const OrderManagement = () => {
               <span className="text-[11px] font-bold text-soft-white/40 uppercase tracking-widest">Show</span>
               <div className="relative group">
                 <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-gold/60 pointer-events-none" />
-                <select 
+                <select
+                  aria-label="Orders per page"
                   value={limit} 
                   onChange={e => setLimit(Number(e.target.value))}
-                  className="bg-charcoal border border-white/10 rounded-lg pl-3 pr-8 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-gold/40 hover:border-white/20 transition-all cursor-pointer appearance-none"
+                  className="min-h-[44px] bg-charcoal border border-white/10 rounded-lg pl-3 pr-8 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-gold/40 hover:border-white/20 transition-all cursor-pointer appearance-none"
                 >
                   {[5, 10, 25, 50].map(size => (
                     <option key={size} value={size} className="bg-black text-white">{size}</option>
@@ -213,7 +240,7 @@ const OrderManagement = () => {
               <button 
                 disabled={page <= 1} 
                 onClick={() => setPage(p => p - 1)}
-                className="flex items-center justify-center h-8 px-3 rounded-lg border border-white/10 text-[11px] font-bold uppercase tracking-wider text-soft-white/70 hover:bg-white/5 disabled:opacity-20 disabled:hover:bg-transparent transition-all"
+                className="flex items-center justify-center min-h-[44px] px-3 rounded-lg border border-white/10 text-[11px] font-bold uppercase tracking-wider text-soft-white/70 hover:bg-white/5 disabled:opacity-20 disabled:hover:bg-transparent transition-all"
               >
                 Prev
               </button>
@@ -229,7 +256,7 @@ const OrderManagement = () => {
                       <button
                         key={pageNum}
                         onClick={() => setPage(pageNum)}
-                        className={`w-8 h-8 flex items-center justify-center rounded-lg text-xs font-bold transition-all ${
+                        className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-xs font-bold transition-all ${
                           pageNum === page 
                             ? 'bg-gold text-charcoal' 
                             : 'text-soft-white/60 hover:bg-white/5 hover:text-white'
@@ -251,7 +278,7 @@ const OrderManagement = () => {
               <button 
                 disabled={page >= totalPages} 
                 onClick={() => setPage(p => p + 1)}
-                className="flex items-center justify-center h-8 px-3 rounded-lg border border-white/10 text-[11px] font-bold uppercase tracking-wider text-soft-white/70 hover:bg-white/5 disabled:opacity-20 disabled:hover:bg-transparent transition-all"
+                className="flex items-center justify-center min-h-[44px] px-3 rounded-lg border border-white/10 text-[11px] font-bold uppercase tracking-wider text-soft-white/70 hover:bg-white/5 disabled:opacity-20 disabled:hover:bg-transparent transition-all"
               >
                 Next
               </button>

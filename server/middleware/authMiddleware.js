@@ -8,7 +8,7 @@ const protect = asyncHandler(async (req, res, next) => {
 
   if (
     req.headers.authorization &&
-    req.headers.authorization.startsWith('Bearer')
+    req.headers.authorization.startsWith('Bearer ')
   ) {
     try {
       token = req.headers.authorization.split(' ')[1];
@@ -16,11 +16,17 @@ const protect = asyncHandler(async (req, res, next) => {
       // Decodes token id
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-      req.user = await User.findById(decoded.id).select('-password');
+      req.user = await User.findById(decoded.id).select('-password -resetPasswordOTP -resetPasswordExpires');
 
       if (!req.user) {
         res.status(401);
         throw new Error('Not authorized, user not found');
+      }
+
+      // Deactivated accounts lose access immediately, not at token expiry.
+      if (req.user.isActive === false) {
+        res.status(401);
+        throw new Error('Not authorized, account is inactive');
       }
 
       next();

@@ -1,25 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
+import { Outlet, NavLink } from 'react-router-dom';
 import {
     LayoutDashboard,
     Truck,
     User as UserIcon,
     LogOut,
-    Clock,
     Menu as MenuIcon,
     X
 } from 'lucide-react';
-import { Toaster } from 'react-hot-toast';
-import { useRider } from '../hooks/useRider';
 import { useAuth } from '../hooks/useAuth';
 import { useTranslation } from 'react-i18next';
 import { BrandLogo, typographyClasses } from './BrandingUtils';
 
 const RiderLayout = () => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-    const [currentTime, setCurrentTime] = useState(new Date());
-    const location = useLocation();
-    const { stats } = useRider();
     const { user, logout } = useAuth();
     const { t, i18n } = useTranslation();
 
@@ -34,9 +28,11 @@ const RiderLayout = () => {
     }, [i18n.language]);
 
     useEffect(() => {
-        const timer = setInterval(() => setCurrentTime(new Date()), 1000);
-        return () => clearInterval(timer);
-    }, []);
+        if (!isSidebarOpen) return;
+        const onKey = (e) => { if (e.key === 'Escape') setIsSidebarOpen(false); };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [isSidebarOpen]);
 
     const navItems = [
         { path: '/', label: t('dashboard'), icon: LayoutDashboard },
@@ -45,36 +41,43 @@ const RiderLayout = () => {
     ];
 
     return (
-        <div className="flex min-h-screen bg-charcoal text-soft-white font-sans selection:bg-gold selection:text-charcoal relative">
+        <div className="flex min-h-screen bg-charcoal text-soft-white font-sans selection:bg-gold selection:text-charcoal relative overflow-x-hidden">
+            <a href="#main" className="dx-skip-link">Skip to main content</a>
 
 
             {/* Sidebar Overlay */}
             {isSidebarOpen && (
                 <div
+                    aria-hidden="true"
                     className="lg:hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 transition-opacity"
                     onClick={() => setIsSidebarOpen(false)}
                 />
             )}
 
             {/* Premium Sidebar Navigation */}
-            <aside className={`
+            <aside id="rider-sidebar" aria-label="Rider" className={`
                 fixed top-0 left-0 h-full w-72 glass border-r border-white/5 z-50 transition-transform duration-500 ease-in-out lg:translate-x-0
-                ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}
+                ${isSidebarOpen ? 'translate-x-0 visible' : '-translate-x-full invisible lg:visible'}
             `}>
                 <div className="flex flex-col h-full p-8">
-                    <div className="mb-12">
+                    <div className="mb-12 flex items-start justify-between gap-3">
+                        <div>
                         <BrandLogo size="md" />
                         <span className={`${typographyClasses.labelSmall} block mt-2 font-black tracking-[0.2em]`}>RIDER TERMINAL</span>
+                        </div>
+                        <button type="button" onClick={() => setIsSidebarOpen(false)} aria-label="Close rider navigation" className="lg:hidden min-h-[48px] min-w-[48px] flex items-center justify-center text-muted hover:text-white">
+                            <X className="w-6 h-6" aria-hidden="true" />
+                        </button>
                     </div>
 
-                    <nav className="flex-1 space-y-4">
+                    <nav aria-label="Rider sections" className="flex-1 space-y-4">
                         {navItems.map((item) => (
                             <NavLink
                                 key={item.path}
                                 to={item.path}
                                 onClick={() => setIsSidebarOpen(false)}
                                 className={({ isActive }) =>
-                                    `flex items-center space-x-4 px-5 py-4 rounded-xl transition-all duration-300 group ${isActive
+                                    `flex items-center min-h-[52px] space-x-4 px-5 py-4 rounded-xl transition-all duration-300 group ${isActive
                                         ? 'bg-gold/10 text-gold border border-gold/20 shadow-[0_0_20px_rgba(212,175,55,0.1)]'
                                         : 'text-soft-white/60 hover:bg-white/5 hover:text-soft-white border border-transparent'
                                     }`
@@ -90,8 +93,9 @@ const RiderLayout = () => {
 
                     {/* Standardized Logout - Matching Admin/Chef */}
                     <button
+                        type="button"
                         onClick={logout}
-                        className="flex items-center space-x-4 w-full px-5 py-4 text-crimson hover:bg-crimson/5 rounded-xl transition-all duration-300 group border border-transparent hover:border-crimson/20"
+                        className="flex items-center min-h-[52px] space-x-4 w-full px-5 py-4 text-crimson hover:bg-crimson/5 rounded-xl transition-all duration-300 group border border-transparent hover:border-crimson/20"
                     >
                         <LogOut className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                         <span className="font-bold tracking-wider text-sm uppercase">LOGOUT</span>
@@ -100,11 +104,27 @@ const RiderLayout = () => {
             </aside>
 
             {/* Main Content Area */}
-            <main className="flex-1 lg:ml-72 flex flex-col min-h-screen">
+            <main id="main" tabIndex={-1} className="flex-1 min-w-0 lg:ml-72 flex flex-col min-h-screen">
                 {/* Standardized Header */}
-                <header className="flex items-center justify-between px-8 py-6 sticky top-0 bg-charcoal/80 backdrop-blur-xl border-b border-white/5 z-40">
-                    <button onClick={() => setIsSidebarOpen(true)} className="lg:hidden p-2 text-gold">
-                        <MenuIcon className="w-6 h-6" />
+                <header className="flex items-center justify-between gap-3 px-4 sm:px-8 py-4 sticky top-0 bg-charcoal/80 backdrop-blur-xl border-b border-white/5 z-40">
+                    <button
+                        type="button"
+                        onClick={() => setIsSidebarOpen(true)}
+                        aria-expanded={isSidebarOpen}
+                        aria-controls="rider-sidebar"
+                        aria-label="Open rider navigation"
+                        className="lg:hidden min-h-[48px] min-w-[48px] flex items-center justify-center text-gold"
+                    >
+                        <MenuIcon className="w-6 h-6" aria-hidden="true" />
+                    </button>
+                    {/* toggleLanguage existed but was never rendered */}
+                    <button
+                        type="button"
+                        onClick={toggleLanguage}
+                        aria-label={i18n.language === 'en' ? 'Switch language to Urdu' : 'Switch language to English'}
+                        className="dx-btn dx-btn-ghost !min-h-[48px] px-4 text-sm"
+                    >
+                        {i18n.language === 'en' ? 'اردو' : 'EN'}
                     </button>
 
                     <div className="flex items-center gap-6 ml-auto">
@@ -114,7 +134,7 @@ const RiderLayout = () => {
                                 <p className="text-xs font-bold text-white leading-none">{user?.firstName}</p>
                             </div>
                             {user?.avatar
-                                ? <img src={user.avatar} className="w-10 h-10 rounded-md border border-white/10 object-cover" alt="avatar" />
+                                ? <img src={user.avatar} className="w-10 h-10 rounded-md border border-white/10 object-cover" alt="" />
                                 : <div className="w-10 h-10 rounded-md border border-white/10 bg-white/5 flex items-center justify-center"><UserIcon className="w-5 h-5 text-gold/40" /></div>
                             }
                         </div>
@@ -122,7 +142,7 @@ const RiderLayout = () => {
                 </header>
 
                 {/* Main Content Area */}
-                <div className="flex-1 p-8 md:p-12 relative overflow-hidden bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.03),transparent)]">
+                <div className="flex-1 min-w-0 p-4 sm:p-8 md:p-12 relative overflow-x-hidden bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.03),transparent)]">
                     <Outlet />
                 </div>
             </main>

@@ -17,14 +17,14 @@ const NextDeliveryBanner = () => {
             setNextSub(active[0]);
           }
         }
-      } catch (err) {
+      } catch {
         console.error('Failed to fetch next delivery');
       }
     };
     fetchNext();
   }, []);
 
-  if (!nextSub) return null;
+  if (!nextSub || !nextSub.schedule?.[0]) return null;
 
   return (
     <div className="bg-gold/10 border border-gold/20 rounded-[2rem] p-6 mb-12 flex items-center justify-between group">

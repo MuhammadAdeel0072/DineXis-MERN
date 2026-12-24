@@ -6,10 +6,14 @@ const {
     deleteCategory,
     getCategoryProducts
 } = require('../controllers/categoryController');
+const { protect } = require('../middleware/authMiddleware');
+const { admin } = require('../middleware/adminMiddleware');
 
 router.get('/', getCategories);
-router.post('/', addCategory);
-router.delete('/:name', deleteCategory);
+// Category writes are admin-only (controller documents Private/Admin;
+// sibling product/deal routes already enforce this).
+router.post('/', protect, admin, addCategory);
+router.delete('/:name', protect, admin, deleteCategory);
 router.get('/:categoryName/products', getCategoryProducts);
 
 module.exports = router;

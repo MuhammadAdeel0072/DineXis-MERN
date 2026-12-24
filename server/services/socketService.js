@@ -11,9 +11,12 @@ let io;
 const init = (server) => {
   io = socketIO(server, {
     cors: {
-      origin: "*",
+      // Wildcard + credentials is invalid; no cookie auth is used here.
+      origin: (process.env.CORS_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean).length
+        ? (process.env.CORS_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean)
+        : '*',
       methods: ['GET', 'POST'],
-      credentials: true,
+      credentials: Boolean((process.env.CORS_ORIGINS || '').trim()),
     },
   });
 

@@ -16,7 +16,7 @@ const {
   setupStaffPassword
 } = require('../controllers/authController');
 const { protect } = require('../middleware/authMiddleware');
-const { otpSendLimiter, otpVerifyLimiter } = require('../middleware/otpMiddleware');
+const { otpSendLimiter, otpVerifyLimiter, loginLimiter } = require('../middleware/otpMiddleware');
 
 // Phone OTP routes (Client app)
 router.post('/send-otp', otpSendLimiter, sendOTP);
@@ -24,13 +24,13 @@ router.post('/verify-otp', otpVerifyLimiter, verifyOTP);
 
 // Email-based auth (Admin/Chef/Rider backward compat)
 router.post('/register', registerUser);
-router.post('/login', authUser);
-router.post('/forgot-password', forgotPassword);
-router.post('/reset-password', resetPassword);
+router.post('/login', loginLimiter, authUser);
+router.post('/forgot-password', otpSendLimiter, forgotPassword);
+router.post('/reset-password', otpVerifyLimiter, resetPassword);
 
 // Staff Onboarding
 router.post('/staff/verify-otp', otpVerifyLimiter, verifyStaffOTP);
-router.post('/staff/setup-password', setupStaffPassword);
+router.post('/staff/setup-password', otpVerifyLimiter, setupStaffPassword);
 
 // Protected routes
 router.use(protect);

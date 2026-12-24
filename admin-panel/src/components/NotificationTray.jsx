@@ -54,7 +54,7 @@ const NotificationTray = () => {
     socket.on('NEW_ORDER', handleNewOrder);
     socket.on('newOrder', handleNewOrder);
 
-    socket.on('inventoryAlert', (alert) => {
+    const handleInventoryAlert = (alert) => {
       const newNotif = {
         id: Date.now(),
         type: 'inventory',
@@ -66,12 +66,13 @@ const NotificationTray = () => {
       };
       setNotifications(prev => [newNotif, ...prev].slice(0, 10));
       setUnreadCount(prev => prev + 1);
-    });
+    };
+    socket.on('inventoryAlert', handleInventoryAlert);
 
     return () => {
-      socket.off('NEW_ORDER');
-      socket.off('newOrder');
-      socket.off('inventoryAlert');
+      socket.off('NEW_ORDER', handleNewOrder);
+      socket.off('newOrder', handleNewOrder);
+      socket.off('inventoryAlert', handleInventoryAlert);
     };
   }, []);
 
@@ -90,8 +91,11 @@ const NotificationTray = () => {
   return (
     <div className="relative">
       <button
+        type="button"
         onClick={handleToggle}
-        className="relative p-2.5 rounded-xl bg-white/5 border border-white/10 hover:border-gold/30 hover:bg-gold/5 transition-all group"
+        aria-expanded={isOpen}
+        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+        className="relative dx-touch inline-flex items-center justify-center p-2.5 rounded-xl bg-white/5 border border-white/10 hover:border-gold/30 hover:bg-gold/5 transition-all group"
       >
         <Bell className={`w-5 h-5 transition-transform ${unreadCount > 0 ? 'text-gold fill-gold/10' : 'text-soft-white/40'}`} />
         {unreadCount > 0 && (
@@ -152,7 +156,8 @@ const NotificationTray = () => {
                               e.stopPropagation();
                               removeNotification(notif.id);
                             }}
-                            className="btn-close-gold !p-1.5 opacity-0 group-hover:opacity-100"
+                            aria-label={`Dismiss notification: ${notif.title}`}
+                            className="btn-close-gold !p-1.5 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>

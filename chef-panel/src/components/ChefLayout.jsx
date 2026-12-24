@@ -20,29 +20,42 @@ const ChefLayout = () => {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (!isSidebarOpen) return;
+    const onKey = (e) => { if (e.key === 'Escape') setIsSidebarOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [isSidebarOpen]);
+
   return (
-    <div className="flex min-h-screen bg-charcoal text-soft-white selection:bg-gold selection:text-charcoal relative">
+    <div className="flex min-h-screen bg-charcoal text-soft-white selection:bg-gold selection:text-charcoal relative overflow-x-hidden">
+      <a href="#main" className="dx-skip-link">Skip to main content</a>
       
       
       {/* Mobile Backdrop */}
       {isSidebarOpen && (
-        <div 
+        <div
+          aria-hidden="true"
           className="lg:hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 transition-opacity"
           onClick={() => setIsSidebarOpen(false)}
         />
       )}
 
       {/* Mobile Header Toggle */}
-      <button 
+      <button
+        type="button"
         onClick={() => setIsSidebarOpen(true)}
-        className="lg:hidden fixed top-6 left-6 z-40 p-3 bg-charcoal border border-white/10 rounded-2xl text-gold shadow-2xl backdrop-blur-md"
+        aria-expanded={isSidebarOpen}
+        aria-controls="chef-sidebar"
+        aria-label="Open kitchen navigation"
+        className="lg:hidden fixed top-6 left-6 z-40 min-h-[48px] min-w-[48px] flex items-center justify-center bg-charcoal border border-white/10 rounded-2xl text-gold shadow-2xl backdrop-blur-md"
       >
-        <MenuIcon className="w-6 h-6" />
+        <MenuIcon className="w-6 h-6" aria-hidden="true" />
       </button>
 
       <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
       
-      <main className="flex-1 flex flex-col overflow-y-auto bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.05),transparent)] relative mt-20 lg:mt-0">
+      <main id="main" tabIndex={-1} className="flex-1 min-w-0 flex flex-col overflow-y-auto bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.05),transparent)] relative mt-20 lg:mt-0">
         {/* Top Header Stats */}
         <header className="hidden lg:flex items-center justify-end px-10 py-6 border-b border-white/5 bg-charcoal/50 backdrop-blur-xl sticky top-0 z-10">
           <div className="flex items-center gap-6">
@@ -64,7 +77,7 @@ const ChefLayout = () => {
             <div className="flex flex-col items-end">
               <span className="text-[10px] font-black text-gold/40 tracking-[0.2em]">STATION STATUS</span>
               <span className="text-white font-bold text-xs uppercase tracking-widest flex items-center gap-2">
-                <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse"></div>
+                <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-success animate-pulse"></span>
                 ONLINE
               </span>
             </div>

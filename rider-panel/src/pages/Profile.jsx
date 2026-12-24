@@ -16,6 +16,7 @@ const Profile = () => {
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [isChangingPassword, setIsChangingPassword] = useState(false);
+    const [passwordError, setPasswordError] = useState('');
 
     const [isEditingPhone, setIsEditingPhone] = useState(false);
     const [phoneInput, setPhoneInput] = useState('');
@@ -82,9 +83,11 @@ const Profile = () => {
         if (!currentPassword || !newPassword || !confirmPassword) return;
         
         if (newPassword !== confirmPassword) {
+            setPasswordError('New passwords do not match.');
             toast.error('New passwords do not match! ❌');
             return;
         }
+        setPasswordError('');
 
         setIsChangingPassword(true);
         const loadingToast = toast.loading('Changing password...');
@@ -107,10 +110,10 @@ const Profile = () => {
         <div className="max-w-3xl mx-auto space-y-8 pb-10">
             {/* Header Section */}
             <header className="flex flex-col items-center justify-center text-center py-8 card-premium relative overflow-hidden bg-[radial-gradient(circle_at_center,rgba(212,175,55,0.03),transparent)]">
-                <div className="relative mb-6 group cursor-pointer" onClick={() => fileInputRef.current?.click()}>
+                <button type="button" aria-label="Change profile photo" className="relative mb-6 group cursor-pointer" onClick={() => fileInputRef.current?.click()} disabled={isUpdatingAvatar}>
                     <div className="w-28 h-28 rounded-2xl p-0.5 bg-gradient-to-tr from-gold to-crimson shadow-[0_0_30px_rgba(212,175,55,0.1)] flex items-center justify-center relative overflow-hidden">
                         {user?.avatar ? (
-                            <img src={user.avatar} alt="avatar" className="w-full h-full object-cover rounded-[0.9rem] border-2 border-charcoal" />
+                            <img src={user.avatar} alt="" className="w-full h-full object-cover rounded-[0.9rem] border-2 border-charcoal" />
                         ) : (
                             <div className="flex flex-col items-center text-gold/20">
                                 <User size={40} strokeWidth={1} />
@@ -126,8 +129,8 @@ const Profile = () => {
                             <div className="w-6 h-6 border-2 border-gold border-t-transparent rounded-full animate-spin"></div>
                         </div>
                     )}
-                    <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleFileChange} />
-                </div>
+                    <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleFileChange} aria-label="Upload profile photo" />
+                </button>
 
                 <h1 className="text-3xl font-serif font-black tracking-tighter mb-1 uppercase">
                     {user?.firstName} <span className="text-gold">{user?.lastName}</span>
@@ -152,51 +155,53 @@ const Profile = () => {
                     
                     <form onSubmit={handleChangePassword} className="space-y-4">
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black uppercase tracking-widest text-gold/40 ml-1">Current Password</label>
+                            <label htmlFor="current-password" className="dx-label ml-1">Current Password</label>
                             <div className="relative">
                                 <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" />
                                 <input 
-                                    type="password"
+                                    type="password" id="current-password" autoComplete="current-password" required
                                     value={currentPassword}
                                     onChange={(e) => setCurrentPassword(e.target.value)}
                                     placeholder="Enter Current Password"
-                                    className="w-full bg-white/[0.02] border border-white/10 focus:border-gold rounded-xl py-3 pl-10 pr-4 outline-none text-white text-sm transition-all font-bold"
+                                    className="w-full min-h-[48px] bg-white/[0.02] border border-white/10 focus:border-gold rounded-xl py-3 pl-10 pr-4 outline-none text-white text-sm transition-all font-bold"
                                 />
                             </div>
                         </div>
 
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black uppercase tracking-widest text-gold/40 ml-1">New Secure Password</label>
+                            <label htmlFor="new-password" className="dx-label ml-1">New Secure Password</label>
                             <div className="relative">
                                 <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" />
                                 <input 
-                                    type="password"
+                                    type="password" id="new-password" autoComplete="new-password" required
                                     value={newPassword}
                                     onChange={(e) => setNewPassword(e.target.value)}
                                     placeholder="Enter New Password"
-                                    className="w-full bg-white/[0.02] border border-white/10 focus:border-gold rounded-xl py-3 pl-10 pr-4 outline-none text-white text-sm transition-all font-bold"
+                                    className="w-full min-h-[48px] bg-white/[0.02] border border-white/10 focus:border-gold rounded-xl py-3 pl-10 pr-4 outline-none text-white text-sm transition-all font-bold"
                                 />
                             </div>
                         </div>
 
                         <div className="space-y-2">
-                            <label className="text-[10px] font-black uppercase tracking-widest text-gold/40 ml-1">Confirm New Password</label>
+                            <label htmlFor="confirm-password" className="dx-label ml-1">Confirm New Password</label>
                             <div className="relative">
                                 <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" />
                                 <input 
-                                    type="password"
+                                    type="password" id="confirm-password" autoComplete="new-password" required
                                     value={confirmPassword}
                                     onChange={(e) => setConfirmPassword(e.target.value)}
                                     placeholder="Confirm New Password"
-                                    className="w-full bg-white/[0.02] border border-white/10 focus:border-gold rounded-xl py-3 pl-10 pr-4 outline-none text-white text-sm transition-all font-bold"
+                                    className="w-full min-h-[48px] bg-white/[0.02] border border-white/10 focus:border-gold rounded-xl py-3 pl-10 pr-4 outline-none text-white text-sm transition-all font-bold"
                                 />
                             </div>
                         </div>
 
-                        <button 
+                        {passwordError && <p role="alert" className="dx-alert-error text-sm">{passwordError}</p>}
+                        <button
                             type="submit"
+                            aria-busy={isChangingPassword}
                             disabled={isChangingPassword || !currentPassword || !newPassword || !confirmPassword}
-                            className="w-full py-4 bg-white/5 border border-white/10 rounded-xl text-[11px] font-black uppercase tracking-[0.2em] hover:bg-gold hover:text-charcoal transition-all disabled:opacity-30"
+                            className="w-full min-h-[52px] py-4 bg-white/5 border border-white/10 rounded-xl text-[11px] font-black uppercase tracking-[0.2em] hover:bg-gold hover:text-charcoal transition-all disabled:opacity-30"
                         >
                             {isChangingPassword ? 'Processing...' : 'Update Password'}
                         </button>
@@ -212,7 +217,7 @@ const Profile = () => {
                             </div>
                             <div>
                                 <p className="text-[9px] font-black uppercase tracking-widest text-gold/40 mb-0.5">Email Registered</p>
-                                <p className="text-xs font-bold text-white">{user?.email}</p>
+                                <p className="text-xs font-bold text-white break-all">{user?.email}</p>
                             </div>
                         </div>
 
@@ -226,26 +231,30 @@ const Profile = () => {
                                     <div className="flex items-center gap-2 mt-1">
                                         <div className="flex-1 flex items-center bg-white/[0.05] border border-white/10 rounded focus-within:border-gold overflow-hidden transition-all">
                                             <span className="px-2.5 py-1.5 text-xs font-bold text-white/50 bg-white/5 border-r border-white/10">+92</span>
-                                            <input 
-                                                type="tel" 
+                                            <label htmlFor="rider-phone" className="sr-only">Phone number without country code</label>
+                                            <input
+                                                id="rider-phone"
+                                                type="tel"
+                                                autoComplete="tel-national"
+                                                inputMode="numeric" 
                                                 value={phoneInput} 
                                                 onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, '').slice(0, 10))} 
-                                                className="flex-1 bg-transparent px-2.5 py-1.5 text-xs font-bold text-white outline-none placeholder:text-white/20"
+                                                className="flex-1 min-h-[44px] bg-transparent px-2.5 py-1.5 text-sm font-bold text-white outline-none placeholder:text-muted"
                                                 placeholder="3XX XXXXXXX"
                                             />
                                         </div>
-                                        <button onClick={handleSavePhone} disabled={isUpdatingPhone} className="p-1.5 bg-green-500/20 text-green-500 hover:bg-green-500 hover:text-white rounded transition-colors shrink-0">
-                                            <Check className="w-3.5 h-3.5" />
+                                        <button type="button" onClick={handleSavePhone} disabled={isUpdatingPhone} aria-label="Save phone number" className="min-h-[44px] min-w-[44px] flex items-center justify-center bg-success/20 text-success hover:bg-success hover:text-charcoal rounded transition-colors shrink-0 disabled:opacity-50">
+                                            <Check className="w-5 h-5" aria-hidden="true" />
                                         </button>
-                                        <button onClick={() => setIsEditingPhone(false)} disabled={isUpdatingPhone} className="p-1.5 bg-crimson/20 text-crimson hover:bg-crimson hover:text-white rounded transition-colors">
-                                            <X className="w-3.5 h-3.5" />
+                                        <button type="button" onClick={() => setIsEditingPhone(false)} disabled={isUpdatingPhone} aria-label="Cancel phone edit" className="min-h-[44px] min-w-[44px] flex items-center justify-center bg-crimson/20 text-crimson hover:bg-crimson hover:text-white rounded transition-colors disabled:opacity-50">
+                                            <X className="w-5 h-5" aria-hidden="true" />
                                         </button>
                                     </div>
                                 ) : (
                                     <div className="flex items-center justify-between">
-                                        <p className="text-xs font-bold text-white">{user?.phone || '+92 3XX XXXXXXX'}</p>
-                                        <button onClick={handleEditPhone} className="p-1.5 text-white/40 hover:text-gold transition-colors">
-                                            <Edit2 className="w-3.5 h-3.5" />
+                                        <p className="text-xs font-bold text-white">{user?.phone || 'No phone number added'}</p>
+                                        <button type="button" onClick={handleEditPhone} aria-label="Edit phone number" className="min-h-[44px] min-w-[44px] flex items-center justify-center text-muted hover:text-gold transition-colors">
+                                            <Edit2 className="w-5 h-5" aria-hidden="true" />
                                         </button>
                                     </div>
                                 )}

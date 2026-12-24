@@ -4,6 +4,7 @@ import { ArrowRight, Coffee, Utensils, Pizza, Cake, RotateCcw, Loader2 } from 'l
 import { useAuth } from '../context/AuthContext';
 import { getUserOrderHistory } from '../services/orderService';
 import useReorder from '../hooks/useReorder';
+import heroImg from '../assets/hero.png';
 import { useState, useEffect } from 'react';
 
 const Home = () => {
@@ -14,11 +15,14 @@ const Home = () => {
 
   const [moodProducts, setMoodProducts] = useState([]);
   const [moodLoading, setMoodLoading] = useState(false);
+  const [moodError, setMoodError] = useState(false);
+  const [ordersError, setOrdersError] = useState(false);
   const [selectedMood, setSelectedMood] = useState(null);
 
   const handleMoodClick = async (moodId) => {
     setSelectedMood(moodId);
     setMoodLoading(true);
+    setMoodError(false);
     setMoodProducts([]);
 
     try {
@@ -28,27 +32,29 @@ const Home = () => {
       setMoodProducts(data.data || []);
     } catch (error) {
       console.error(error);
+      setMoodError(true);
     } finally {
       setMoodLoading(false);
     }
   };
 
   // Lazy-load recent orders for signed-in users
-  useEffect(() => {
-    if (isSignedIn) {
-      const fetchOrders = async () => {
-        setLoadingOrders(true);
-        try {
-          const data = await getUserOrderHistory();
-          setRecentOrders((data.orders || []).slice(0, 3));
-        } catch (err) {
-          console.error('Failed to load recent orders:', err);
-        } finally {
-          setLoadingOrders(false);
-        }
-      };
-      fetchOrders();
+  const fetchRecentOrders = async () => {
+    setLoadingOrders(true);
+    setOrdersError(false);
+    try {
+      const data = await getUserOrderHistory();
+      setRecentOrders((data.orders || []).slice(0, 3));
+    } catch (err) {
+      console.error('Failed to load recent orders:', err);
+      setOrdersError(true);
+    } finally {
+      setLoadingOrders(false);
     }
+  };
+
+  useEffect(() => {
+    if (isSignedIn) fetchRecentOrders();
   }, [isSignedIn]);
 
   return (
@@ -62,7 +68,7 @@ const Home = () => {
           className="absolute inset-0"
         >
           <img 
-            src="https://images.unsplash.com/photo-1504674900247-0877df9cc836?ixlib=rb-1.2.1&auto=format&fit=crop&w=1950&q=80" 
+            src={heroImg} 
             alt="Hero Background" 
             className="w-full h-full object-cover opacity-40"
           />
@@ -80,7 +86,7 @@ const Home = () => {
               Delicious Food, <br />
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-gold via-white to-gold">Delivered Fast</span>
             </h1>
-            <p className="text-lg md:text-xl text-white/50 mb-12 max-w-2xl mx-auto font-medium leading-relaxed">
+            <p className="text-lg md:text-xl text-white/80 mb-12 max-w-2xl mx-auto font-medium leading-relaxed">
               Order your favorite meals easily and enjoy a luxury dining experience right at your doorstep.
             </p>
             <div className="flex flex-col sm:flex-row gap-6 justify-center items-center">
@@ -108,7 +114,7 @@ const Home = () => {
           <h2 className="text-3xl md:text-5xl font-serif font-bold text-white mb-4">
             How are you <span className="text-gold">feeling today?</span>
           </h2>
-          <p className="text-gray-500 text-sm md:text-base mb-12 uppercase tracking-[0.3em] font-black">Select your mood & we'll handle the rest</p>
+          <p className="text-muted text-sm md:text-base mb-12 uppercase tracking-[0.3em] font-black">Select your mood & we'll handle the rest</p>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
             {[
@@ -119,6 +125,8 @@ const Home = () => {
             ].map((mood) => (
               <button
                 key={mood.id}
+                type="button"
+                aria-pressed={selectedMood === mood.id}
                 onClick={() => handleMoodClick(mood.id)}
                 className={`group relative overflow-hidden p-8 rounded-[2.5rem] border ${selectedMood === mood.id ? 'border-gold shadow-[0_0_20px_rgba(212,175,55,0.4)] scale-[1.02]' : 'border-white/5'} bg-gradient-to-br ${mood.color} transition-all duration-500 hover:scale-[1.02] hover:border-white/10 hover:shadow-[0_20px_40px_rgba(0,0,0,0.3)] text-left w-full`}
               >
@@ -138,16 +146,23 @@ const Home = () => {
               </h3>
 
               {moodLoading && (
-                <div className="flex flex-col items-center justify-center py-16 bg-white/[0.02] rounded-[2.5rem] border border-white/5">
-                  <Loader2 className="w-12 h-12 text-gold animate-spin mb-4" />
-                  <p className="text-gold/80 uppercase tracking-widest font-black text-sm animate-pulse">Loading recommendations...</p>
+                <div role="status" aria-busy="true" className="flex flex-col items-center justify-center py-16 bg-white/[0.02] rounded-[2.5rem] border border-white/5">
+                  <Loader2 className="w-12 h-12 text-gold animate-spin mb-4" aria-hidden="true" />
+                  <p className="text-gold uppercase tracking-widest font-black text-sm animate-pulse">Loading recommendations...</p>
                 </div>
               )}
 
-              {!moodLoading && selectedMood && moodProducts.length === 0 && (
+              {!moodLoading && moodError && (
+                <div role="alert" className="dx-alert-error justify-between">
+                  <span>Could not load recommendations. Check your connection and try again.</span>
+                  <button type="button" onClick={() => handleMoodClick(selectedMood)} className="dx-btn-ghost shrink-0">Retry</button>
+                </div>
+              )}
+
+              {!moodLoading && !moodError && selectedMood && moodProducts.length === 0 && (
                 <div className="text-center py-16 bg-white/[0.02] rounded-[2.5rem] border border-white/5">
                   <div className="text-4xl mb-4">🍽️</div>
-                  <p className="text-gray-400 text-lg mb-4">No items found for this mood</p>
+                  <p className="text-muted text-lg mb-4">No items found for this mood</p>
                   <button onClick={() => setSelectedMood(null)} className="text-gold text-sm font-black uppercase tracking-widest hover:underline hover:text-white transition-colors">Clear Selection</button>
                 </div>
               )}
@@ -167,7 +182,7 @@ const Home = () => {
                         </div>
                       </div>
                       <h4 className="text-white font-serif font-bold text-lg mb-2 group-hover:text-gold transition-colors leading-tight">{item.name}</h4>
-                      <p className="text-gray-500 text-xs line-clamp-2 mb-6 flex-grow font-medium">"{item.description}"</p>
+                      <p className="text-muted text-xs line-clamp-2 mb-6 flex-grow font-medium">"{item.description}"</p>
                       <Link to={`/menu`} className="w-full py-3 rounded-xl bg-gold/10 text-gold font-black text-[10px] uppercase tracking-widest text-center hover:bg-gold hover:text-charcoal transition-all border border-gold/20 hover:border-gold flex items-center justify-center gap-2 group/btn">
                         Order Now <ArrowRight className="w-3 h-3 group-hover/btn:translate-x-1 transition-transform" />
                       </Link>
@@ -189,7 +204,7 @@ const Home = () => {
               <div className="lg:w-2/3 text-center lg:text-left">
                 <span className="bg-gold text-charcoal px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.3em] mb-6 inline-block">Exclusive Meal Plans</span>
                 <h2 className="text-4xl md:text-5xl font-serif font-bold text-white mb-6">Set Your <span className="text-gold">Weekly Meal Plan</span> & Relax</h2>
-                <p className="text-gray-400 text-lg md:text-xl font-medium mb-10 max-w-2xl leading-relaxed">Automate your favorites. Schedule your orders for any day of the week and we will deliver them precisely when you are hungry.</p>
+                <p className="text-muted text-lg md:text-xl font-medium mb-10 max-w-2xl leading-relaxed">Automate your favorites. Schedule your orders for any day of the week and we will deliver them precisely when you are hungry.</p>
                 <Link to="/plans" className="inline-flex items-center gap-4 bg-gold text-charcoal px-10 py-5 rounded-[2rem] font-bold text-sm uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-xl shadow-gold/30 group/btn">
                   Get Started <ArrowRight className="w-5 h-5 group-hover/btn:translate-x-2 transition-transform" />
                 </Link>
@@ -225,14 +240,19 @@ const Home = () => {
             </div>
 
             {loadingOrders ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div role="status" aria-busy="true" aria-label="Loading recent orders" className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {[...Array(3)].map((_, i) => (
-                  <div key={i} className="h-48 bg-white/[0.03] rounded-3xl animate-pulse border border-white/5" />
+                  <div key={i} className="dx-skeleton h-48 border border-white/5" />
                 ))}
+              </div>
+            ) : ordersError ? (
+              <div role="alert" className="dx-alert-error justify-between max-w-2xl mx-auto">
+                <span>Could not load your recent orders.</span>
+                <button type="button" onClick={fetchRecentOrders} className="dx-btn-ghost shrink-0">Retry</button>
               </div>
             ) : recentOrders.length === 0 ? (
               <div className="text-center py-12">
-                <p className="text-gray-500 text-sm">No previous orders to reorder. <Link to="/menu" className="text-gold font-bold hover:underline">Browse the menu</Link></p>
+                <p className="text-muted text-sm">No previous orders to reorder. <Link to="/menu" className="text-gold font-bold hover:underline">Browse the menu</Link></p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -260,10 +280,10 @@ const Home = () => {
                       <p className="text-[10px] font-black uppercase tracking-[0.2em] text-gold/50 mb-1">
                         {order.orderNumber || `#${order._id.slice(-8).toUpperCase()}`}
                       </p>
-                      <p className="text-xs text-gray-500">
+                      <p className="text-xs text-muted">
                         {new Date(order.createdAt).toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' })}
                       </p>
-                      <p className="text-sm text-gray-400 mt-1 truncate">
+                      <p className="text-sm text-muted mt-1 truncate">
                         {order.orderItems.map(i => i.name).join(', ')}
                       </p>
                       <p className="text-lg font-bold text-gold mt-2">Rs. {order.totalPrice?.toFixed(0)}</p>
@@ -282,8 +302,8 @@ const Home = () => {
                       disabled={reordering}
                       className="w-full flex items-center justify-center gap-2 bg-gold/10 hover:bg-gold hover:text-charcoal border border-gold/20 hover:border-gold text-gold px-4 py-3 rounded-2xl font-bold text-sm transition-all active:scale-95 disabled:opacity-50"
                     >
-                      {reordering ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
-                      Reorder
+                      {reordering ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <RotateCcw className="w-4 h-4" aria-hidden="true" />}
+                      {reordering ? 'Reordering...' : 'Reorder'}
                     </button>
                   </div>
                 ))}

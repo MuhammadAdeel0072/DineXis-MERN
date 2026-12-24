@@ -155,7 +155,7 @@ export const AuthProvider = ({ children }) => {
   const forgotPassword = async (email) => {
     try {
       const { data } = await apiClient.post('/auth/forgot-password', { email });
-      toast.success('OTP sent! Check server logs.');
+      toast.success('OTP sent! Check your email.');
       return data;
     } catch (error) {
       const message = error.response?.data?.message || 'Failed to send OTP';

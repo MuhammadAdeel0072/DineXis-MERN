@@ -11,10 +11,13 @@ import {
     Timer
 } from 'lucide-react';
 import { updateItemStatus } from '../services/api';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 
 const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdating, children }) => {
     const [elapsed, setElapsed] = useState(0);
+    const [busyItemId, setBusyItemId] = useState(null);
+    const priority = order.priority?.toLowerCase();
 
     useEffect(() => {
         const calculateElapsed = () => {
@@ -41,7 +44,8 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
     };
 
     const handleItemToggle = async (itemId, currentStatus) => {
-        if (isUpdating) return;
+        if (isUpdating || busyItemId) return; // prevent duplicate submits
+        setBusyItemId(itemId);
         const nextStatus = currentStatus === 'ready' ? 'preparing' : 'ready';
         const loadingToast = toast.loading(`Updating item status...`);
         try {
@@ -52,6 +56,8 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
         } catch (error) {
             toast.dismiss(loadingToast);
             toast.error(error.response?.data?.message || 'Failed to update item status ❌');
+        } finally {
+            setBusyItemId(null);
         }
     };
 
@@ -60,7 +66,7 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
             layout
             className={`glass rounded-[2rem] border overflow-hidden transition-all duration-500 group relative ${getStatusColor()}`}
         >
-            {order.priority === 'vip' && (
+            {priority === 'vip' && (
                 <div className="absolute top-0 inset-x-0 h-1 bg-gold shadow-[0_0_20px_rgba(212,175,55,1)]"></div>
             )}
 
@@ -71,12 +77,14 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
                             <h3 className="text-2xl font-black text-white tracking-tighter">
                                 #{order.orderNumber || order._id.slice(-6).toUpperCase()}
                             </h3>
-                            {order.priority !== 'normal' && (
-                                <span className={`px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-widest ${order.priority === 'vip' ? 'bg-gold text-charcoal shadow-[0_0_15px_rgba(212,175,55,0.4)]' : 'bg-crimson text-white'
-                                    }`}>
-                                    {order.priority}
+                            {priority && priority !== 'normal' && (
+                                <span className={`dx-badge ${priority === 'vip' ? 'dx-badge-gold' : 'dx-badge-error'}`}>
+                                    {priority === 'vip' ? '★ VIP' : '⚠ Urgent'}
                                 </span>
                             )}
+                            <span className={`dx-badge ${isDelayed ? 'dx-badge-error' : isCloseToDelay ? 'dx-badge-warning' : 'dx-badge-info'}`}>
+                                {isDelayed ? 'Delayed' : isCloseToDelay ? 'Due soon' : (order.status || '').replaceAll('_', ' ')}
+                            </span>
                         </div>
                         <div className="flex items-center gap-4 mt-2">
                             <span className="flex items-center gap-1.5 text-[10px] font-bold text-soft-white/30 uppercase tracking-widest">
@@ -110,8 +118,8 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
                     {order.orderItems.map((item, idx) => (
                         <div key={item._id || idx} className="flex items-center justify-between group/item p-2 rounded-xl hover:bg-white/5 transition-all">
                             <div className="flex gap-4 items-center">
-                                <div className="w-10 h-10 rounded-xl overflow-hidden border border-white/5 bg-charcoal shrink-0 grayscale group-hover/item:grayscale-0">
-                                    <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
+                                <div className="w-10 h-10 rounded-xl overflow-hidden border border-white/5 bg-charcoal shrink-0 grayscale group-hover/item:grayscale-0" aria-hidden="true">
+                                    {item.image && <img src={item.image} alt="" className="w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
                                 </div>
                                 <div className="text-left">
                                     <p className="font-bold text-white text-sm tracking-tight">{item.name}</p>
@@ -130,14 +138,17 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
                             </div>
 
                             <button
+                                type="button"
                                 onClick={() => handleItemToggle(item._id, item.status)}
-                                disabled={isUpdating}
-                                className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all border ${item.status === 'ready'
+                                disabled={isUpdating || busyItemId === item._id}
+                                aria-pressed={item.status === 'ready'}
+                                aria-label={`${item.name}: ${item.status === 'ready' ? 'ready, tap to mark preparing' : 'pending, tap to mark ready'}`}
+                                className={`min-h-[44px] min-w-[72px] px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all border disabled:opacity-50 ${item.status === 'ready'
                                         ? 'bg-green-500/20 text-green-500 border-green-500/20'
                                         : 'bg-white/5 text-soft-white/40 border-white/5 hover:border-gold/30 hover:text-gold'
                                     }`}
                             >
-                                {item.status === 'ready' ? 'Done' : 'Pending'}
+                                {busyItemId === item._id ? 'Saving…' : item.status === 'ready' ? '✓ Done' : 'Pending'}
                             </button>
                         </div>
                     ))}
@@ -152,9 +163,11 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
                 <div className="flex items-center gap-4">
                     {onMainAction && (
                         <button
+                            type="button"
                             onClick={onMainAction}
                             disabled={isUpdating || isActionDisabled}
-                            className={`flex-1 relative font-black py-4 rounded-2xl flex items-center justify-center gap-3 transition-all shadow-lg group/btn  ${isActionDisabled
+                            aria-busy={!!isUpdating}
+                            className={`flex-1 relative font-black min-h-[56px] py-4 rounded-2xl disabled:opacity-60 flex items-center justify-center gap-3 transition-all shadow-lg group/btn  ${isActionDisabled
                                     ? 'bg-white/10 text-white/40 cursor-not-allowed border border-white/5'
                                     : actionText === 'Start Cooking' ? 'bg-gold text-charcoal hover:bg-gold/90 active:scale-95'
                                         : actionText === 'Mark as Ready' ? 'bg-orange-500 text-white hover:bg-orange-600 active:scale-95'
@@ -169,9 +182,14 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
                         </button>
                     )}
 
-                    <button className="w-14 h-14 bg-white/5 border border-white/5 hover:border-gold/30 hover:bg-gold/10 text-gold flex items-center justify-center rounded-2xl transition-all shadow-lg active:scale-95">
-                        <Info className="w-5 h-5" />
-                    </button>
+                    {/* Was a dead <button> with no handler; route exists in App.jsx */}
+                    <Link
+                        to={`/orders/${order._id}`}
+                        aria-label={`View details for order ${order.orderNumber || order._id.slice(-6).toUpperCase()}`}
+                        className="w-14 h-14 shrink-0 bg-white/5 border border-white/5 hover:border-gold/30 hover:bg-gold/10 text-gold flex items-center justify-center rounded-2xl transition-all shadow-lg active:scale-95"
+                    >
+                        <Info className="w-5 h-5" aria-hidden="true" />
+                    </Link>
                 </div>
             </div>
         </motion.div>

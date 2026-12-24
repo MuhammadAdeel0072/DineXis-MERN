@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import api, { socket } from '../services/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
@@ -59,6 +59,8 @@ const StaffManagement = () => {
   const [limit, setLimit] = useState(10);
   const [totalRecords, setTotalRecords] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
+  const [loadError, setLoadError] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
   const [selectedStaff, setSelectedStaff] = useState(null);
   const [showModal, setShowModal] = useState(null); // 'view' | 'edit' | 'delete' | null
   const [editForm, setEditForm] = useState({});
@@ -71,10 +73,12 @@ const StaffManagement = () => {
       if (roleFilter !== 'All') params.append('role', roleFilter);
       if (statusFilter !== 'All') params.append('status', statusFilter);
       const { data } = await api.get(`/staff?${params}`);
-      setStaffList(data.staff);
+      setStaffList(data.staff || []);
       setTotalPages(data.pages);
       setTotalRecords(data.total);
-    } catch (err) {
+      setLoadError('');
+    } catch {
+      setLoadError('Could not load staff. Check your connection and retry.');
       toast.error('Failed to load staff');
     }
   };
@@ -83,8 +87,8 @@ const StaffManagement = () => {
   const fetchAllStaff = async () => {
     try {
       const { data } = await api.get('/staff?limit=500');
-      return data.staff;
-    } catch (err) {
+      return data.staff || [];
+    } catch {
       toast.error('Failed to load staff');
       return [];
     }
@@ -95,7 +99,7 @@ const StaffManagement = () => {
     try {
       const { data } = await api.get('/staff/dashboard/stats');
       setStats(data);
-    } catch (err) {
+    } catch {
       console.error('Failed to load stats');
     }
   };
@@ -129,7 +133,8 @@ const StaffManagement = () => {
 
   // ── Delete handler ──
   const handleDelete = async () => {
-    if (!selectedStaff) return;
+    if (!selectedStaff || actionBusy) return;
+    setActionBusy(true);
     try {
       await api.delete(`/staff/${selectedStaff._id}`);
       toast.success(`${selectedStaff.name} removed successfully`);
@@ -137,14 +142,17 @@ const StaffManagement = () => {
       setSelectedStaff(null);
       fetchStaff();
       fetchStats();
-    } catch (err) {
+    } catch {
       toast.error('Failed to delete staff member');
+    } finally {
+      setActionBusy(false);
     }
   };
 
   // ── Edit handler ──
   const handleEdit = async () => {
-    if (!selectedStaff) return;
+    if (!selectedStaff || actionBusy) return;
+    setActionBusy(true);
     try {
       await api.put(`/staff/${selectedStaff._id}`, editForm);
       toast.success(`${editForm.name || selectedStaff.name} updated successfully`);
@@ -152,15 +160,21 @@ const StaffManagement = () => {
       setSelectedStaff(null);
       fetchStaff();
       fetchStats();
-    } catch (err) {
+    } catch {
       toast.error('Failed to update staff member');
+    } finally {
+      setActionBusy(false);
     }
   };
 
   // ── Loading state ──
   if (loading) return (
-    <div className="flex items-center justify-center h-full min-h-[60vh]">
-      <div className="w-12 h-12 border-4 border-gold border-t-transparent rounded-full animate-spin"></div>
+    <div role="status" aria-label="Loading staff" className="space-y-6">
+      <div className="dx-skeleton h-16 w-72 max-w-full" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {[0, 1, 2, 3].map((i) => <div key={i} className="dx-skeleton h-28" />)}
+      </div>
+      <span className="sr-only">Loading staff…</span>
     </div>
   );
 
@@ -175,17 +189,28 @@ const StaffManagement = () => {
       </motion.header>
 
       {/* Tab Navigation */}
-      <motion.div variants={itemVariants} className="flex flex-wrap gap-2">
+      {loadError && (
+        <div className="dx-alert-error" role="alert">
+          <AlertCircle className="w-5 h-5 shrink-0 text-error" aria-hidden="true" />
+          <p className="flex-1 min-w-0">{loadError}</p>
+          <button type="button" onClick={() => { fetchStaff(); fetchStats(); }} className="dx-btn-ghost shrink-0">Retry</button>
+        </div>
+      )}
+
+      <motion.div variants={itemVariants} role="tablist" aria-label="Staff management sections" className="flex flex-wrap gap-2">
         {TABS.map(tab => (
           <button
             key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-3 px-6 py-3.5 rounded-xl text-base font-bold transition-all duration-300 border ${activeTab === tab.id
+            className={`flex items-center gap-3 min-h-[44px] px-5 sm:px-6 py-3.5 rounded-xl text-base font-bold transition-all duration-300 border ${activeTab === tab.id
               ? 'bg-gold/10 text-gold border-gold/20 shadow-[0_0_20px_rgba(212,175,55,0.15)]'
               : 'text-soft-white/50 border-white/5 hover:bg-white/5 hover:text-soft-white/80'
               }`}
           >
-            <tab.icon className="w-5 h-5" />
+            <tab.icon className="w-5 h-5 shrink-0" aria-hidden="true" />
             <span>{tab.label}</span>
           </button>
         ))}
@@ -232,6 +257,9 @@ const StaffManagement = () => {
           >
             <motion.div
               initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+              role="dialog"
+              aria-modal="true"
+              aria-label={showModal === 'delete' ? 'Remove staff member' : showModal === 'edit' ? 'Edit staff' : 'Staff profile'}
               className="glass rounded-2xl border border-white/10 p-6 w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl"
               onClick={e => e.stopPropagation()}
             >
@@ -240,7 +268,7 @@ const StaffManagement = () => {
                 <>
                   <div className="flex items-center justify-between mb-6 sticky top-0 bg-charcoal z-20 py-4 -mt-4 -mx-6 px-6 border-b border-white/5 rounded-t-2xl">
                     <h3 className="text-xl font-serif font-bold text-gold">Staff Profile</h3>
-                    <button onClick={() => setShowModal(null)} className="btn-close-gold"><X className="w-5 h-5" /></button>
+                    <button type="button" onClick={() => setShowModal(null)} aria-label="Close" className="btn-close-gold"><X className="w-5 h-5" aria-hidden="true" /></button>
                   </div>
                   <div className="space-y-4">
                     <div className="flex items-center gap-4 mb-6">
@@ -269,7 +297,7 @@ const StaffManagement = () => {
                 <>
                   <div className="flex items-center justify-between mb-6 sticky top-0 bg-charcoal z-20 py-4 -mt-4 -mx-6 px-6 border-b border-white/5 rounded-t-2xl">
                     <h3 className="text-xl font-serif font-bold text-gold">Edit Staff</h3>
-                    <button onClick={() => setShowModal(null)} className="btn-close-gold"><X className="w-5 h-5" /></button>
+                    <button type="button" onClick={() => setShowModal(null)} aria-label="Close" className="btn-close-gold"><X className="w-5 h-5" aria-hidden="true" /></button>
                   </div>
                   <div className="space-y-4">
                     <FormField label="Name" value={editForm.name} onChange={v => setEditForm(p => ({ ...p, name: v }))} placeholder="Full name" />
@@ -277,8 +305,8 @@ const StaffManagement = () => {
                     <FormField label="Phone" value={editForm.phone} onChange={v => setEditForm(p => ({ ...p, phone: v }))} placeholder="03XX-XXXXXXX" />
                     <SelectField label="Role" value={editForm.role} onChange={v => setEditForm(p => ({ ...p, role: v }))} options={ROLES} icon={Briefcase} />
                     <SelectField label="Status" value={editForm.status} onChange={v => setEditForm(p => ({ ...p, status: v }))} options={STATUSES} icon={Activity} />
-                    <button onClick={handleEdit} className="btn-gold w-full mt-4 flex items-center justify-center gap-2">
-                      <Save className="w-4 h-4" /> UPDATE
+                    <button type="button" onClick={handleEdit} disabled={actionBusy} className="btn-gold w-full min-h-[44px] mt-4 flex items-center justify-center gap-2">
+                      <Save className="w-4 h-4" aria-hidden="true" /> {actionBusy ? 'SAVING…' : 'UPDATE'}
                     </button>
                   </div>
                 </>
@@ -294,8 +322,8 @@ const StaffManagement = () => {
                     <h3 className="text-xl font-serif font-bold text-soft-white mb-2">Remove Staff Member?</h3>
                     <p className="text-soft-white/50 text-sm mb-6">Are you sure you want to remove <strong className="text-soft-white">{selectedStaff.name}</strong>? This action can be undone by contacting support.</p>
                     <div className="flex gap-3">
-                      <button onClick={() => setShowModal(null)} className="flex-1 px-4 py-3 rounded-xl border border-white/10 text-soft-white/70 hover:bg-white/5 font-semibold transition-all">Cancel</button>
-                      <button onClick={handleDelete} className="flex-1 px-4 py-3 rounded-xl bg-crimson/90 text-white font-bold hover:bg-crimson transition-all">Remove</button>
+                      <button type="button" onClick={() => setShowModal(null)} disabled={actionBusy} className="dx-btn-ghost flex-1 disabled:opacity-50">Cancel</button>
+                      <button type="button" onClick={handleDelete} disabled={actionBusy} className="dx-btn-danger flex-1">{actionBusy ? 'Removing…' : 'Remove'}</button>
                     </div>
                   </div>
                 </>
@@ -319,10 +347,15 @@ const InfoRow = ({ icon: Icon, label, value }) => (
   </div>
 );
 
-const FormField = ({ label, value, onChange, placeholder, type = 'text', error, hint }) => (
+const FormField = ({ label, value, onChange, placeholder, type = 'text', error, hint }) => {
+  const id = useId();
+  return (
   <div>
-    <label className="block text-[11px] font-bold uppercase tracking-wider text-soft-white/50 mb-1.5">{label}</label>
+    <label htmlFor={id} className="block text-[11px] font-bold uppercase tracking-wider text-muted mb-1.5">{label}</label>
     <input
+      id={id}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
       type={type}
       value={value || ''}
       onChange={e => onChange(e.target.value)}
@@ -330,14 +363,17 @@ const FormField = ({ label, value, onChange, placeholder, type = 'text', error, 
       className={`w-full bg-charcoal border ${error ? 'border-crimson/50' : 'border-white/10'} rounded-xl px-5 py-4 text-soft-white placeholder-soft-white/20 focus:outline-none focus:border-gold/40 transition-colors text-base appearance-none`}
       style={{ colorScheme: 'dark' }}
     />
-    {error && <p className="text-crimson text-sm mt-1.5 flex items-center gap-1.5"><AlertCircle className="w-4 h-4" />{error}</p>}
-    {hint && !error && <p className="text-soft-white/30 text-[11px] mt-1.5">{hint}</p>}
+    {error && <p id={`${id}-error`} role="alert" className="text-error text-sm mt-1.5 flex items-center gap-1.5"><AlertCircle className="w-4 h-4" aria-hidden="true" />{error}</p>}
+    {hint && !error && <p id={`${id}-hint`} className="text-muted text-[11px] mt-1.5">{hint}</p>}
   </div>
-);
+  );
+};
 
-const SelectField = ({ label, value, onChange, options, error, icon: Icon }) => (
+const SelectField = ({ label, value, onChange, options, error, icon: Icon }) => {
+  const id = useId();
+  return (
   <div>
-    <label className="block text-[11px] font-bold uppercase tracking-wider text-soft-white/50 mb-1.5">{label}</label>
+    <label htmlFor={id} className="block text-[11px] font-bold uppercase tracking-wider text-muted mb-1.5">{label}</label>
     <div className="relative group">
       {Icon && (
         <div className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gold/60 group-focus-within:text-gold transition-colors z-10 pointer-events-none">
@@ -345,6 +381,9 @@ const SelectField = ({ label, value, onChange, options, error, icon: Icon }) => 
         </div>
       )}
       <select
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
         value={value || ''}
         onChange={e => onChange(e.target.value)}
         className={`w-full bg-charcoal border ${error ? 'border-crimson/50' : 'border-white/10'} rounded-xl ${Icon ? 'pl-12' : 'px-5'} pr-10 py-4 text-white focus:outline-none focus:border-gold/40 transition-all text-base appearance-none cursor-pointer hover:border-white/20`}
@@ -359,20 +398,21 @@ const SelectField = ({ label, value, onChange, options, error, icon: Icon }) => 
         {options.map(opt => <option key={opt} value={opt} className="bg-black text-white">{opt}</option>)}
       </select>
     </div>
-    {error && <p className="text-crimson text-sm mt-1.5 flex items-center gap-1.5"><AlertCircle className="w-4 h-4" />{error}</p>}
+    {error && <p id={`${id}-error`} role="alert" className="text-error text-sm mt-1.5 flex items-center gap-1.5"><AlertCircle className="w-4 h-4" aria-hidden="true" />{error}</p>}
   </div>
-);
+  );
+};
 
 const StatusBadge = ({ status }) => {
   const colors = {
-    Active: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-    Inactive: 'bg-red-500/10 text-red-400 border-red-500/20',
-    'On Leave': 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20',
-    Paid: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-    Pending: 'bg-orange-500/10 text-orange-400 border-orange-500/20',
+    Active: 'dx-badge-success',
+    Inactive: 'dx-badge-error',
+    'On Leave': 'dx-badge-warning',
+    Paid: 'dx-badge-success',
+    Pending: 'dx-badge-warning',
   };
   return (
-    <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${colors[status] || 'bg-white/5 text-soft-white/50 border-white/10'}`}>
+    <span className={`dx-badge ${colors[status] || ''}`}>
       {status}
     </span>
   );
@@ -572,7 +612,7 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
 
       {/* Table */}
       <motion.div variants={itemVariants} className="glass rounded-2xl border border-white/5 overflow-hidden shadow-2xl">
-        <div className="overflow-x-auto">
+        <div className="dx-table-wrap">
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b border-white/5 bg-[#1A1A1A]">
@@ -585,7 +625,7 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
             </thead>
             <tbody>
               {staffList.length === 0 ? (
-                <tr><td colSpan={5} className="text-center py-16 text-soft-white/30">No staff found</td></tr>
+                <tr><td colSpan={5} className="dx-empty">No staff found. Try a different search or filter.</td></tr>
               ) : (
                 staffList.map(s => (
                   <tr key={s._id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors group">
@@ -605,9 +645,9 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
                     <td className="py-4 px-5 text-soft-white/70 font-semibold">Rs. {s.salary?.base?.toLocaleString()}</td>
                     <td className="py-4 px-5">
                       <div className="flex items-center justify-end gap-1">
-                        <button onClick={() => onView(s)} className="p-2 hover:bg-white/5 rounded-lg transition-colors" title="View Profile"><Eye className="w-4 h-4 text-soft-white/40 hover:text-gold" /></button>
-                        <button onClick={() => onEdit(s)} className="p-2 hover:bg-white/5 rounded-lg transition-colors" title="Edit"><Edit3 className="w-4 h-4 text-soft-white/40 hover:text-blue-400" /></button>
-                        <button onClick={() => onDelete(s)} className="p-2 hover:bg-white/5 rounded-lg transition-colors" title="Remove"><Trash2 className="w-4 h-4 text-soft-white/40 hover:text-crimson" /></button>
+                        <button type="button" onClick={() => onView(s)} aria-label={`View profile of ${s.name}`} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg transition-colors" title="View Profile"><Eye className="w-4 h-4 text-soft-white/40 hover:text-gold" aria-hidden="true" /></button>
+                        <button type="button" onClick={() => onEdit(s)} aria-label={`Edit ${s.name}`} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg transition-colors" title="Edit"><Edit3 className="w-4 h-4 text-soft-white/40 hover:text-info" aria-hidden="true" /></button>
+                        <button type="button" onClick={() => onDelete(s)} aria-label={`Remove ${s.name}`} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg transition-colors" title="Remove"><Trash2 className="w-4 h-4 text-soft-white/40 hover:text-crimson" aria-hidden="true" /></button>
                       </div>
                     </td>
                   </tr>
@@ -865,7 +905,7 @@ const AttendanceTab = ({ fetchAllStaff }) => {
 
     try {
       const records = Object.entries(attendanceMap)
-        .filter(([_, status]) => status)
+        .filter(([, status]) => status)
         .map(([staffId, status]) => ({ staffId, status }));
 
       await api.post('/staff/attendance/bulk', { date: selectedDate, records });
@@ -1039,7 +1079,7 @@ const AttendanceTab = ({ fetchAllStaff }) => {
       </motion.div>
 
       <motion.div variants={itemVariants} className="glass rounded-2xl border border-white/5 overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="dx-table-wrap">
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b border-white/5 bg-[#1A1A1A]">
@@ -1135,7 +1175,7 @@ const SalariesTab = ({ fetchAllStaff }) => {
       await api.put(`/staff/${staffId}/salary`, { isPaid: true });
       toast.success('Marked as paid!');
       setStaff(prev => prev.map(s => s._id === staffId ? { ...s, salary: { ...s.salary, isPaid: true, paidDate: new Date() } } : s));
-    } catch (err) {
+    } catch {
       toast.error('Failed to update payment status');
     }
   };
@@ -1146,7 +1186,7 @@ const SalariesTab = ({ fetchAllStaff }) => {
       toast.success('Salary updated!');
       setStaff(prev => prev.map(s => s._id === staffId ? { ...s, salary: { ...s.salary, bonus: Number(salaryForm.bonus), deductions: Number(salaryForm.deductions) } } : s));
       setEditingSalary(null);
-    } catch (err) {
+    } catch {
       toast.error('Failed to update salary');
     }
   };
@@ -1211,7 +1251,7 @@ const SalariesTab = ({ fetchAllStaff }) => {
         </button>
       </motion.div>
       <motion.div variants={itemVariants} className="glass rounded-2xl border border-white/5 overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="dx-table-wrap">
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b border-white/5 bg-[#1A1A1A]">
@@ -1431,7 +1471,7 @@ const ShiftsTab = ({ fetchAllStaff }) => {
       const shifts = DAYS.map(day => ({ day, shift: shiftMap[staffId]?.[day] || 'Off' }));
       await api.put(`/staff/${staffId}/shifts`, { shifts });
       toast.success('Shifts updated!');
-    } catch (err) {
+    } catch {
       toast.error('Failed to update shifts');
     } finally {
       setSaving(prev => ({ ...prev, [staffId]: false }));
@@ -1450,7 +1490,7 @@ const ShiftsTab = ({ fetchAllStaff }) => {
   return (
     <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-4">
       <motion.div variants={itemVariants} className="glass rounded-2xl border border-white/5 overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="dx-table-wrap">
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b border-white/5 bg-[#1A1A1A]">

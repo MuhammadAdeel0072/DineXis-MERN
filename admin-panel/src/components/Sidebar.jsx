@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react';
-import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users } from 'lucide-react';
+import { NavLink, useLocation } from 'react-router-dom';
+import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { motion, AnimatePresence } from 'framer-motion';
-import { BrandLogo, typographyClasses } from './BrandingUtils';
+import { motion } from 'framer-motion';
+import { BrandLogo } from './BrandingUtils';
 
 const Sidebar = ({ isOpen, onClose }) => {
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const { logout } = useAuth();
+  const { pathname } = useLocation();
 
   useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth);
@@ -16,6 +17,7 @@ const Sidebar = ({ isOpen, onClose }) => {
   }, []);
 
   const isDesktop = windowWidth >= 1024;
+  const isVisible = isOpen || isDesktop;
 
   const menuItems = [
     { title: 'Dashboard', path: '/', icon: LayoutDashboard },
@@ -25,58 +27,74 @@ const Sidebar = ({ isOpen, onClose }) => {
     { title: 'Meal Operation', path: '/schedule', icon: Calendar },
     { title: 'Reservations', path: '/reservations', icon: Calendar },
     { title: 'Payments', path: '/payments', icon: CreditCard },
-    { title: 'Staff', path: '/staff', icon: Users },
+    { title: 'Staff', path: '/staff', icon: UserCog },
+    // Route existed in App.jsx but had no nav entry, so it was unreachable.
+    { title: 'Users', path: '/users', icon: Users },
     { title: 'Reports', path: '/reports', icon: FileText },
   ];
 
+  const isCurrent = (path) => (path === '/' ? pathname === '/' : pathname.startsWith(path));
+
   return (
     <motion.aside
+      id="admin-sidebar"
+      // Keep the off-canvas sidebar out of the tab order / a11y tree on mobile.
+      inert={!isVisible ? true : undefined}
+      aria-hidden={!isVisible || undefined}
       initial={false}
       animate={{
-        x: isOpen || isDesktop ? 0 : -300,
-        opacity: isOpen || isDesktop ? 1 : 0
+        x: isVisible ? 0 : -300,
+        opacity: isVisible ? 1 : 0
       }}
       transition={{ type: 'spring', damping: 25, stiffness: 200 }}
       className={`
-        fixed lg:sticky top-0 left-0 bottom-0 w-72 glass border-r border-white/5 
+        fixed lg:sticky top-0 left-0 bottom-0 w-72 max-w-[85vw] shrink-0 glass border-r border-white/5
         flex flex-col h-screen z-[60] shadow-2xl transition-all duration-300
-        ${!isOpen && !isDesktop ? 'pointer-events-none' : 'pointer-events-auto'}
+        ${!isVisible ? 'pointer-events-none' : 'pointer-events-auto'}
       `}
     >
       {/* Logo Section */}
-      <div className="p-8 border-b border-white/5 flex items-center justify-between">
-        <BrandLogo size="md" className="flex-1" />
+      <div className="p-6 sm:p-8 border-b border-white/5 flex items-center justify-between gap-3">
+        <BrandLogo size="md" className="flex-1 min-w-0" />
         {/* Mobile Close Button */}
-        <button onClick={onClose} className="btn-close-gold lg:hidden">
-          <X className="w-6 h-6" />
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close navigation menu"
+          className="btn-close-gold lg:hidden shrink-0"
+        >
+          <X className="w-6 h-6" aria-hidden="true" />
         </button>
       </div>
 
-      <nav className="flex-1 p-6 space-y-3 overflow-y-auto">
+      <nav aria-label="Admin" className="flex-1 p-4 sm:p-6 space-y-2 overflow-y-auto overflow-x-hidden">
         {menuItems.map((item) => (
           <NavLink
             key={item.path}
             to={item.path}
+            end={item.path === '/'}
             onClick={onClose}
+            aria-current={isCurrent(item.path) ? 'page' : undefined}
             className={({ isActive }) =>
-              `flex items-center space-x-4 px-5 py-4 rounded-xl transition-all duration-300 group ${isActive
+              `flex items-center space-x-4 min-h-[44px] px-5 py-3.5 rounded-xl transition-all duration-300 group ${isActive
                 ? 'bg-gold/10 text-gold border border-gold/20 shadow-[0_0_20px_rgba(212,175,55,0.1)]'
                 : 'text-soft-white/60 hover:bg-white/5 hover:text-soft-white border border-transparent'
               }`
             }
           >
-            <item.icon className={`w-5 h-5 transition-transform duration-300 group-hover:scale-110`} />
+            <item.icon className="w-5 h-5 shrink-0 transition-transform duration-300 group-hover:scale-110" aria-hidden="true" />
             <span className="font-semibold tracking-wide">{item.title}</span>
           </NavLink>
         ))}
       </nav>
 
-      <div className="p-6 border-t border-white/5">
+      <div className="p-4 sm:p-6 border-t border-white/5">
         <button
+          type="button"
           onClick={logout}
-          className="flex items-center space-x-4 w-full px-5 py-4 text-crimson hover:bg-crimson/5 rounded-xl transition-all duration-300 group border border-transparent hover:border-crimson/20"
+          className="flex items-center space-x-4 w-full min-h-[44px] px-5 py-3.5 text-crimson hover:bg-crimson/5 rounded-xl transition-all duration-300 group border border-transparent hover:border-crimson/20"
         >
-          <LogOut className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+          <LogOut className="w-5 h-5 group-hover:translate-x-1 transition-transform" aria-hidden="true" />
           <span className="font-bold tracking-wider">LOGOUT</span>
         </button>
       </div>

@@ -11,7 +11,7 @@ const createTransporter = () => {
       pass: process.env.EMAIL_PASS, // App Password
     },
     tls: {
-      rejectUnauthorized: false // Helps with some hosting environments
+      rejectUnauthorized: true
     }
   });
 };
@@ -101,12 +101,7 @@ const sendOTPEmail = async (email, otp) => {
     console.error(`- Error Message: ${error.message}`);
     if (error.command) console.error(`- Command: ${error.command}`);
     
-    // Fallback log for development
-    console.log('\n' + '='.repeat(40));
-    console.log('🔑 [SECURITY PROTOCOL: OTP FALLBACK]');
-    console.log(`TARGET: ${email}`);
-    console.log(`CODE  : ${otp}`);
-    console.log('='.repeat(40) + '\n');
+    // Never log the OTP itself: log access would defeat email verification.
     return false;
   }
 };

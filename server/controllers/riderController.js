@@ -109,7 +109,7 @@ const addToRoute = asyncHandler(async (req, res) => {
     const { lat, lng } = req.body; // Rider's current location for optimization
     const order = await Order.findById(req.params.orderId);
 
-    if (!order || order.rider) {
+    if (!order || order.rider || !['READY_FOR_DELIVERY', 'DISPATCHED'].includes(order.status)) {
         res.status(400);
         throw new Error('Order unavailable for batching');
     }
@@ -228,7 +228,14 @@ const pickupOrder = asyncHandler(async (req, res) => {
 // @desc    Rider reaches customer location
 const arrivedAtDestination = asyncHandler(async (req, res) => {
     const order = await Order.findById(req.params.orderId);
-    if (!order) throw new Error('Order not found');
+    if (!order) {
+        res.status(404);
+        throw new Error('Order not found');
+    }
+    if (order.rider?.toString() !== req.user._id.toString()) {
+        res.status(403);
+        throw new Error('Unauthorized');
+    }
 
     order.status = 'ARRIVED';
     order.arrivedAt = Date.now();
@@ -267,7 +274,14 @@ const collectCash = asyncHandler(async (req, res) => {
 // @desc    Rider confirms delivery
 const confirmDelivery = asyncHandler(async (req, res) => {
     const order = await Order.findById(req.params.orderId);
-    if (!order) throw new Error('Order not found');
+    if (!order) {
+        res.status(404);
+        throw new Error('Order not found');
+    }
+    if (order.rider?.toString() !== req.user._id.toString()) {
+        res.status(403);
+        throw new Error('Unauthorized');
+    }
 
     const { cashCollected } = req.body;
 

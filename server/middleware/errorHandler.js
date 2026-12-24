@@ -11,11 +11,13 @@ const errorHandler = (err, req, res, next) => {
   // Determine status code
   const statusCode = err.status || (res.statusCode === 200 ? 500 : res.statusCode);
 
-  // Safe response - don't expose stack traces
+  // Safe response: client errors keep their message; server errors are
+  // generic outside development so internals (DB/driver messages) don't leak.
+  const isDev = process.env.NODE_ENV === 'development';
   res.status(statusCode).json({
     success: false,
-    message: err.message || 'Server Error',
-    ...(process.env.NODE_ENV === 'development' && { stack: err.stack })
+    message: statusCode >= 500 && !isDev ? 'Server Error' : (err.message || 'Server Error'),
+    ...(isDev && { stack: err.stack })
   });
 };
 

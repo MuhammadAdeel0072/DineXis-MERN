@@ -24,6 +24,12 @@ const createReservation = asyncHandler(async (req, res) => {
   
   const resDate = new Date(reservationDate);
 
+  if (Number.isNaN(resDate.getTime()) || !reservationTime
+      || !Number.isFinite(Number(numberOfGuests)) || Number(numberOfGuests) < 1 || Number(numberOfGuests) > 50) {
+    res.status(400);
+    throw new Error('Valid reservation date, time and guest count (1-50) are required');
+  }
+
   if (resDate < today) {
     res.status(400);
     throw new Error('You cannot book for a past date');

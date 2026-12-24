@@ -33,4 +33,17 @@ const otpVerifyLimiter = rateLimit({
     }
 });
 
-module.exports = { otpSendLimiter, otpVerifyLimiter };
+// Login attempts: generous per IP+email cap against credential stuffing.
+const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    message: {
+        status: 429,
+        message: 'Too many login attempts. Please try again later.'
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => `${req.ip}-${req.body?.email || 'unknown'}`
+});
+
+module.exports = { otpSendLimiter, otpVerifyLimiter, loginLimiter };

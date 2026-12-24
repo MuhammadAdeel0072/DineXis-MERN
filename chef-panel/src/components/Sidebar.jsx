@@ -7,8 +7,7 @@ import {
   X,
   CheckCircle,
   Bell,
-  Settings,
-  Activity
+  Settings
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { motion } from 'framer-motion';
@@ -36,6 +35,9 @@ const Sidebar = ({ isOpen, onClose }) => {
 
   return (
     <motion.aside
+      id="chef-sidebar"
+      aria-label="Kitchen"
+      inert={!isOpen && !isDesktop ? true : undefined}
       initial={false}
       animate={{
         x: isOpen || isDesktop ? 0 : -300,
@@ -55,21 +57,23 @@ const Sidebar = ({ isOpen, onClose }) => {
           <span className={`${typographyClasses.labelSmall} mt-2`}>PRO KITCHEN STATION</span>
         </div>
         <button
+          type="button"
           onClick={onClose}
-          className="lg:hidden p-2 hover:bg-white/5 rounded-xl text-gray-400 hover:text-white transition-colors"
+          aria-label="Close kitchen navigation"
+          className="lg:hidden min-h-[48px] min-w-[48px] flex items-center justify-center hover:bg-white/5 rounded-xl text-muted hover:text-white transition-colors"
         >
-          <X className="w-6 h-6" />
+          <X className="w-6 h-6" aria-hidden="true" />
         </button>
       </div>
 
-      <nav className="flex-1 p-6 space-y-3 overflow-y-auto">
+      <nav aria-label="Kitchen sections" className="flex-1 p-6 space-y-3 overflow-y-auto">
         {menuItems?.map((item, idx) => (
           <NavLink
             key={item?.path || idx}
             to={item?.path || '#'}
             onClick={onClose}
             className={({ isActive }) =>
-              `flex items-center space-x-4 px-5 py-4 rounded-xl transition-all duration-300 group ${isActive
+              `flex items-center min-h-[52px] space-x-4 px-5 py-4 rounded-xl transition-all duration-300 group ${isActive
                 ? 'bg-gold/10 text-gold border border-gold/20 shadow-[0_0_20px_rgba(212,175,55,0.1)]'
                 : 'text-soft-white/60 hover:bg-white/5 hover:text-soft-white border border-transparent'
               }`
@@ -83,8 +87,9 @@ const Sidebar = ({ isOpen, onClose }) => {
 
       <div className="p-6 border-t border-white/5">
         <button
+          type="button"
           onClick={logout}
-          className="flex items-center space-x-4 w-full px-5 py-4 text-crimson hover:bg-crimson/5 rounded-xl transition-all duration-300 group border border-transparent hover:border-crimson/20"
+          className="flex items-center min-h-[52px] space-x-4 w-full px-5 py-4 text-crimson hover:bg-crimson/5 rounded-xl transition-all duration-300 group border border-transparent hover:border-crimson/20"
         >
           <LogOut className="w-5 h-5 mr-4 group-hover:translate-x-1 transition-transform" />
           <span className="font-bold tracking-wider text-sm uppercase">LOGOUT</span>

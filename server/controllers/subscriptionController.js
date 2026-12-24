@@ -45,9 +45,14 @@ const createSubscription = asyncHandler(async (req, res) => {
         deliveryTime
     } = req.body;
 
-    if (!schedule || schedule.length === 0) {
+    if (!Array.isArray(schedule) || schedule.length === 0
+        || schedule.some(s => !s || !Array.isArray(s.items))) {
         res.status(400);
         throw new Error('Please provide a schedule');
+    }
+    if (totalPrice !== undefined && (!Number.isFinite(Number(totalPrice)) || Number(totalPrice) < 0)) {
+        res.status(400);
+        throw new Error('Invalid total price');
     }
 
     // Duration mapping
@@ -146,14 +151,21 @@ const adminUpdateSubscription = asyncHandler(async (req, res) => {
     const subscription = await Subscription.findById(req.params.id);
 
     if (subscription) {
-        const { 
-            duration, 
-            status, 
-            mealsPerDay, 
-            deliveryTime, 
+        const {
+            duration,
+            status,
+            mealsPerDay,
+            deliveryDays,
+            deliveryTime,
             remainingDays,
             endDate
         } = req.body;
+
+        if (status !== undefined
+            && !['PENDING', 'ACTIVE', 'PAUSED', 'COMPLETED', 'EXPIRED', 'CANCELLED'].includes(status)) {
+            res.status(400);
+            throw new Error('Invalid subscription status');
+        }
 
         if (duration) subscription.duration = duration;
         if (mealsPerDay) subscription.mealsPerDay = mealsPerDay;
@@ -294,15 +306,15 @@ const getMySubscriptions = asyncHandler(async (req, res) => {
 // @route   POST /api/subscriptions/wallet/topup
 // @access  Private
 const topUpWallet = asyncHandler(async (req, res) => {
-    const { amount } = req.body;
-    if (!amount || amount <= 0) {
+    const amount = Number(req.body.amount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
         res.status(400);
         throw new Error('Invalid amount');
     }
 
     const user = await User.findById(req.user._id);
     if (user) {
-        user.walletBalance += Number(amount);
+        user.walletBalance = (user.walletBalance || 0) + amount;
         await user.save();
         res.json({ walletBalance: user.walletBalance });
     } else {

@@ -16,12 +16,15 @@ import { useRider } from '../hooks/useRider';
 import OrderCard from '../components/OrderCard';
 import DeliveryMap from '../components/DeliveryMap';
 import toast from 'react-hot-toast';
+import ConfirmDialog from '../components/ConfirmDialog';
 
 const Orders = () => {
     const { 
-        myOrders, 
-        availableOrders, 
-        loading, 
+        myOrders,
+        availableOrders,
+        loading,
+        error,
+        refreshData,
         claim, 
         accept, 
         pickup, 
@@ -37,8 +40,11 @@ const Orders = () => {
     const [tab, setTab] = useState('new'); // 'new' | 'active' | 'history'
     const [viewMode, setViewMode] = useState('list'); // 'list' | 'map'
     const [collectedOrders, setCollectedOrders] = useState(new Set());
+    const [confirmDeliverId, setConfirmDeliverId] = useState(null);
 
     const handleAction = async (orderId, type) => {
+        if (actionLoading) return; // prevent duplicate submits
+        if (type === 'deliver' && confirmDeliverId !== orderId) { setConfirmDeliverId(orderId); return; }
         // Step 1: COD Cash Collection (local only, no API call)
         if (type === 'collect') {
             setActionLoading(true);
@@ -91,6 +97,7 @@ const Orders = () => {
             toast.error(error.response?.data?.message || `Operation failed ❌`);
         } finally {
             setActionLoading(false);
+            setConfirmDeliverId(null);
         }
     };
 
@@ -115,8 +122,21 @@ const Orders = () => {
     };
 
     if (loading) return (
-        <div className="flex items-center justify-center min-h-[50vh]">
-            <div className="w-10 h-10 border-4 border-gold border-t-transparent rounded-full animate-spin"></div>
+        <div role="status" aria-label="Loading deliveries" className="space-y-6 px-4 pt-6">
+            <div className="dx-skeleton h-14 w-56" />
+            <div className="dx-skeleton h-48" />
+            <div className="dx-skeleton h-48" />
+        </div>
+    );
+
+    if (error) return (
+        <div className="dx-alert-error m-4" role="alert">
+            <ShoppingBag className="w-6 h-6 text-error shrink-0" aria-hidden="true" />
+            <div className="space-y-3">
+                <p className="font-bold">Could not load deliveries.</p>
+                <p className="text-sm text-muted">{error}</p>
+                <button type="button" className="dx-btn dx-btn-primary" onClick={refreshData}>Retry</button>
+            </div>
         </div>
     );
 
@@ -127,12 +147,12 @@ const Orders = () => {
             className="space-y-6 md:space-y-10 pb-24 max-w-7xl mx-auto px-4 pt-6"
         >
             <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <header>
+                <div>
                     <h1 className="text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">
                         Deliveries
                     </h1>
-                    <p className="text-soft-white/50 mt-1 sm:mt-2 uppercase text-[8px] md:text-[10px] font-bold tracking-[0.2em]">Operational Route Logistics</p>
-                </header>
+                    <p className="text-muted mt-1 sm:mt-2 uppercase text-[10px] font-bold tracking-[0.2em]">Operational Route Logistics</p>
+                </div>
 
                 <div className="flex bg-white/5 p-1.5 rounded-2xl border border-white/5 shadow-2xl">
                     {[
@@ -141,9 +161,11 @@ const Orders = () => {
                         { id: 'history', label: 'History', icon: CheckCircle2 }
                     ].map((t) => (
                         <button
+                            type="button"
                             key={t.id}
                             onClick={() => setTab(t.id)}
-                            className={`px-4 md:px-5 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all flex items-center justify-center gap-2 ${
+                            aria-pressed={tab === t.id}
+                            className={`min-h-[48px] px-4 md:px-5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-widest transition-all flex items-center justify-center gap-2 ${
                                 tab === t.id ? 'bg-gold text-charcoal shadow-lg' : 'text-soft-white/40 hover:text-soft-white'
                             }`}
                         >
@@ -176,8 +198,8 @@ const Orders = () => {
                             {availableOrders.length === 0 ? (
                                 <div className="py-24 glass rounded-[2.5rem] border border-dashed border-white/10 flex flex-col items-center justify-center text-center px-6">
                                     <ShoppingBag className="w-16 h-16 text-white/5 mb-6" />
-                                    <h3 className="text-xl font-serif text-white/20 uppercase tracking-widest">No Ready Orders</h3>
-                                    <p className="text-[10px] font-bold text-white/10 uppercase tracking-widest mt-4">Waiting for chef to dispatch...</p>
+                                    <h3 className="text-xl font-serif text-soft-white uppercase tracking-widest">No Ready Orders</h3>
+                                    <p className="text-sm text-muted mt-4">Waiting for the kitchen to dispatch an order.</p>
                                 </div>
                             ) : (
                                 availableOrders.map((order) => (
@@ -226,7 +248,7 @@ const Orders = () => {
                                 {activeOrders.length > 0 && (
                                     <button 
                                         onClick={handleNavigateAll}
-                                        className="btn-gold px-4 py-2 flex items-center gap-2 rounded-lg text-[10px] shadow-none"
+                                        className="btn-gold min-h-[48px] px-4 py-2 flex items-center gap-2 rounded-lg text-[11px] shadow-none"
                                     >
                                         <Compass className="w-3.5 h-3.5" />
                                         <span className="uppercase tracking-widest">Navigate</span>
@@ -234,17 +256,23 @@ const Orders = () => {
                                 )}
                                 
                                 <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
-                                    <button 
+                                    <button
+                                        type="button"
                                         onClick={() => setViewMode('list')}
-                                        className={`p-2 rounded-lg transition-all ${viewMode === 'list' ? 'bg-gold text-charcoal shadow-lg' : 'text-soft-white/20 hover:text-soft-white'}`}
+                                        aria-pressed={viewMode === 'list'}
+                                        aria-label="List view"
+                                        className={`min-h-[48px] min-w-[48px] flex items-center justify-center rounded-lg transition-all ${viewMode === 'list' ? 'bg-gold text-charcoal shadow-lg' : 'text-muted hover:text-soft-white'}`}
                                     >
-                                        <LayoutList className="w-4 h-4" />
+                                        <LayoutList className="w-5 h-5" aria-hidden="true" />
                                     </button>
-                                    <button 
+                                    <button
+                                        type="button"
                                         onClick={() => setViewMode('map')}
-                                        className={`p-2 rounded-lg transition-all ml-1 ${viewMode === 'map' ? 'bg-gold text-charcoal shadow-lg' : 'text-soft-white/20 hover:text-soft-white'}`}
+                                        aria-pressed={viewMode === 'map'}
+                                        aria-label="Map view"
+                                        className={`min-h-[48px] min-w-[48px] flex items-center justify-center rounded-lg transition-all ml-1 ${viewMode === 'map' ? 'bg-gold text-charcoal shadow-lg' : 'text-muted hover:text-soft-white'}`}
                                     >
-                                        <MapIcon className="w-4 h-4" />
+                                        <MapIcon className="w-5 h-5" aria-hidden="true" />
                                     </button>
                                 </div>
                             </div>
@@ -253,7 +281,7 @@ const Orders = () => {
                         {activeOrders.length === 0 ? (
                             <div className="py-24 glass rounded-[2.5rem] border border-dashed border-white/10 flex flex-col items-center justify-center text-center px-6">
                                 <Navigation className="w-16 h-16 text-white/5 mb-6" />
-                                <p className="text-[10px] font-black text-white/20 uppercase tracking-widest">No active deliveries found</p>
+                                <p className="text-sm font-bold text-soft-white">No active deliveries</p><p className="text-sm text-muted mt-2">Accept a ready order from the Queue tab to start.</p>
                             </div>
                         ) : (
                             <div className="space-y-8">
@@ -331,7 +359,7 @@ const Orders = () => {
                             {completedOrders.length === 0 ? (
                                 <div className="py-24 glass rounded-[2.5rem] border border-dashed border-white/10 flex flex-col items-center justify-center text-center px-6">
                                     <CheckCircle2 className="w-16 h-16 text-white/5 mb-6" />
-                                    <p className="text-[10px] font-black text-white/20 uppercase tracking-widest">No delivery history found</p>
+                                    <p className="text-sm font-bold text-soft-white">No delivery history yet</p><p className="text-sm text-muted mt-2">Completed deliveries will appear here.</p>
                                 </div>
                             ) : (
                                 completedOrders.map((order) => (
@@ -353,7 +381,7 @@ const Orders = () => {
                                             <div className="text-right">
                                                 <p className="text-2xl font-serif font-bold text-gold">Rs. {order.totalPrice}</p>
                                                 <p className="text-[9px] font-bold text-soft-white/40 uppercase tracking-widest mt-2">
-                                                    {new Date(order.deliveredAt).toLocaleDateString()}
+                                                    {order.deliveredAt ? new Date(order.deliveredAt).toLocaleDateString() : 'Date not recorded'}
                                                 </p>
                                             </div>
                                         </div>
@@ -379,6 +407,15 @@ const Orders = () => {
                     </motion.div>
                 )}
             </AnimatePresence>
+            <ConfirmDialog
+                open={!!confirmDeliverId}
+                title="Mark this order delivered?"
+                message="This completes the delivery and cannot be undone. Make sure the customer has the order (and cash is collected for COD)."
+                confirmLabel="Yes, delivered"
+                busy={actionLoading}
+                onConfirm={() => handleAction(confirmDeliverId, 'deliver')}
+                onCancel={() => setConfirmDeliverId(null)}
+            />
         </motion.div>
     );
 };

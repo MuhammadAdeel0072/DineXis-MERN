@@ -95,8 +95,7 @@ const OrderCard = ({
                 layout
                 initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}
-                className="glass rounded-[1.5rem] border border-white/5 p-4 flex flex-col gap-3 relative overflow-hidden hover:border-gold/30 transition-all duration-500 group cursor-pointer"
-                onClick={() => onAction(order._id, action.type)}
+                className="glass rounded-[1.5rem] border border-white/5 p-4 flex flex-col gap-3 relative overflow-hidden hover:border-gold/30 transition-all duration-500 group"
             >
                 {/* Compact Header: Area & Distance */}
                 <div className="flex items-center justify-between">
@@ -122,9 +121,11 @@ const OrderCard = ({
                         {statusBadge.label}
                     </span>
                     <button
-                        onClick={(e) => { e.stopPropagation(); onAction(order._id, action.type); }}
-                        disabled={actionLoading}
-                        className="bg-gold hover:bg-yellow-400 text-charcoal px-4 py-1.5 rounded-lg flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50 text-[10px] font-black uppercase tracking-[0.1em] shadow-lg shadow-gold/10"
+                        type="button"
+                        onClick={() => action && onAction(order._id, action.type)}
+                        disabled={actionLoading || !action}
+                        aria-busy={!!actionLoading}
+                        className="bg-gold hover:bg-yellow-400 text-charcoal min-h-[48px] px-4 py-1.5 rounded-lg flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50 text-[11px] font-black uppercase tracking-[0.1em] shadow-lg shadow-gold/10"
                     >
                         {actionLoading ? (
                             <div className="w-3 h-3 border-2 border-charcoal/30 border-t-charcoal rounded-full animate-spin" />
@@ -149,8 +150,8 @@ const OrderCard = ({
         >
             {/* Top Bar — Badges */}
             <div className="flex flex-wrap items-center gap-2">
-                <span className={`px-2.5 py-1.5 rounded-md text-[10px] font-black uppercase tracking-widest border ${statusBadge.style}`}>
-                    {statusBadge.label}
+                <span className={`dx-badge ${statusBadge.style}`}>
+                    Status: {statusBadge.label}
                 </span>
                 <span className={`px-2.5 py-1.5 rounded-md text-[10px] font-black uppercase tracking-widest border ${distInfo.color}`}>
                     {order.distance || '0'} KM
@@ -201,19 +202,19 @@ const OrderCard = ({
                         <div className="flex items-center gap-2 shrink-0">
                             <a
                                 href={`tel:${order.shippingAddress?.phoneNumber?.replace(/[^0-9+]/g, '')}`}
-                                onClick={(e) => e.stopPropagation()}
-                                className="w-8 h-8 rounded-lg bg-white/5 text-soft-white/80 flex items-center justify-center border border-white/10 hover:bg-white/10 hover:text-white transition-all active:scale-95"
+                                aria-label={`Call customer at ${order.shippingAddress?.phoneNumber || 'unknown number'}`}
+                                className="min-w-[48px] min-h-[48px] rounded-lg bg-white/5 text-soft-white/80 flex items-center justify-center border border-white/10 hover:bg-white/10 hover:text-white transition-all active:scale-95"
                             >
-                                <Phone className="w-3.5 h-3.5" />
+                                <Phone className="w-5 h-5" aria-hidden="true" />
                             </a>
                             <a
                                 href={`https://wa.me/${order.shippingAddress?.phoneNumber?.replace(/[^0-9]/g, '')}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="w-8 h-8 rounded-lg bg-green-500/10 text-green-500 flex items-center justify-center border border-green-500/20 hover:bg-green-500 hover:text-charcoal transition-all active:scale-95"
+                                aria-label="Message customer on WhatsApp (opens in new tab)"
+                                className="min-w-[48px] min-h-[48px] rounded-lg bg-success/10 text-success flex items-center justify-center border border-success/20 hover:bg-success hover:text-charcoal transition-all active:scale-95"
                             >
-                                <Zap className="w-3.5 h-3.5" />
+                                <Zap className="w-5 h-5" aria-hidden="true" />
                             </a>
                         </div>
                     </div>
@@ -246,23 +247,17 @@ const OrderCard = ({
                                         window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(order.shippingAddress?.address)}&travelmode=driving`, '_blank');
                                     }
                                 }}
-                                className="px-4 py-1.5 rounded-md font-bold transition-all text-gold border border-gold/20 hover:bg-gold/10 active:scale-95 text-[10px] uppercase tracking-widest flex items-center gap-2"
+                                className="min-h-[48px] px-4 py-1.5 rounded-md font-bold transition-all text-gold border border-gold/20 hover:bg-gold/10 active:scale-95 text-[11px] uppercase tracking-widest flex items-center gap-2"
                             >
                                 <Navigation className="w-3 h-3" /> Navigate
                             </button>
                         )}
-                        {order.status === 'READY_FOR_DELIVERY' && (
-                            <button
-                                onClick={(e) => { e.stopPropagation(); /* Future reject logic */ }}
-                                className="px-5 py-2 rounded-md font-bold transition-all text-soft-white/40 border border-white/10 hover:bg-white/5 active:scale-95 text-[10px] uppercase tracking-widest"
-                            >
-                                Reject
-                            </button>
-                        )}
                         <button
+                            type="button"
                             onClick={() => onAction(order._id, action.type)}
                             disabled={actionLoading}
-                            className="btn-gold px-5 py-1.5 flex items-center justify-center gap-2 relative overflow-hidden group/btn text-[10px] shadow-none"
+                            aria-busy={!!actionLoading}
+                            className="btn-gold min-h-[52px] px-5 py-1.5 flex items-center justify-center gap-2 relative overflow-hidden group/btn text-[11px] shadow-none disabled:opacity-60"
                         >
                             {actionLoading ? (
                                 <div className="w-4 h-4 border-2 border-charcoal/30 border-t-charcoal rounded-full animate-spin" />
