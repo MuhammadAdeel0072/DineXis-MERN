@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const asyncHandler = require('express-async-handler');
 const User = require('../models/User');
+const { resolveAccess, isTokenCurrent } = require('../services/accountAccess');
 
 // Protect routes
 const protect = asyncHandler(async (req, res, next) => {
@@ -23,11 +24,19 @@ const protect = asyncHandler(async (req, res, next) => {
         throw new Error('Not authorized, user not found');
       }
 
-      // Deactivated accounts lose access immediately, not at token expiry.
-      if (req.user.isActive === false) {
+      if (!isTokenCurrent(decoded, req.user)) {
+        res.status(401);
+        throw new Error('Not authorized, session has been revoked');
+      }
+
+      // Deactivated, inactive and removed accounts lose access immediately,
+      // not at token expiry.
+      const access = await resolveAccess(req.user);
+      if (!access.allowed) {
         res.status(401);
         throw new Error('Not authorized, account is inactive');
       }
+      req.staffOnLeave = access.onLeave;
 
       next();
     } catch (error) {
@@ -43,6 +52,19 @@ const protect = asyncHandler(async (req, res, next) => {
   }
 });
 
+// Staff on leave may sign in but not do operational work. 403, not 401: the
+// session is still valid and the apps sign the user out on 401.
+const requireOnDuty = (req, res, next) => {
+  if (req.staffOnLeave) {
+    res.status(403);
+    throw new Error('You are on leave. Operational actions are disabled until you return.');
+  }
+  next();
+};
+
+// For role checks made inside a controller rather than by a route guard.
+const isOnDutyAs = (req, ...roles) => !req.staffOnLeave && roles.includes(req.user.role);
+
 // Role-based access (Generic)
 const authorize = (...roles) => {
   return (req, res, next) => {
@@ -50,8 +72,8 @@ const authorize = (...roles) => {
       res.status(403);
       throw new Error(`Role (${req.user?.role}) is not authorized to access this resource`);
     }
-    next();
+    requireOnDuty(req, res, next);
   };
 };
 
-module.exports = { protect, authorize };
+module.exports = { protect, authorize, requireOnDuty, isOnDutyAs };

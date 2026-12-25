@@ -11,11 +11,15 @@ const OTP = require('../models/OTP');
 const Cart = require('../models/Cart');
 const Order = require('../models/Order');
 const LoyaltyTransaction = require('../models/Loyalty');
+const Staff = require('../models/Staff');
+const {
+  changeStaffAccess, loginRoleFor, resolveAccess, revokeTokens, hasAnotherAdmin,
+} = require('../services/accountAccess');
 const { sendOTPEmail } = require('../services/emailService');
 
 // Generate JWT
-const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, {
+const generateToken = (user) => {
+  return jwt.sign({ id: user._id, tv: user.tokenVersion || 0 }, process.env.JWT_SECRET, {
     expiresIn: '30d',
   });
 };
@@ -87,6 +91,18 @@ const sendOTP = asyncHandler(async (req, res) => {
   });
 });
 
+// Both are single database steps, so simultaneous requests can neither use one
+// code twice nor make several wrong guesses count as one.
+const countWrongCode = async (record) => {
+  const updated = await OTP.findOneAndUpdate(
+    { _id: record._id }, { $inc: { attempts: 1 } }, { returnDocument: 'after' }
+  );
+  return updated ? updated.attempts : 5;
+};
+const claimCode = (record) => OTP.findOneAndDelete({
+  _id: record._id, otp: record.otp, attempts: { $lt: 5 }
+});
+
 // @desc    Verify OTP and authenticate
 // @route   POST /api/auth/verify-otp
 // @access  Public
@@ -120,16 +136,16 @@ const verifyOTP = asyncHandler(async (req, res) => {
 
   if (!isMatch) {
     // Increment attempt counter
-    otpRecord.attempts += 1;
-    await otpRecord.save();
-
-    const remaining = 5 - otpRecord.attempts;
+    const remaining = Math.max(0, 5 - (await countWrongCode(otpRecord)));
     res.status(401);
     throw new Error(`Invalid OTP. ${remaining} attempt${remaining !== 1 ? 's' : ''} remaining.`);
   }
 
-  // OTP verified! Delete the record
-  await OTP.deleteOne({ _id: otpRecord._id });
+  // OTP verified! Whoever deletes the record is the one who used it.
+  if (!(await claimCode(otpRecord))) {
+    res.status(401);
+    throw new Error('OTP expired or not found. Please request a new OTP.');
+  }
 
   // Find or create user by email
   let user = await User.findOne({ email: cleanEmail });
@@ -143,14 +159,13 @@ const verifyOTP = asyncHandler(async (req, res) => {
       role: 'customer'
     });
     console.log(`✅ New user auto-registered via OTP: ${cleanEmail}`);
-  } else if (user.isActive === false || user.isOnboarded === false) {
-    // OTP login must not bypass the inactive/not-onboarded gate that
-    // password login enforces (e.g. pending or deactivated staff).
+  } else if (!(await resolveAccess(user)).allowed) {
+    // Same gate as password login: pending, inactive and removed staff.
     res.status(401);
     throw new Error('Your account is not fully setup or is inactive. Please complete onboarding or contact admin.');
   }
 
-  const token = generateToken(user._id);
+  const token = generateToken(user);
 
   res.status(200).json({
     _id: user._id,
@@ -173,11 +188,17 @@ const verifyOTP = asyncHandler(async (req, res) => {
 // 📧 EMAIL AUTH (Admin/Chef/Rider backward compat)
 // ============================
 
-// @desc    Register a new user (email-based — admin/chef/rider)
+// @desc    Register a new customer. Staff accounts are created only by an
+//          admin's invitation (see staffController).
 // @route   POST /api/auth/register
 // @access  Public
 const registerUser = asyncHandler(async (req, res, next) => {
-  const { firstName, lastName, email, password } = req.body;
+  const { firstName, lastName, email, password, role } = req.body;
+
+  if (role !== undefined && role !== 'customer') {
+    res.status(403);
+    throw new Error('Staff accounts are created by invitation only');
+  }
 
   // Validate required fields
   if (!isNonEmptyString(email) || !isNonEmptyString(password)) {
@@ -223,7 +244,7 @@ const registerUser = asyncHandler(async (req, res, next) => {
     console.log(`✅ User created successfully: ${email}`);
 
     if (user) {
-      const token = generateToken(user._id);
+      const token = generateToken(user);
       res.status(201).json({
         _id: user._id,
         firstName: user.firstName,
@@ -273,7 +294,7 @@ const authUser = asyncHandler(async (req, res, next) => {
   }
 
   // Check if account is active and onboarded (for staff)
-  if (!user.isActive || !user.isOnboarded) {
+  if (!(await resolveAccess(user)).allowed) {
     res.status(401);
     throw new Error('Your account is not fully setup or is inactive. Please complete onboarding or contact admin.');
   }
@@ -296,7 +317,7 @@ isPasswordValid = await bcrypt.compare(password, user.password);
   }
 
   if (isPasswordValid) {
-    const token = generateToken(user._id);
+    const token = generateToken(user);
     console.log(`✅ Login successful for ${email}`);
     res.json({
       _id: user._id,
@@ -385,7 +406,7 @@ const updateUserProfile = asyncHandler(async (req, res, next) => {
     favorites: updated.favorites,
     loyaltyPoints: updated.loyaltyPoints,
     loyaltyTier: updated.loyaltyTier,
-    token: generateToken(updated._id),
+    token: generateToken(updated),
   });
 });
 
@@ -445,7 +466,7 @@ const deleteUserAccount = asyncHandler(async (req, res, next) => {
     throw new Error('User ID not found in request');
   }
 
-  try {
+  const deleteData = async () => {
     await Cart.findOneAndDelete({ user: userId });
     await LoyaltyTransaction.deleteMany({ user: userId });
 
@@ -454,12 +475,26 @@ const deleteUserAccount = asyncHandler(async (req, res, next) => {
     }
 
     await User.findByIdAndDelete(userId);
+  };
+
+  try {
+    if (req.user.role === 'admin') {
+      await changeStaffAccess(async () => {
+        if (!(await hasAnotherAdmin(userId))) {
+          throw Object.assign(new Error('The last active administrator account cannot be deleted'), { status: 400 });
+        }
+        await deleteData();
+      });
+    } else {
+      await deleteData();
+    }
 
     res.status(200).json({
       success: true,
       message: 'Account and all associated data successfully deleted'
     });
   } catch (error) {
+    if (error.status) throw error;
     console.error('Error deleting user data:', error);
     res.status(500);
     throw new Error('Failed to delete account. Please try again.');
@@ -525,6 +560,7 @@ const resetPassword = asyncHandler(async (req, res) => {
   user.password = newPassword;
   user.resetPasswordOTP = undefined;
   user.resetPasswordExpires = undefined;
+  revokeTokens(user);
   await user.save();
 
   res.status(200).json({
@@ -572,6 +608,14 @@ const changePassword = asyncHandler(async (req, res) => {
   });
 });
 
+// The staff login role this account may accept right now. The staff record is
+// the authority: once it is removed or Inactive the invitation is void,
+// whichever code the person holds.
+const getInvitedRole = async (user) => {
+  const staff = await Staff.findOne({ email: user.email });
+  return staff && staff.status !== 'Inactive' ? loginRoleFor(staff.role) : null;
+};
+
 // @desc    Verify Staff Onboarding OTP
 // @route   POST /api/auth/staff/verify-otp
 // @access  Public
@@ -586,11 +630,7 @@ const verifyStaffOTP = asyncHandler(async (req, res) => {
   // Lookup by email only, compare in code (injection-safe), count attempts.
   const otpRecord = await OTP.findOne({ email: email.toLowerCase() });
   if (!otpRecord || otpRecord.otp !== otp) {
-    if (otpRecord) {
-      otpRecord.attempts = (otpRecord.attempts || 0) + 1;
-      if (otpRecord.attempts >= 5) await OTP.deleteOne({ _id: otpRecord._id });
-      else await otpRecord.save();
-    }
+    if (otpRecord && (await countWrongCode(otpRecord)) >= 5) await OTP.deleteOne({ _id: otpRecord._id });
     res.status(401);
     throw new Error('Invalid or expired OTP');
   }
@@ -601,9 +641,13 @@ const verifyStaffOTP = asyncHandler(async (req, res) => {
     throw new Error('User account not found');
   }
 
-  if (user.isOnboarded) {
+  if (user.isOnboarded && !user.staffInvitePending) {
     res.status(400);
     throw new Error('Account already setup. Please login normally.');
+  }
+  if (!(await getInvitedRole(user))) {
+    res.status(401);
+    throw new Error('This invitation is no longer valid. Please contact your administrator.');
   }
 
   res.status(200).json({
@@ -629,36 +673,50 @@ const setupStaffPassword = asyncHandler(async (req, res) => {
 
   const otpRecord = await OTP.findOne({ email: email.toLowerCase() });
   if (!otpRecord || otpRecord.otp !== otp) {
-    if (otpRecord) {
-      otpRecord.attempts = (otpRecord.attempts || 0) + 1;
-      if (otpRecord.attempts >= 5) await OTP.deleteOne({ _id: otpRecord._id });
-      else await otpRecord.save();
-    }
+    if (otpRecord && (await countWrongCode(otpRecord)) >= 5) await OTP.deleteOne({ _id: otpRecord._id });
     res.status(401);
     throw new Error('Verification failed. Please try again.');
   }
 
-  const user = await User.findOne({ email: email.toLowerCase() });
-  if (!user) {
-    res.status(404);
-    throw new Error('User not found');
-  }
+  const user = await changeStaffAccess(async () => {
+    // Claimed in the same transaction as the account change: one acceptance
+    // wins, and if anything below fails the code can still be used.
+    if (!(await claimCode(otpRecord))) {
+      res.status(401);
+      throw new Error('Verification failed. Please try again.');
+    }
 
-  // Onboarding only: this endpoint must not reset an already-setup
-  // account's password or reactivate a deactivated account.
-  if (user.isOnboarded) {
-    res.status(400);
-    throw new Error('Account already setup. Please login normally.');
-  }
+    const user = await User.findOne({ email: email.toLowerCase() });
+    if (!user) {
+      res.status(404);
+      throw new Error('User not found');
+    }
 
-  user.password = password;
-  user.isOnboarded = true;
-  user.isActive = true;
-  await user.save();
+    // Onboarding only: this endpoint must not reset an already-setup
+    // account's password or reactivate a deactivated account.
+    if (user.isOnboarded && !user.staffInvitePending) {
+      res.status(400);
+      throw new Error('Account already setup. Please login normally.');
+    }
+    const invitedRole = await getInvitedRole(user);
+    if (!invitedRole) {
+      res.status(401);
+      throw new Error('This invitation is no longer valid. Please contact your administrator.');
+    }
 
-  await OTP.deleteOne({ _id: otpRecord._id });
+    // The new password replaces any earlier one, and tokens issued before
+    // acceptance must not gain the staff role.
+    user.password = password;
+    user.role = invitedRole;
+    user.staffInvitePending = false;
+    revokeTokens(user);
+    user.isOnboarded = true;
+    user.isActive = true;
+    await user.save();
+    return user;
+  });
 
-  const token = generateToken(user._id);
+  const token = generateToken(user);
 
   res.status(200).json({
     success: true,

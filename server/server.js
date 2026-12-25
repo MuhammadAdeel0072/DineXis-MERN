@@ -125,9 +125,9 @@ app.use('/api/auth', authRoutes);
 // Alias: admin UserManagement calls GET /api/users; canonical route is
 // GET /api/admin/users. Same admin-only handler either way.
 const { protect: protectRoute } = require('./middleware/authMiddleware');
-const { onlyAdmin: onlyAdminRoute } = require('./middleware/adminMiddleware');
+const { accountAdmin: accountAdminRoute } = require('./middleware/adminMiddleware');
 const { getAllUsers: getAllUsersHandler } = require('./controllers/adminController');
-app.get('/api/users', protectRoute, onlyAdminRoute, getAllUsersHandler);
+app.get('/api/users', protectRoute, accountAdminRoute, getAllUsersHandler);
 app.use('/api/cart', cartRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/analytics', analyticsRoutes);

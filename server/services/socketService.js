@@ -2,6 +2,7 @@
 const socketIO = require('socket.io');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { resolveAccess, isTokenCurrent } = require('./accountAccess');
 
 let io;
 
@@ -37,11 +38,13 @@ const authenticateSocket = async (socket, next) => {
   }
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id).select('role isActive').lean();
-    if (!user || user.isActive === false) {
+    const user = await User.findById(decoded.id).select('email role isActive isOnboarded tokenVersion').lean();
+    const access = await resolveAccess(user);
+    if (!access.allowed || !isTokenCurrent(decoded, user)) {
       return next(new Error('Not authorized'));
     }
-    socket.data.user = { id: user._id.toString(), role: user.role };
+    // On leave: personal events only, no staff rooms or staff actions.
+    socket.data.user = { id: user._id.toString(), role: access.onLeave ? null : user.role };
     return next();
   } catch (error) {
     return next(new Error('Not authorized, token failed'));
@@ -151,4 +154,12 @@ const emitEvent = (room, event, data) => {
   }
 };
 
-module.exports = { init, getIO, emitEvent };
+/**
+ * Drop a user's live connections after their access changes. Every signed-in
+ * socket joins a room named after its user id.
+ */
+const disconnectUser = (userId) => {
+  if (io) io.in(userId.toString()).disconnectSockets(true);
+};
+
+module.exports = { init, getIO, emitEvent, disconnectUser };

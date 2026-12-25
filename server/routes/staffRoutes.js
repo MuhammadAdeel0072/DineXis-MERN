@@ -15,16 +15,18 @@ const {
   updatePerformance
 } = require('../controllers/staffController');
 const { protect } = require('../middleware/authMiddleware');
-const { onlyAdmin } = require('../middleware/adminMiddleware');
+const { onlyAdmin, accountAdmin } = require('../middleware/adminMiddleware');
 
-// All routes require admin authentication
-router.use(protect, onlyAdmin);
+// All routes require admin authentication. Managing staff accounts stays
+// available to an admin on leave; attendance, salary, shifts and performance
+// are operational (onlyAdmin).
+router.use(protect, accountAdmin);
 
 // Dashboard stats (must be before /:id routes)
 router.get('/dashboard/stats', getStaffStats);
 
 // Bulk attendance
-router.post('/attendance/bulk', bulkMarkAttendance);
+router.post('/attendance/bulk', onlyAdmin, bulkMarkAttendance);
 
 // CRUD
 router.route('/')
@@ -37,16 +39,16 @@ router.route('/:id')
   .delete(deleteStaff);
 
 // Attendance
-router.post('/:id/attendance', markAttendance);
-router.get('/:id/attendance', getAttendance);
+router.post('/:id/attendance', onlyAdmin, markAttendance);
+router.get('/:id/attendance', onlyAdmin, getAttendance);
 
 // Salary
-router.put('/:id/salary', updateSalary);
+router.put('/:id/salary', onlyAdmin, updateSalary);
 
 // Shifts
-router.put('/:id/shifts', updateShifts);
+router.put('/:id/shifts', onlyAdmin, updateShifts);
 
 // Performance
-router.put('/:id/performance', updatePerformance);
+router.put('/:id/performance', onlyAdmin, updatePerformance);
 
 module.exports = router;

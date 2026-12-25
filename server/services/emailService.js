@@ -17,6 +17,12 @@ const createTransporter = () => {
 };
 
 const sendOTPEmail = async (email, otp) => {
+  // Not configured (e.g. local development): do not contact the mail server.
+  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+    console.warn('Email is not configured: set EMAIL_USER and EMAIL_PASS to send codes');
+    return false;
+  }
+
   const transporter = createTransporter();
 
   try {

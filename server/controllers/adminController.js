@@ -3,6 +3,9 @@ const User = require('../models/User');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const Reservation = require('../models/Reservation');
+const Staff = require('../models/Staff');
+const { changeStaffAccess, revokeTokens, hasAnotherAdmin } = require('../services/accountAccess');
+const { disconnectUser } = require('../services/socketService');
 
 // @desc    Get dashboard statistics
 // @route   GET /api/admin/stats
@@ -98,16 +101,41 @@ const updateUserRole = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error('You cannot remove your own admin role');
   }
-  const user = await User.findById(req.params.id);
+  const changedUser = await changeStaffAccess(async () => {
+    const user = await User.findById(req.params.id);
 
-  if (user) {
-    user.role = role;
-    await user.save();
-    res.json({ message: `User role updated to ${role}` });
-  } else {
+    if (user) {
+      // Becoming staff needs proof that the person owns the mailbox.
+      if (user.role === 'customer' && role !== 'customer') {
+        res.status(400);
+        throw new Error('Add this person under Staff to send them an invitation');
+      }
+      if (user.role === 'admin' && role !== 'admin' && !(await hasAnotherAdmin(user._id))) {
+        res.status(400);
+        throw new Error('The last active administrator cannot be changed');
+      }
+      if (user.role !== role) {
+        user.role = role;
+        user.staffInvitePending = false;
+        revokeTokens(user);
+        await user.save();
+
+        // Keep the staff record in step with the login.
+        const staff = role === 'customer' ? null : await Staff.findOne({ email: user.email });
+        if (staff) {
+          staff.role = role[0].toUpperCase() + role.slice(1);
+          await staff.save();
+        }
+        return user._id;
+      }
+      return null;
+    }
     res.status(404);
     throw new Error('User not found');
-  }
+  });
+
+  if (changedUser) disconnectUser(changedUser);
+  res.json({ message: `User role updated to ${role}` });
 });
 
 const Subscription = require('../models/Subscription');

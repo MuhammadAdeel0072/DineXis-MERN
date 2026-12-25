@@ -1,9 +1,80 @@
 const Staff = require('../models/Staff');
 const User = require('../models/User');
 const OTP = require('../models/OTP');
-const { emitEvent } = require('../services/socketService');
+const { emitEvent, disconnectUser } = require('../services/socketService');
 const { sendOTPEmail } = require('../services/emailService');
 const crypto = require('crypto');
+const {
+  changeStaffAccess, loginRoleFor, findStaffRecord, resolveAccess, revokeTokens, hasAnotherAdmin,
+} = require('../services/accountAccess');
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
+const notFound = () => Object.assign(new Error('Staff member not found'), { status: 404 });
+
+const sendError = (res, error) => {
+  if (error.status) return res.status(error.status).json({ message: error.message });
+  if (error.name === 'ValidationError' || error.name === 'CastError') {
+    return res.status(400).json({ message: 'Invalid staff details' });
+  }
+  if (error.code === 11000) {
+    return res.status(400).json({ message: 'This email is already in use' });
+  }
+  console.error(error);
+  return res.status(500).json({ message: 'Server error' });
+};
+
+// Someone must always be able to manage accounts, and an admin must not lock
+// themselves out by accident.
+const assertAdminCanLoseAccess = async (req, user) => {
+  if (user._id.toString() === req.user._id.toString()) {
+    throw badRequest('You cannot remove, deactivate or change the role or email of your own admin login');
+  }
+  if (!(await hasAnotherAdmin(user._id))) {
+    throw badRequest('The last active administrator cannot be removed or deactivated');
+  }
+};
+
+/**
+ * Record that a login is waiting for its owner to accept. Nothing is granted
+ * here: the role and password are set only in setupStaffPassword.
+ */
+const prepareInvitation = async ({ user, name, email, phone, loginRole }) => {
+  if (!user) {
+    await User.create({
+      firstName: name.split(' ')[0] || 'Staff',
+      lastName: name.split(' ').slice(1).join(' ') || '',
+      email,
+      phone,
+      role: loginRole,
+      isOnboarded: false,
+      isActive: false,
+      staffInvitePending: true
+    });
+    return;
+  }
+
+  user.staffInvitePending = true;
+  if (user.role !== 'customer') {
+    // A returning or re-addressed staff login: old credentials stop working.
+    user.email = email;
+    user.role = loginRole;
+    user.isOnboarded = false;
+    user.isActive = false;
+    user.password = undefined;
+    revokeTokens(user);
+  }
+  // An existing customer keeps using their account normally until they accept.
+  await user.save();
+};
+
+const sendInvitation = async (email) => {
+  const otp = crypto.randomInt(100000, 1000000).toString();
+  await OTP.deleteMany({ email });
+  await OTP.create({ email, otp });
+  return sendOTPEmail(email, otp);
+};
 
 // @desc    Get all staff members
 // @route   GET /api/staff
@@ -166,7 +237,7 @@ const getStaffStats = async (req, res) => {
   }
 };
 
-// @desc    Create new staff member with unified onboarding
+// @desc    Create new staff member, or bring back a removed one
 // @route   POST /api/staff
 // @access  Private/Admin
 const createStaff = async (req, res) => {
@@ -174,63 +245,16 @@ const createStaff = async (req, res) => {
     const { name, email, phone, role, salary, status, joiningDate, shifts } = req.body;
 
     if (typeof name !== 'string' || !name.trim()
-        || typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+        || typeof email !== 'string' || !EMAIL_PATTERN.test(email)
         || typeof role !== 'string' || !role.trim()) {
       return res.status(400).json({ message: 'Name, a valid email and role are required' });
     }
-    // Only these staff roles get a login account; Waiter/Manager/Cashier
-    // are staff records only (User.role enum has no such values, so
-    // creating a User for them always failed validation).
-    const loginRole = ['chef', 'rider', 'admin'].includes(role.toLowerCase())
-      ? role.toLowerCase() : null;
+    const cleanEmail = email.toLowerCase();
+    const loginRole = loginRoleFor(role);
 
-    // 1. Check if email already exists in Staff records
-    const staffExists = await Staff.findOne({ email: email.toLowerCase(), isDeleted: { $ne: true } });
-    if (staffExists) {
-      return res.status(400).json({ message: 'A staff member with this email already exists' });
-    }
-
-    // 2. Check if a User account already exists with this email
-    let user = await User.findOne({ email: email.toLowerCase() });
-    let requiresOnboarding = false;
-
-    if (user && loginRole) {
-      // Existing user: Link role and update status
-      user.role = loginRole;
-      user.isOnboarded = true; // They already have an account
-      user.isActive = true;
-      await user.save();
-      console.log(`🔗 Existing user ${email} linked to staff role: ${role}`);
-    } else if (!user && loginRole) {
-      // New user: Create pending account and send OTP
-      user = await User.create({
-        firstName: name.split(' ')[0] || 'Staff',
-        lastName: name.split(' ').slice(1).join(' ') || '',
-        email: email.toLowerCase(),
-        phone: phone,
-        role: loginRole,
-        isOnboarded: false,
-        isActive: false
-      });
-      
-      requiresOnboarding = true;
-      
-      // Generate OTP
-      const otpCode = crypto.randomInt(100000, 1000000).toString();
-      await OTP.deleteMany({ email: email.toLowerCase() });
-      await OTP.create({
-        email: email.toLowerCase(),
-        otp: otpCode
-      });
-
-      // Send OTP (Mock/Email fallback)
-      await sendOTPEmail(email.toLowerCase(), otpCode);
-    }
-
-    // 3. Create the Staff management record
-    const staffMember = await Staff.create({
+    const draft = new Staff({
       name,
-      email: email.toLowerCase(),
+      email: cleanEmail,
       phone,
       role,
       salary: { base: salary || 0, bonus: 0, deductions: 0, isPaid: false },
@@ -240,23 +264,82 @@ const createStaff = async (req, res) => {
       attendance: [],
       performance: { ordersCompleted: 0, avgPrepTime: 0, deliveryTime: 0, deliveriesCompleted: 0, rating: 0 }
     });
+    await draft.validate(); // before any account is touched
+
+    const { staffMember, requiresOnboarding, disconnect } = await changeStaffAccess(async () => {
+      const record = await findStaffRecord(cleanEmail);
+      if (record && !record.isDeleted) {
+        throw badRequest('A staff member with this email already exists');
+      }
+
+      const user = await User.findOne({ email: cleanEmail });
+      const hasStaffLogin = Boolean(user && user.role !== 'customer');
+      const loginWorks = hasStaffLogin && (await resolveAccess(user)).allowed;
+      if (loginWorks && user.role !== loginRole) {
+        throw badRequest(`This email already has ${user.role} access. Add them with that role.`);
+      }
+      if (loginWorks && user.role === 'admin' && draft.status === 'Inactive') {
+        await assertAdminCanLoseAccess(req, user);
+      }
+
+      // The login is locked before the staff record becomes live again, so a
+      // failure at any point leaves the person without access.
+      const requiresOnboarding = Boolean(loginRole) && !loginWorks;
+      if (requiresOnboarding) {
+        await prepareInvitation({ user, name, email: cleanEmail, phone, loginRole });
+      } else if (hasStaffLogin && !loginWorks) {
+        user.isActive = false;
+        user.staffInvitePending = false;
+        revokeTokens(user);
+        await user.save();
+      }
+
+      let staffMember = draft;
+      if (record) {
+        // Same person, same record: attendance and history are kept.
+        const restored = await Staff.updateOne(
+          { _id: record._id, isDeleted: true },
+          {
+            $set: {
+              name,
+              phone,
+              role,
+              status: draft.status,
+              joiningDate: draft.joiningDate,
+              isDeleted: false,
+              ...(salary !== undefined && { 'salary.base': salary || 0 }),
+              ...(shifts !== undefined && { shifts })
+            }
+          },
+          { runValidators: true }
+        );
+        if (restored.matchedCount === 0) {
+          throw badRequest('A staff member with this email already exists');
+        }
+        staffMember = await Staff.findOne({ _id: record._id });
+      } else {
+        await draft.save();
+      }
+
+      return { staffMember, requiresOnboarding, disconnect: hasStaffLogin && !loginWorks && user._id };
+    });
+
+    if (disconnect) disconnectUser(disconnect);
+    const emailSent = requiresOnboarding ? await sendInvitation(cleanEmail) : false;
 
     emitEvent('admin', 'staffUpdate', { type: 'created', staff: staffMember });
 
-    res.status(201).json({
-      success: true,
-      message: requiresOnboarding
+    let message = 'Staff created.';
+    if (requiresOnboarding) {
+      message = emailSent
         ? 'Staff created. OTP sent to email for onboarding.'
-        : loginRole
-          ? 'Existing account linked successfully. Staff can login normally.'
-          : 'Staff created.',
-      staff: staffMember,
-      requiresOnboarding
-    });
+        : 'Staff created, but the invitation email could not be sent.';
+    } else if (loginRole) {
+      message = 'Existing account linked successfully. Staff can login normally.';
+    }
+    res.status(201).json({ success: true, message, staff: staffMember, requiresOnboarding });
   } catch (error) {
-    console.error('❌ Create Staff Error:', error.message);
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    sendError(res, error);
   }
 };
 
@@ -272,60 +355,133 @@ const getStaffById = async (req, res) => {
   }
 };
 
-// PUT /staff/:id — Update staff member
+// PUT /staff/:id — Update staff member and keep their login in step
 const updateStaff = async (req, res) => {
   try {
-    const staff = await Staff.findOne({ _id: req.params.id, isDeleted: { $ne: true } });
-    if (!staff) return res.status(404).json({ message: 'Staff member not found' });
-
     const { name, email, phone, role, status, joiningDate } = req.body;
-    if (name) staff.name = name;
-    if (email) staff.email = email;
-    if (phone) staff.phone = phone;
-    if (role) staff.role = role;
-    if (status) {
-      const oldStatus = staff.status;
-      staff.status = status;
-      if (oldStatus !== status) {
-        emitEvent('admin', 'staffStatusChange', { staffId: staff._id, name: staff.name, oldStatus, newStatus: status });
-      }
+    if (email && (typeof email !== 'string' || !EMAIL_PATTERN.test(email))) {
+      throw badRequest('A valid email is required');
     }
-    if (joiningDate) staff.joiningDate = joiningDate;
 
-    await staff.save();
+    const { staff, old, statusChanged, needsInvitation, disconnect } = await changeStaffAccess(async () => {
+      const staff = await Staff.findOne({ _id: req.params.id, isDeleted: { $ne: true } });
+      if (!staff) throw notFound();
+      const old = { email: staff.email, role: staff.role, status: staff.status };
+
+      if (name) staff.name = name;
+      if (email) staff.email = email.toLowerCase();
+      if (phone) staff.phone = phone;
+      if (role) staff.role = role;
+      if (status) staff.status = status;
+      if (joiningDate) staff.joiningDate = joiningDate;
+      await staff.validate(); // before any account is touched
+
+      const emailChanged = staff.email !== old.email;
+      const roleChanged = staff.role !== old.role;
+      const statusChanged = staff.status !== old.status;
+      const deactivated = statusChanged && staff.status === 'Inactive';
+      const loginRole = loginRoleFor(staff.role);
+
+      if (emailChanged
+          && ((await findStaffRecord(staff.email)) || (await User.findOne({ email: staff.email })))) {
+        throw badRequest('This email is already in use');
+      }
+
+      const user = await User.findOne({ email: old.email });
+      const hasStaffLogin = Boolean(user && user.role !== 'customer');
+      if (hasStaffLogin && user.role === 'admin'
+          && (emailChanged || deactivated || (roleChanged && loginRole !== 'admin'))) {
+        await assertAdminCanLoseAccess(req, user);
+      }
+
+      // A new address, or a first login role, must be accepted from the mailbox.
+      const gainsLogin = roleChanged && !loginRoleFor(old.role)
+        && !(hasStaffLogin && user.isActive !== false);
+      const needsInvitation = Boolean(loginRole) && (emailChanged || gainsLogin);
+
+      if (user && !hasStaffLogin && user.staffInvitePending && (emailChanged || !loginRole)) {
+        user.staffInvitePending = false; // the customer account itself is untouched
+        await user.save();
+      }
+      if (needsInvitation) {
+        await prepareInvitation({
+          user: emailChanged && !hasStaffLogin ? null : user,
+          name: staff.name,
+          email: staff.email,
+          phone: staff.phone,
+          loginRole
+        });
+      } else if (hasStaffLogin && (roleChanged || deactivated)) {
+        if (roleChanged && loginRole) {
+          user.role = loginRole;
+        } else if (roleChanged) {
+          // Moved to a role without a login: only the staff access ends.
+          user.staffInvitePending = false;
+          if (user.isOnboarded) user.role = 'customer';
+        }
+        revokeTokens(user);
+        await user.save();
+      }
+
+      await staff.save();
+      return {
+        staff,
+        old,
+        statusChanged,
+        needsInvitation,
+        disconnect: hasStaffLogin && (roleChanged || statusChanged || emailChanged) && user._id
+      };
+    });
+
+    if (disconnect) disconnectUser(disconnect);
+    if (needsInvitation) await sendInvitation(staff.email);
+
+    if (statusChanged) {
+      emitEvent('admin', 'staffStatusChange', { staffId: staff._id, name: staff.name, oldStatus: old.status, newStatus: staff.status });
+    }
     emitEvent('admin', 'staffUpdate', { type: 'updated', staff });
 
     res.json(staff);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    sendError(res, error);
   }
 };
 
 // DELETE /staff/:id — Soft delete
 const deleteStaff = async (req, res) => {
   try {
-    const staff = await Staff.findOne({ _id: req.params.id, isDeleted: { $ne: true } });
-    if (!staff) return res.status(404).json({ message: 'Staff member not found' });
+    const { staff, disconnect } = await changeStaffAccess(async () => {
+      const staff = await Staff.findOne({ _id: req.params.id, isDeleted: { $ne: true } });
+      if (!staff) throw notFound();
 
-    staff.isDeleted = true;
-    await staff.save();
+      const user = await User.findOne({ email: staff.email });
+      const hasStaffLogin = Boolean(user && user.role !== 'customer');
+      if (hasStaffLogin && user.role === 'admin') await assertAdminCanLoseAccess(req, user);
 
-    // Revoke the linked login account too, otherwise removed staff keep
-    // signing in. Never deactivate yourself or another admin this way.
-    const linkedUser = await User.findOne({ email: staff.email?.toLowerCase() });
-    if (linkedUser && linkedUser.role !== 'admin'
-        && linkedUser._id.toString() !== req.user._id.toString()) {
-      linkedUser.isActive = false;
-      await linkedUser.save();
-    }
+      // From this save on, resolveAccess refuses the login and any invitation.
+      staff.isDeleted = true;
+      await staff.save();
+
+      if (user && (hasStaffLogin || user.staffInvitePending)) {
+        user.staffInvitePending = false;
+        // Customers who were only invited, or worked without a staff login,
+        // keep their customer account.
+        if (hasStaffLogin) {
+          user.isActive = false;
+          revokeTokens(user);
+        }
+        await user.save();
+        await OTP.deleteMany({ email: staff.email });
+      }
+      return { staff, disconnect: hasStaffLogin && user._id };
+    });
+    if (disconnect) disconnectUser(disconnect);
 
     emitEvent('admin', 'staffUpdate', { type: 'deleted', staffId: staff._id, name: staff.name });
 
     res.json({ message: 'Staff member removed successfully' });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    sendError(res, error);
   }
 };
 

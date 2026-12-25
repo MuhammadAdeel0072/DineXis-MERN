@@ -33,6 +33,7 @@ const promoteUser = async () => {
     }
 
     user.role = role;
+    user.tokenVersion = (user.tokenVersion || 0) + 1; // sign out older sessions
     await user.save();
 
     console.log(`\n✅ SUCCESS: User ${email} is now a(n) [${role}]`);

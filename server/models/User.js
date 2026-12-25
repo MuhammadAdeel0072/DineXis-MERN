@@ -58,6 +58,10 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: true
     },
+    // True while a staff invitation waits for the mailbox owner to accept it.
+    staffInvitePending: { type: Boolean, default: false },
+    // Embedded in every JWT; raising it invalidates all earlier tokens.
+    tokenVersion: { type: Number, default: 0 },
     resetPasswordOTP: { type: String },
     resetPasswordExpires: { type: Date }
 }, {

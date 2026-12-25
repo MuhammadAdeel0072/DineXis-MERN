@@ -12,6 +12,7 @@ const { awardPoints } = require('../services/LoyaltyService');
 const Transaction = require('../models/Transaction');
 const { priceOrderItems, computeOrderTotals } = require('../services/pricingService');
 const asyncHandler = require('express-async-handler');
+const { isOnDutyAs } = require('../middleware/authMiddleware');
 
 // @desc    Create new order
 // @route   POST /api/orders
@@ -112,7 +113,7 @@ const getOrderReceipt = asyncHandler(async (req, res) => {
   const order = await Order.findById(req.params.id).populate('user', 'firstName lastName email').lean();
 
   const ownerId = order?.user?._id?.toString();
-  if (order && (ownerId === req.user._id.toString() || req.user.role === 'admin')) {
+  if (order && (ownerId === req.user._id.toString() || isOnDutyAs(req, 'admin'))) {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename=receipt-${order.orderNumber}.pdf`);
     generateReceipt(order, res);
@@ -132,8 +133,8 @@ const getOrderById = asyncHandler(async (req, res) => {
     .lean();
 
   const ownerId = order?.user?._id?.toString();
-  const isAssignedRider = order?.rider?._id?.toString() === req.user._id.toString();
-  if (order && (ownerId === req.user._id.toString() || req.user.role === 'admin' || req.user.role === 'chef' || isAssignedRider)) {
+  const isAssignedRider = isOnDutyAs(req, 'rider', 'admin') && order?.rider?._id?.toString() === req.user._id.toString();
+  if (order && (ownerId === req.user._id.toString() || isOnDutyAs(req, 'admin', 'chef') || isAssignedRider)) {
     // Return a clean structure for the tracking system
     res.json({
       orderId: order._id,
