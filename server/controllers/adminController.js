@@ -6,6 +6,9 @@ const Reservation = require('../models/Reservation');
 const Staff = require('../models/Staff');
 const { changeStaffAccess, revokeTokens, hasAnotherAdmin } = require('../services/accountAccess');
 const { disconnectUser } = require('../services/socketService');
+const { salesFigures } = require('../services/salesService');
+const { getSettings } = require('../services/settingsService');
+const { businessDate, dayStart } = require('../services/businessDay');
 
 // @desc    Get dashboard statistics
 // @route   GET /api/admin/stats
@@ -22,11 +25,11 @@ const getAdminStats = asyncHandler(async (req, res) => {
     .populate('user', 'firstName lastName')
     .lean();
 
-  const totalRevenueResult = await Order.aggregate([
-    { $match: { isPaid: true } },
-    { $group: { _id: null, total: { $sum: { $subtract: ['$totalPrice', { $ifNull: ['$taxPrice', 0] }] } } } }
-  ]);
-  const totalRevenue = totalRevenueResult.length > 0 ? totalRevenueResult[0].total : 0;
+  const totalRevenue = (await salesFigures()).net;
+  const settings = await getSettings();
+  const today = dayStart(businessDate(new Date(), settings), settings);
+  const ordersToday = await Order.countDocuments({ createdAt: { $gte: today }, status: { $ne: 'CANCELLED' } });
+  const salesToday = (await salesFigures({ start: today })).net;
 
   // Get order statistics
   const orderStatsResult = await Order.aggregate([
@@ -67,6 +70,8 @@ const getAdminStats = asyncHandler(async (req, res) => {
     totalReservations,
     totalRevenue,
     totalSales: totalRevenue, // Alias for frontend compatibility
+    ordersToday,
+    salesToday,
     recentOrders,
     orderStats: orderStatsResult,
     popularItems: popularItemsResult,

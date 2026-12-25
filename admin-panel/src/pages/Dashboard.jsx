@@ -86,10 +86,10 @@ const Dashboard = () => {
   };
 
   const mainCards = [
-    { title: 'Total Revenue', value: `Rs. ${((stats?.totalSales || 0) + (stats?.subscriptionStats?.revenue || 0)).toLocaleString()}`, icon: DollarSign, color: 'text-gold' },
+    { title: 'Sales Today', value: `Rs. ${(stats?.salesToday || 0).toLocaleString()}`, icon: DollarSign, color: 'text-gold' },
+    { title: 'Total Sales', value: `Rs. ${(stats?.totalSales || 0).toLocaleString()}`, icon: DollarSign, color: 'text-gold' },
     { title: 'Total Users', value: stats?.totalUsers || 0, icon: Users, color: 'text-blue-400' },
-    { title: 'Active Plans', value: stats?.subscriptionStats?.active || 0, icon: Calendar, color: 'text-green-400' },
-    { title: 'Orders Today', value: stats?.orderStats?.find(s => s._id === 'placed')?.count || 0, icon: ShoppingBag, color: 'text-orange-400' },
+    { title: 'Orders Today', value: stats?.ordersToday || 0, icon: ShoppingBag, color: 'text-orange-400' },
   ];
 
   const subCards = [

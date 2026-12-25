@@ -4,6 +4,7 @@ const { emitEvent } = require('./socketService');
 const { runInTransaction } = require('./transaction');
 const { nextNumber } = require('./numberService');
 const { httpError } = require('./httpError');
+const { assertPaidBefore } = require('./paymentRules');
 const { takeStock, releaseStock, announceStock } = require('./inventoryService');
 const { isDelivery, canMove, statusText, NOT_STARTED } = require('./orderRules');
 
@@ -16,9 +17,10 @@ const isDuplicateOf = (error, field) => error.code === 11000 && Boolean(error.ke
 /**
  * Save a new order. `fields` are already validated and priced. Sending the
  * same `requestId` again (a double tap, or a retry after a lost reply) returns
- * the first order instead of creating another.
+ * the first order instead of creating another. `within(order)` makes further
+ * changes in the same transaction, such as recording a payment.
  */
-const createOrder = async (fields, { actor, requestId } = {}) => {
+const createOrder = async (fields, { actor, requestId, within } = {}) => {
   const requestKey = cleanText(requestId, 100) ? `${actor._id}:${cleanText(requestId, 100)}` : undefined;
   const existing = () => (requestKey ? Order.findOne({ requestKey }) : null);
 
@@ -38,12 +40,16 @@ const createOrder = async (fields, { actor, requestId } = {}) => {
         });
         await draft.save();
         await takeStock(draft, { actor });
+        await within?.(draft);
+        if (draft.isModified()) await draft.save();
         return draft;
       });
       announceStock(productsOf(order));
       return { order, created: true };
     } catch (error) {
-      if (isDuplicateOf(error, 'requestKey')) return { order: await existing(), created: false };
+      // The same checkout arrived twice at once and the other one was first.
+      const other = await existing();
+      if (other) return { order: other, created: false };
       // Old orders have random numbers in the same format: skip those in use.
       if (!isDuplicateOf(error, 'orderNumber')) throw error;
     }
@@ -95,6 +101,7 @@ const moveOrder = async (order, to, { actor, reason, oneItem } = {}) => {
   if (!canMove(order, to)) {
     throw httpError(409, `An order that is ${statusText(order.status)} cannot be changed to ${statusText(to)}`);
   }
+  assertPaidBefore(order, to);
   const now = new Date();
   const from = order.status;
   order.status = to;

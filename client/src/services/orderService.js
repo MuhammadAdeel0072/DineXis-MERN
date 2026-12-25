@@ -30,6 +30,12 @@ export const cancelOrder = async (id, reason) => {
   return response.data;
 };
 
+// After staff could not find a transfer, or to correct its reference.
+export const sendPaymentReference = async (id, reference) => {
+  const response = await apiClient.put(`/payments/orders/${id}/reference`, { reference });
+  return response.data;
+};
+
 export const createPaymentIntent = async (amount) => {
   const response = await apiClient.post('/orders/payment-intent', { amount });
   return response.data;

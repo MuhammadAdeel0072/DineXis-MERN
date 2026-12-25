@@ -145,10 +145,11 @@ const ReportManagement = () => {
                 return (
                     <div className="space-y-6 md:space-y-10">
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                            <KPI data={reportData.totalSales} label="Total Sales" format="Rs. " color="text-emerald-400" />
-                            <KPI data={reportData.orderCount} label="Orders" color="text-gold" />
-                            <KPI data={Object.keys(reportData.paymentBreakdown || {}).length} label="Payment Methods" color="text-blue-400" />
+                            <KPI data={reportData.totalSales} label="Sales" format="Rs. " color="text-emerald-400" />
+                            <KPI data={reportData.refunds} label="Refunds" format="Rs. " color="text-crimson" />
+                            <KPI data={reportData.orderCount} label="Orders placed" color="text-gold" />
                         </div>
+                        <p className="text-sm text-muted">Sales are payments received in this period, less tax (Rs. {(reportData.tax || 0).toLocaleString()}) and refunds. Unpaid orders are listed but not counted.</p>
 
                         {/* Payment Breakdown */}
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -156,7 +157,7 @@ const ReportManagement = () => {
                                 <div key={method} className="bg-white/5 border border-white/5 p-4 rounded-2xl flex justify-between items-center gap-3 min-w-0">
                                     <div className="space-y-1 min-w-0">
                                         <p className="text-xs uppercase font-black text-muted break-words">{method}</p>
-                                        <p className="text-sm font-bold text-soft-white">{stats.count} Orders</p>
+                                        <p className="text-sm font-bold text-soft-white">{stats.count} {stats.count === 1 ? 'payment' : 'payments'}</p>
                                     </div>
                                     <div className="text-right shrink-0">
                                         <p className="text-xs font-bold text-emerald-400 break-words">Rs. {stats.total.toLocaleString()}</p>
@@ -167,7 +168,7 @@ const ReportManagement = () => {
 
                         <Table
                             headers={['Order ID', 'Date', 'Customer', 'Amount', 'Method', 'Status']}
-                            rows={Array.isArray(reportData.orders) ? reportData.orders.map(o => [o.orderNumber, new Date(o.createdAt).toLocaleDateString(), o.customerName || 'Guest', `Rs. ${o.totalPrice}`, o.paymentMethod, o.isPaid ? 'Paid' : 'Pending']) : []}
+                            rows={Array.isArray(reportData.orders) ? reportData.orders.map(o => [o.orderNumber, new Date(o.createdAt).toLocaleDateString(), o.customerName || 'Guest', `Rs. ${o.totalPrice}`, o.paymentMethod, o.status === 'CANCELLED' ? 'Cancelled' : o.refundedAmount > 0 ? 'Refunded' : o.isPaid ? 'Paid' : 'Not paid']) : []}
                         />
                     </div>
                 );
@@ -191,10 +192,11 @@ const ReportManagement = () => {
                 return (
                     <div className="space-y-6 md:space-y-10">
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                            <KPI data={reportData.totalIncome} label="Income" format="Rs. " color="text-emerald-400" />
+                            <KPI data={reportData.totalIncome} label="Sales" format="Rs. " color="text-emerald-400" />
                             <KPI data={reportData.totalExpenses} label="Expenses" format="Rs. " color="text-crimson" />
-                            <KPI data={reportData.netProfit} label="Profit" format="Rs. " color="text-gold" />
+                            <KPI data={reportData.netProfit} label="Sales less expenses" format="Rs. " color="text-gold" />
                         </div>
+                        <p className="text-sm text-muted">{reportData.note}</p>
                         <Table
                             headers={['Title', 'Category', 'Amount', 'Date']}
                             rows={Array.isArray(reportData.expenseItems) ? reportData.expenseItems.map(e => [e.title, e.category, `Rs. ${e.amount}`, new Date(e.date).toLocaleDateString()]) : []}
@@ -208,12 +210,13 @@ const ReportManagement = () => {
                             <KPI data={reportData.totalOrders} label="Orders" />
                             <KPI data={reportData.totalSales} label="Sales" format="Rs. " color="text-emerald-400" />
                             <KPI data={reportData.totalExpenses} label="Expenses" format="Rs. " color="text-crimson" />
-                            <KPI data={reportData.finalProfit} label="Profit" format="Rs. " color="text-gold" />
+                            <KPI data={reportData.finalProfit} label="Sales less expenses" format="Rs. " color="text-gold" />
                         </div>
+                        <p className="text-sm text-muted">{reportData.note}</p>
                         <Table
                             headers={['Ref Name', 'Amount', 'Type']}
                             rows={[
-                                ...(Array.isArray(reportData.orders) ? reportData.orders.map(o => [o.number, `Rs. ${o.amount}`, 'Income']) : []),
+                                ...(Array.isArray(reportData.orders) ? reportData.orders.map(o => [o.number, `Rs. ${o.amount}`, { PAID: 'Paid order', CANCELLED: 'Cancelled order' }[o.status] || 'Unpaid order']) : []),
                                 ...(Array.isArray(reportData.expenses) ? reportData.expenses.map(e => [e.title, `Rs. ${e.amount}`, 'Expense']) : [])
                             ]}
                         />

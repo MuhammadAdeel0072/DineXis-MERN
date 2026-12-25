@@ -1,7 +1,9 @@
 const asyncHandler = require('express-async-handler');
 const Order = require('../models/Order');
 const { emitEvent } = require('../services/socketService');
-const { transitionOrder, sameId } = require('../services/orderService');
+const { transitionOrder, changeOrder, announceUpdate, sameId } = require('../services/orderService');
+const { recordCash } = require('../services/paymentRecordService');
+const { isCash } = require('../services/paymentRules');
 const { httpError } = require('../services/httpError');
 const { 
     calculateDistance, 
@@ -23,7 +25,7 @@ const WAITING_FOR_RIDER = {
 const getAvailableOrders = asyncHandler(async (req, res) => {
     // Only show orders ready for delivery that aren't assigned to anyone yet
     const orders = await Order.find(WAITING_FOR_RIDER)
-    .populate('user', 'firstName lastName email')
+    .populate('user', 'firstName lastName')
     .sort({ createdAt: 1 });
 
     res.json(orders);
@@ -36,7 +38,7 @@ const getNearbyOrders = asyncHandler(async (req, res) => {
     const { lat, lng } = req.query; // Current rider location
     
     // 1. Get all ready orders
-    const readyOrders = await Order.find(WAITING_FOR_RIDER).populate('user', 'firstName lastName email');
+    const readyOrders = await Order.find(WAITING_FOR_RIDER).populate('user', 'firstName lastName');
 
     // 2. Get rider's current active mission to check route
     const activeMission = await Order.findOne({
@@ -166,30 +168,17 @@ const arrivedAtDestination = riderStep('ARRIVED');
 
 // @desc    Rider confirms COD collection
 const collectCash = asyncHandler(async (req, res) => {
-    const order = await Order.findById(req.params.orderId);
-    if (!order) {
-        res.status(404);
-        throw new Error('Order not found');
-    }
-
-    if (order.rider?.toString() !== req.user._id.toString()) {
-        res.status(403);
-        throw new Error('Unauthorized collection attempt');
-    }
-    if (order.status === 'CANCELLED') {
-        res.status(400);
-        throw new Error('Order is cancelled');
-    }
-
-    order.codCollected = true;
-    order.isPaid = true;
-    order.paidAt = Date.now();
-    order.statusHistory.push({ status: 'CASH_COLLECTED', timestamp: Date.now() });
-
-    const updatedOrder = await order.save();
-    emitEvent(null, 'orderUpdate', updatedOrder);
-    emitEvent(order.user.toString(), 'orderUpdate', updatedOrder);
-    res.json(updatedOrder);
+    const { order } = await changeOrder(req.params.orderId, async (loaded) => {
+        ownOrder(req)(loaded);
+        if (loaded.isPaid && loaded.codCollected) return; // already recorded
+        if (!['PICKED_UP', 'ARRIVED'].includes(loaded.status)) {
+            throw httpError(409, 'Cash can be collected only while you are delivering the order');
+        }
+        await recordCash(loaded, { actor: req.user });
+        loaded.statusHistory.push({ status: 'CASH_COLLECTED', timestamp: new Date(), by: req.user._id, role: req.user.role });
+    });
+    announceUpdate(order);
+    res.json(order);
 });
 
 // @desc    Rider confirms delivery
@@ -197,15 +186,12 @@ const confirmDelivery = asyncHandler(async (req, res) => {
     const { order } = await transitionOrder(req.params.orderId, 'DELIVERED', {
         actor: req.user,
         guard: ownOrder(req),
-        prepare: (loaded) => {
-            const isCOD = loaded.paymentMethod?.toLowerCase() === 'cod';
-            if (!isCOD || loaded.isPaid) return;
-            if (!req.body.cashCollected && !loaded.codCollected) {
+        prepare: async (loaded) => {
+            if (loaded.isPaid || !isCash(loaded)) return;
+            if (!req.body.cashCollected) {
                 throw httpError(400, 'Cash collection confirmation required for COD');
             }
-            loaded.isPaid = true;
-            loaded.paidAt = new Date();
-            loaded.codCollected = true;
+            await recordCash(loaded, { actor: req.user });
         },
     });
     res.json(order);
@@ -232,7 +218,7 @@ const updateRiderLocation = asyncHandler(async (req, res) => {
             
             // Broadcast location to customer and admin
             const payload = { orderId, lat, lng, updatedAt: Date.now() };
-            emitEvent(order.user.toString(), 'riderLocationUpdated', payload);
+            if (order.user) emitEvent(order.user.toString(), 'riderLocationUpdated', payload);
             emitEvent('admin', 'riderLocationUpdated', payload);
         }
     }

@@ -64,8 +64,11 @@ export const AuthProvider = ({ children }) => {
         }
     }, []);
 
+    // The server decides; this only hides what would be refused.
+    const can = (permission) => user?.role === 'admin' || Boolean(user?.permissions?.includes(permission));
+
     return (
-        <AuthContext.Provider value={{ user, isLoaded, isSignedIn: !!user, login, logout }}>
+        <AuthContext.Provider value={{ user, can, isLoaded, isSignedIn: !!user, login, logout }}>
             {children}
         </AuthContext.Provider>
     );

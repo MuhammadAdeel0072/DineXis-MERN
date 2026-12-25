@@ -15,7 +15,8 @@ const OrderDetails = ({ order, onPriority }) => (
       {order.shippingAddress?.phoneNumber && <Row label="Phone">{order.shippingAddress.phoneNumber}</Row>}
       <Row label="Type">{orderType(order)}</Row>
       {orderType(order) === 'Delivery' && <Row label="Address">{order.shippingAddress?.address || 'Not recorded'}</Row>}
-      <Row label="Payment">{order.paymentMethod}{order.isPaid ? ' · paid' : ' · not paid'}</Row>
+      <Row label="Payment">{order.paymentMethod}{order.isPaid ? ' · paid' : { pending: ' · waiting to be checked', rejected: ' · transfer not found' }[order.paymentStatus] || ' · not paid'}</Row>
+      {order.refundedAmount > 0 && <Row label="Refunded">{rupees(order.refundedAmount)}</Row>}
       {order.paymentReference && <Row label="Payment reference">{order.paymentReference}</Row>}
       {onPriority && !['DELIVERED', 'CANCELLED'].includes(order.status) && (
         <label className="flex items-center justify-between gap-4 text-sm text-muted">Kitchen priority

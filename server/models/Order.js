@@ -85,6 +85,11 @@ const orderSchema = new mongoose.Schema({
     totalPrice: { type: Number, required: true, default: 0.0 },
     isPaid: { type: Boolean, required: true, default: false },
     paidAt: { type: Date },
+    // Kept in step with the Payment record by paymentRecordService. Missing on
+    // orders from before payments were recorded.
+    paymentStatus: { type: String, enum: ['unpaid', 'pending', 'verified', 'rejected', 'partly_refunded', 'refunded'] },
+    paymentNote: { type: String }, // why a transfer was rejected
+    refundedAmount: { type: Number, default: 0 },
     status: {
         type: String,
         enum: ORDER_STATUSES,

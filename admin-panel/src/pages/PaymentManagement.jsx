@@ -1,195 +1,207 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import api, { socket } from '../services/api';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
-import { CreditCard, Save, RefreshCw, Landmark, Wallet } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { AlertCircle } from 'lucide-react';
+import api, { socket } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import Dialog from '../components/Dialog';
+import Pager from '../components/Pager';
+import PaymentAccounts from '../components/PaymentAccounts';
+import { errorText, orderName, rupees, statusLabel } from '../utils/orderText';
 
-const EMPTY_CONFIG = {
-  easypaisaNumber: '',
-  jazzcashNumber: '',
-  bankAccount: '',
-  accountTitle: '',
-  bankName: ''
-};
-
-const FIELDS = [
-  { key: 'easypaisaNumber', label: 'EasyPaisa number', icon: Wallet, placeholder: '03xx xxxxxxx', type: 'tel', autoComplete: 'tel', hint: 'Customers see this number when paying by EasyPaisa.' },
-  { key: 'jazzcashNumber', label: 'JazzCash number', icon: Wallet, placeholder: '03xx xxxxxxx', type: 'tel', autoComplete: 'tel', hint: 'Customers see this number when paying by JazzCash.' },
-  { key: 'bankName', label: 'Bank name', icon: Landmark, placeholder: 'e.g. Meezan Bank', wide: true },
-  { key: 'bankAccount', label: 'Account number / IBAN', icon: CreditCard, placeholder: 'IBAN or account number' },
-  { key: 'accountTitle', label: 'Account title', placeholder: 'Full registered name on the account' }
+const TABS = [
+  { id: 'pending', label: 'To check', empty: 'No transfers are waiting to be checked.' },
+  { id: 'refund_due', label: 'Refunds due', empty: 'No cancelled orders are waiting for a refund.' },
+  { id: 'all', label: 'All payments', empty: 'No payments recorded yet.' },
+  { id: 'accounts', label: 'Accounts' },
 ];
+const STATUS = {
+  pending: ['To check', 'dx-badge-warning'], verified: ['Received', 'dx-badge-success'], rejected: ['Rejected', 'dx-badge-error'],
+  partly_refunded: ['Partly refunded', 'dx-badge-info'], refunded: ['Refunded', 'dx-badge-info'],
+};
+const METHOD = { cash: 'Cash', Bank: 'Bank transfer', other: 'Other' };
+const person = (p) => (p ? [p.firstName, p.lastName].filter(Boolean).join(' ') : '');
 
 const PaymentManagement = () => {
-  const [config, setConfig] = useState(EMPTY_CONFIG);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState({});
-  const [saved, setSaved] = useState(false);
+  const { can } = useAuth();
+  const [tab, setTab] = useState('pending');
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
+  const [open, setOpen] = useState(null); // { kind: 'verify' | 'reject' | 'cash' | 'refund', row }
+  const [form, setForm] = useState({});
+  const latest = useRef(0);
 
-  const fetchConfig = useCallback(async () => {
-    setLoading(true);
-    setLoadError('');
+  const load = useCallback(async () => {
+    if (tab === 'accounts') return;
+    const request = ++latest.current;
     try {
-      const { data } = await api.get('/payments/config');
-      // Merge over defaults so controlled inputs never receive undefined.
-      setConfig({ ...EMPTY_CONFIG, ...(data || {}) });
-    } catch (error) {
-      console.error('Failed to fetch payment config', error);
-      setLoadError('Payment details could not be loaded. Check your connection and try again.');
-    } finally {
-      setLoading(false);
+      const res = await api.get('/payments', { params: { page, limit: 20, ...(tab !== 'all' && { status: tab }) } });
+      if (request !== latest.current) return;
+      setData(res.data);
+      setError('');
+    } catch (err) {
+      if (request === latest.current) setError(errorText(err, 'Payments could not be loaded.'));
     }
-  }, []);
+  }, [tab, page]);
 
-  useEffect(() => { fetchConfig(); }, [fetchConfig]);
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 30000);
+    socket.on('orderUpdate', load);
+    return () => { clearInterval(timer); socket.off('orderUpdate', load); };
+  }, [load]);
 
-  const validate = () => {
-    const errors = {};
-    const digits = (v) => String(v || '').replace(/[\s-]/g, '');
-    for (const key of ['easypaisaNumber', 'jazzcashNumber']) {
-      const value = digits(config[key]);
-      if (value && !/^03\d{9}$/.test(value)) {
-        errors[key] = 'Enter an 11-digit mobile number starting with 03, or leave this blank.';
-      }
-    }
-    // Bank details are shown to customers as a set; a partial set misleads them.
-    const bankValues = ['bankName', 'bankAccount', 'accountTitle'].map((k) => String(config[k] || '').trim());
-    if (bankValues.some(Boolean) && !bankValues.every(Boolean)) {
-      for (const key of ['bankName', 'bankAccount', 'accountTitle']) {
-        if (!String(config[key] || '').trim()) errors[key] = 'Fill in all bank details, or clear them all.';
-      }
-    }
-    setFieldErrors(errors);
-    return Object.keys(errors).length === 0;
-  };
+  const choose = (id) => { if (id !== tab) { setTab(id); setPage(1); setData((d) => d && { ...d, payments: null }); } };
 
-  const handleSave = async (e) => {
-    e.preventDefault();
-    if (saving) return; // prevent duplicate submits
-    setSaved(false);
-    if (!validate()) {
-      toast.error('Please fix the highlighted payment details.');
-      return;
-    }
-    setSaving(true);
-    const loadingToast = toast.loading('Saving payment details...');
+  const act = async (row, action, body, done) => {
+    if (busy) return;
+    setBusy(row.order._id);
     try {
-      const { data } = await api.put('/payments/config', config);
-      if (data) setConfig({ ...EMPTY_CONFIG, ...data });
-      socket.emit('adminAction', { type: 'paymentUpdate' });
-      toast.dismiss(loadingToast);
-      toast.success('Payment details saved. Customers will see the updated details.');
-      setSaved(true);
-    } catch (error) {
-      toast.dismiss(loadingToast);
-      // Input is preserved so the admin can correct and retry.
-      toast.error(error.response?.data?.message || 'Payment details could not be saved. Your entries are kept — try again.');
+      await api.post(`/payments/orders/${row.order._id}/${action}`, body);
+      toast.success(done);
+      setOpen(null);
+    } catch (err) {
+      toast.error(errorText(err, 'Could not save'));
     } finally {
-      setSaving(false);
+      setBusy('');
+      load();
     }
   };
 
-  if (loading) return (
-    <div role="status" aria-label="Loading payment details" className="max-w-4xl mx-auto space-y-6">
-      <div className="dx-skeleton h-16 w-72 max-w-full" />
-      <div className="dx-skeleton h-96" />
-      <span className="sr-only">Loading payment details…</span>
-    </div>
-  );
+  const start = (kind, row) => {
+    setForm({ reason: '', amount: String(row.amount - (row.refundedAmount || 0)), method: row.method === 'cash' ? 'cash' : 'transfer' });
+    setOpen({ kind, row });
+  };
+  const submit = (event) => {
+    event.preventDefault();
+    const { kind, row } = open;
+    if (kind === 'verify') act(row, 'verify', {}, `Payment for ${orderName(row.order)} recorded`);
+    if (kind === 'cash') act(row, 'switch-to-cash', {}, `${orderName(row.order)} will be paid in cash`);
+    if (kind === 'reject') act(row, 'reject', { reason: form.reason }, 'The customer was told the payment was not found');
+    if (kind === 'refund') act(row, 'refund', { reason: form.reason, amount: Number(form.amount), method: form.method }, 'Refund recorded');
+  };
+
+  const current = TABS.find((t) => t.id === tab);
+  const canRefund = (row) => can('payments.refund') && ['verified', 'partly_refunded'].includes(row.status) && row.amount > (row.refundedAmount || 0);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      className="max-w-4xl mx-auto space-y-6 md:space-y-10"
-    >
+    <div className="space-y-6">
       <header>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Payment <span className="text-gold">Details</span></h1>
-        <p className="text-muted mt-2 text-sm">The account details customers see when they pay by EasyPaisa, JazzCash or bank transfer.</p>
+        <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Payments</h1>
+        <p className="text-muted mt-2 text-sm">Check each transfer in your EasyPaisa, JazzCash or bank app before you confirm it here.</p>
       </header>
 
-      {loadError && (
-        <div className="dx-alert-error" role="alert">
-          <p className="flex-1 text-sm">{loadError}</p>
-          <button type="button" onClick={fetchConfig} className="dx-btn-ghost shrink-0">
-            <RefreshCw className="w-4 h-4" aria-hidden="true" /> Try again
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
+        {TABS.filter((t) => t.id !== 'accounts' || can('settings.manage')).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            aria-pressed={tab === t.id}
+            onClick={() => choose(t.id)}
+            className={`min-h-[44px] px-4 rounded-xl text-sm font-bold border ${tab === t.id ? 'bg-gold/10 text-gold border-gold/30' : 'text-muted border-white/10 hover:text-soft-white'}`}
+          >
+            {t.label}{data?.counts?.[t.id] > 0 ? ` (${data.counts[t.id]})` : ''}
           </button>
-        </div>
+        ))}
+      </div>
+
+      {tab === 'accounts' ? <PaymentAccounts /> : (
+        <>
+          {error && (
+            <div className="dx-alert-error" role="alert">
+              <AlertCircle className="w-5 h-5 shrink-0 text-error" aria-hidden="true" />
+              <p className="flex-1">{error}</p>
+              <button type="button" onClick={load} className="dx-btn-ghost shrink-0">Retry</button>
+            </div>
+          )}
+          {!data?.payments ? (!error && <div role="status" className="dx-skeleton h-72"><span className="sr-only">Loading payments…</span></div>) : (
+            <div className="glass rounded-3xl border border-white/5 overflow-hidden">
+              {data.payments.length === 0 && <p className="dx-empty">{current.empty}</p>}
+              <ul className="divide-y divide-white/5">
+                {data.payments.map((row) => {
+                  const [label, badge] = STATUS[row.status] || [row.status, ''];
+                  return (
+                    <li key={row._id || row.order._id} className="p-4 sm:p-6 flex flex-wrap items-start justify-between gap-4">
+                      <div className="min-w-0 space-y-1">
+                        <p className="font-bold text-soft-white break-words">
+                          {row.order?._id ? orderName(row.order) : 'Removed order'} · {row.customer} <span className={`dx-badge ${badge} ml-2`}>{label}</span>
+                        </p>
+                        <p className="text-sm text-muted break-words">
+                          {METHOD[row.method] || row.method}{row.reference ? <> · reference <span className="text-soft-white font-semibold">{row.reference}</span></> : ''}{row.phone ? ` · ${row.phone}` : ''}
+                        </p>
+                        {row.order?.status && <p className="text-xs text-muted">Order {statusLabel(row.order.status).toLowerCase()} · placed {new Date(row.order.createdAt).toLocaleString()}</p>}
+                        {row.paidAt && <p className="text-xs text-muted">Received {new Date(row.paidAt).toLocaleString()}{row.by ? ` · recorded by ${person(row.by)}` : ''}</p>}
+                        {row.rejectionReason && <p className="text-xs text-error break-words">{row.rejectionReason}</p>}
+                        {(row.refunds || []).map((r) => (
+                          <p key={r._id} className="text-xs text-muted break-words">Refunded {rupees(r.amount)} by {r.method} on {new Date(r.at).toLocaleString()}: {r.reason}</p>
+                        ))}
+                      </div>
+                      <div className="flex flex-col items-end gap-3">
+                        <p className="text-lg font-bold text-gold">{rupees(row.amount)}</p>
+                        {row.refundedAmount > 0 && <p className="text-xs text-muted">{rupees(row.refundedAmount)} refunded</p>}
+                        {row.order?._id && (
+                          <div className="flex flex-wrap justify-end gap-2">
+                            {row.status === 'pending' && can('payments.verify') && (
+                              <>
+                                <button type="button" disabled={Boolean(busy)} onClick={() => start('verify', row)} className="dx-btn-primary text-xs">Received</button>
+                                <button type="button" disabled={Boolean(busy)} onClick={() => start('reject', row)} className="dx-btn-danger text-xs">Not found</button>
+                                {row.order.status !== 'CANCELLED' && <button type="button" disabled={Boolean(busy)} onClick={() => start('cash', row)} className="dx-btn-ghost text-xs">Pay in cash</button>}
+                              </>
+                            )}
+                            {canRefund(row) && <button type="button" disabled={Boolean(busy)} onClick={() => start('refund', row)} className="dx-btn-ghost text-xs">Refund</button>}
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <Pager page={data.page} pages={data.pages} total={data.total} onPage={setPage} />
+            </div>
+          )}
+        </>
       )}
 
-      <form onSubmit={handleSave} noValidate className="glass rounded-[2rem] sm:rounded-[32px] border border-white/5 p-5 sm:p-10 space-y-6 sm:space-y-8 shadow-2xl">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-8">
-          {FIELDS.map((field) => {
-            const Icon = field.icon;
-            const error = fieldErrors[field.key];
-            const describedBy = error ? `payment-${field.key}-error` : field.hint ? `payment-${field.key}-hint` : undefined;
-            return (
-              <div key={field.key} className={`space-y-2 ${field.wide ? 'md:col-span-2 pt-4 border-t border-white/5' : ''}`}>
-                <label htmlFor={`payment-${field.key}`} className="dx-label !mb-0 ml-1">{field.label}</label>
-                <div className="relative group">
-                  {Icon && <Icon aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted group-focus-within:text-gold transition-colors" />}
-                  <input
-                    id={`payment-${field.key}`}
-                    name={field.key}
-                    type={field.type || 'text'}
-                    autoComplete={field.autoComplete}
-                    inputMode={field.type === 'tel' ? 'tel' : undefined}
-                    aria-invalid={error ? true : undefined}
-                    aria-describedby={describedBy}
-                    className={`dx-input !rounded-2xl ${Icon ? '!pl-12' : ''} ${error ? '!border-error/60' : ''}`}
-                    placeholder={field.placeholder}
-                    value={config[field.key] ?? ''}
-                    onChange={(e) => {
-                      setConfig({ ...config, [field.key]: e.target.value });
-                      setSaved(false);
-                      if (fieldErrors[field.key]) setFieldErrors({ ...fieldErrors, [field.key]: undefined });
-                    }}
-                  />
+      {open && (
+        <Dialog
+          title={{ verify: 'Payment received?', reject: 'Payment not found', cash: 'Change to cash?', refund: 'Record a refund' }[open.kind] + ` ${orderName(open.row.order)}`}
+          onClose={() => setOpen(null)}
+        >
+          <form onSubmit={submit} className="space-y-4">
+            {open.kind === 'verify' && (
+              <p className="text-soft-white">Confirm only if {rupees(open.row.amount)} with reference <strong>{open.row.reference || '(none given)'}</strong> has arrived in your account.</p>
+            )}
+            {open.kind === 'cash' && <p className="text-soft-white">The customer will pay {rupees(open.row.amount)} in cash when they get the food.</p>}
+            {open.kind === 'refund' && (
+              <>
+                <p className="text-sm text-muted">This only records the refund. Give the money back yourself first.</p>
+                <div>
+                  <label htmlFor="refund-amount" className="dx-label">Amount (Rs.)</label>
+                  <input id="refund-amount" data-autofocus type="number" min="0.01" step="0.01" max={open.row.amount - (open.row.refundedAmount || 0)} required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="dx-input" />
                 </div>
-                {error ? (
-                  <p id={`payment-${field.key}-error`} role="alert" className="text-xs font-semibold text-error ml-1">{error}</p>
-                ) : field.hint ? (
-                  <p id={`payment-${field.key}-hint`} className="text-xs text-muted ml-1">{field.hint}</p>
-                ) : null}
+                <div>
+                  <label htmlFor="refund-method" className="dx-label">Given back by</label>
+                  <select id="refund-method" value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })} className="dx-input">
+                    <option value="transfer">Transfer</option>
+                    <option value="cash">Cash</option>
+                  </select>
+                </div>
+              </>
+            )}
+            {['reject', 'refund'].includes(open.kind) && (
+              <div>
+                <label htmlFor="payment-reason" className="dx-label">Reason{open.kind === 'reject' ? ' (the customer sees this)' : ''}</label>
+                <input id="payment-reason" data-autofocus={open.kind === 'reject' || undefined} required minLength={3} maxLength={300} value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} className="dx-input" />
               </div>
-            );
-          })}
-        </div>
-
-        <p className="text-xs text-muted">
-          Leave a method blank if you do not accept it. Note: the server keeps the previous
-          value when a field is sent blank, so ask support before removing a payment method.
-        </p>
-
-        {saved && (
-          <p role="status" className="px-5 py-4 rounded-2xl border border-success/30 bg-success/10 text-sm font-semibold">
-            Payment details saved successfully.
-          </p>
-        )}
-
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-4 border-t border-white/5">
-          <button
-            type="button"
-            onClick={fetchConfig}
-            disabled={saving}
-            className="dx-btn-ghost"
-          >
-            Discard changes
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            aria-busy={saving || undefined}
-            className="dx-btn-primary !px-6 sm:!px-10"
-          >
-            {saving ? <RefreshCw className="w-5 h-5 animate-spin" aria-hidden="true" /> : <Save className="w-5 h-5" aria-hidden="true" />}
-            <span>{saving ? 'Saving…' : 'Save payment details'}</span>
-          </button>
-        </div>
-      </form>
-    </motion.div>
+            )}
+            <button type="submit" disabled={Boolean(busy)} className={`w-full ${open.kind === 'reject' ? 'dx-btn-danger' : 'dx-btn-primary'}`}>
+              {busy ? 'Saving…' : { verify: 'Yes, it has arrived', reject: 'Reject this payment', cash: 'Change to cash', refund: 'Record refund' }[open.kind]}
+            </button>
+          </form>
+        </Dialog>
+      )}
+    </div>
   );
 };
 

@@ -6,16 +6,18 @@ const { generateReceipt } = require('../services/pdfService');
 const { emitEvent } = require('../services/socketService');
 const { calculateETA } = require('../services/ETAService');
 const { awardPoints } = require('../services/LoyaltyService');
-const Transaction = require('../models/Transaction');
 const { priceOrderItems, computeOrderTotals } = require('../services/pricingService');
 const { getSettings } = require('../services/settingsService');
+const { readPaymentMethod, isCash } = require('../services/paymentRules');
+const { assertMethodAvailable } = require('../services/paymentConfigService');
+const { openTransfer, verifyTransfer, recordCash } = require('../services/paymentRecordService');
 const {
   createOrder, transitionOrder, changeOrder, announceUpdate, sameId, cleanText,
 } = require('../services/orderService');
 const { normalizeStatus, nextStatuses, isDelivery } = require('../services/orderRules');
 const { httpError } = require('../services/httpError');
 const asyncHandler = require('express-async-handler');
-const { isOnDutyAs } = require('../middleware/authMiddleware');
+const { isOnDutyAs, mayDo } = require('../middleware/authMiddleware');
 
 const validateItems = (orderItems) => {
   if (!Array.isArray(orderItems) || orderItems.length === 0) throw httpError(400, 'No order items provided');
@@ -62,6 +64,8 @@ const addOrderItems = asyncHandler(async (req, res) => {
   const settings = await getSettings();
   const orderType = readOrderType(req.body.orderType, settings);
   const delivery = orderType === 'delivery';
+  const paymentMethod = readPaymentMethod(req.body.paymentMethod);
+  await assertMethodAvailable(paymentMethod);
 
   // Prices and totals are recomputed server-side from Product/Deal records
   // (see pricingService). Client-sent item prices, totals and isPaid are
@@ -76,12 +80,16 @@ const addOrderItems = asyncHandler(async (req, res) => {
     orderType,
     specialInstructions: cleanText(specialInstructions, 500),
     shippingAddress: readAddress(shippingAddress, req.user, delivery),
-    paymentMethod: cleanText(req.body.paymentMethod, 50) || 'cod',
-    paymentReference: cleanText(paymentReference, 200),
+    paymentMethod,
+    paymentStatus: 'unpaid',
     ...totals,
     isPaid: false,
     status: 'PENDING',
-  }, { actor: req.user, requestId });
+  }, {
+    actor: req.user,
+    requestId,
+    within: (draft) => (paymentMethod === 'cod' ? undefined : openTransfer(draft, cleanText(paymentReference, 200))),
+  });
 
   res.status(created ? 201 : 200).json(order);
   if (!created) return;
@@ -104,7 +112,7 @@ const getOrderReceipt = asyncHandler(async (req, res) => {
   const order = await Order.findById(req.params.id).populate('user', 'firstName lastName email').lean();
 
   const ownerId = order?.user?._id?.toString();
-  if (order && (ownerId === req.user._id.toString() || isOnDutyAs(req, 'admin'))) {
+  if (order && (ownerId === req.user._id.toString() || mayDo(req, 'orders.view'))) {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename=receipt-${order.orderNumber}.pdf`);
     generateReceipt(order, res);
@@ -125,7 +133,7 @@ const getOrderById = asyncHandler(async (req, res) => {
 
   const ownerId = order?.user?._id?.toString();
   const isAssignedRider = isOnDutyAs(req, 'rider', 'admin') && order?.rider?._id?.toString() === req.user._id.toString();
-  if (order && (ownerId === req.user._id.toString() || isOnDutyAs(req, 'admin', 'chef') || isAssignedRider)) {
+  if (order && (ownerId === req.user._id.toString() || isOnDutyAs(req, 'admin', 'chef') || mayDo(req, 'orders.view') || isAssignedRider)) {
     // Return a clean structure for the tracking system
     res.json({
       orderId: order._id,
@@ -141,6 +149,9 @@ const getOrderById = asyncHandler(async (req, res) => {
       totalPrice: order.totalPrice,
       isPaid: order.isPaid,
       paymentMethod: order.paymentMethod,
+      paymentStatus: order.paymentStatus,
+      paymentNote: order.paymentNote,
+      refundedAmount: order.refundedAmount,
       orderType: isDelivery(order) ? 'delivery' : order.orderType,
       specialInstructions: order.specialInstructions,
       cancelReason: order.cancelReason,
@@ -156,21 +167,12 @@ const getOrderById = asyncHandler(async (req, res) => {
 // @route   PUT /api/orders/:id/pay
 // @access  Private/Admin (customers cannot mark their own order paid)
 const updateOrderToPaid = asyncHandler(async (req, res) => {
-  const order = await Order.findById(req.params.id);
-
-  if (order && req.user.role === 'admin') {
-    order.isPaid = true;
-    order.paidAt = Date.now();
-    if (typeof req.body.id === 'string' && req.body.id.trim()) {
-      order.paymentReference = req.body.id.trim().slice(0, 200);
-    }
-
-    const updatedOrder = await order.save();
-    res.json(updatedOrder);
-  } else {
-    res.status(404);
-    throw new Error('Order not found');
-  }
+  const reference = cleanText(req.body.id, 200);
+  const { order } = await changeOrder(req.params.id, (loaded) => (isCash(loaded)
+    ? recordCash(loaded, { actor: req.user, collectedBy: loaded.rider })
+    : verifyTransfer(loaded, { actor: req.user, reference })));
+  announceUpdate(order);
+  res.json(order);
 });
 
 // @desc    Update order status
@@ -184,25 +186,15 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
     actor: req.user,
     reason: cleanText(req.body.reason, 300),
     via: status === 'READY_FOR_DELIVERY' ? ['PREPARING'] : [],
-    prepare: (loaded) => {
-      if (status === 'DELIVERED' && loaded.paymentMethod?.toLowerCase() === 'cod' && !loaded.isPaid) {
-        loaded.isPaid = true;
-        loaded.paidAt = new Date();
-      }
+    prepare: async (loaded) => {
+      if (status !== 'DELIVERED' || loaded.isPaid || !isCash(loaded)) return;
+      await recordCash(loaded, { actor: req.user, collectedBy: loaded.rider });
     },
   });
 
   if (changed) {
     if (status === 'DELIVERED') {
       if (order.user) awardPoints(order.user, order.totalPrice).catch((err) => console.error('Loyalty Award Failure:', err));
-      Transaction.create({
-        type: 'income',
-        amount: order.totalPrice,
-        category: 'order',
-        description: `Revenue from Order #${order.orderNumber}`,
-        order: order._id,
-        paymentMethod: order.paymentMethod
-      }).catch((err) => console.error('Financial Ledger Error:', err));
     }
     if (!['DELIVERED', 'CANCELLED'].includes(status)) {
       calculateETA(order._id).catch((err) => console.error('ETA Recalculation Failure:', err));

@@ -352,17 +352,17 @@ const Reservations = () => {
                                                                 </p>
                                                                 {formData.paymentMethod === 'EasyPaisa' && (
                                                                     <div className="text-base sm:text-lg font-black text-gold tracking-wide sm:tracking-widest font-mono bg-black/20 p-3 rounded-xl border border-white/5 block max-w-full dx-break">
-                                                                        {paymentConfig?.easypaisaNumber || 'Not configured — please choose Cash on Delivery'}
+                                                                        {paymentConfig?.easypaisaNumber || 'Not available. Please choose another method or call us.'}
                                                                     </div>
                                                                 )}
                                                                 {formData.paymentMethod === 'JazzCash' && (
                                                                     <div className="text-base sm:text-lg font-black text-gold tracking-wide sm:tracking-widest font-mono bg-black/20 p-3 rounded-xl border border-white/5 block max-w-full dx-break">
-                                                                        {paymentConfig?.jazzcashNumber || 'Not configured — please choose Cash on Delivery'}
+                                                                        {paymentConfig?.jazzcashNumber || 'Not available. Please choose another method or call us.'}
                                                                     </div>
                                                                 )}
                                                                 {formData.paymentMethod === 'Bank Transfer' && (
                                                                     <div className="text-base font-bold text-gold bg-black/20 p-3 rounded-xl border border-white/5 block max-w-full dx-break">
-                                                                        {paymentConfig?.bankName || 'HBL'} - {paymentConfig?.bankAccount || '1234...'}
+                                                                        {paymentConfig?.bankAccount ? `${paymentConfig.bankName} - ${paymentConfig.bankAccount} (${paymentConfig.accountTitle})` : 'Not available. Please choose another method or call us.'}
                                                                     </div>
                                                                 )}
                                                             </div>
@@ -378,6 +378,11 @@ const Reservations = () => {
                                                                 <button 
                                                                     type="button"
                                                                     onClick={() => {
+                                                                        const account = { EasyPaisa: 'easypaisaNumber', JazzCash: 'jazzcashNumber' }[formData.paymentMethod] || 'bankAccount';
+                                                                        if (!paymentConfig?.[account]) {
+                                                                            toast.error('This payment method is not available');
+                                                                            return;
+                                                                        }
                                                                         if (!paymentRef.trim()) {
                                                                             toast.error('Please enter payment reference');
                                                                             return;
