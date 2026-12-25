@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "npm i --no-audit --no-fund && for d in server client admin-panel chef-panel rider-panel; do npm --prefix $d ci --no-audit --no-fund || exit 1; done",
+  "installCommand": "npm i --include=dev --no-audit --no-fund && for d in server client admin-panel chef-panel rider-panel; do npm --prefix $d ci --include=dev --no-audit --no-fund || exit 1; done",
   "buildCommand": "node scripts/build-vercel.js",
   "outputDirectory": "public",
   "functions": {
