@@ -1,12 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { createOrder } from '../services/orderService';
 import { getPaymentConfig } from '../services/paymentService';
-import { Truck, CreditCard, CheckCircle, ChevronRight, ChevronLeft, MapPin, Loader2, Smartphone, Landmark } from 'lucide-react';
+import { useBusinessSettings, orderTotals } from '../services/settingsService';
+import { Truck, CreditCard, CheckCircle, ChevronRight, ChevronLeft, MapPin, Loader2, Smartphone, Landmark, Store } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
+
+const newRequestId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 const Checkout = () => {
   const { state, dispatch } = useCart();
@@ -30,13 +33,17 @@ const Checkout = () => {
     }
   }, [profile]);
 
-  const [paymentMethod, setPaymentMethod] = useState('EasyPaisa');
+  const [orderType, setOrderType] = useState('delivery');
+  const [orderNote, setOrderNote] = useState('');
+  const [itemNotes, setItemNotes] = useState({});
+  const [paymentMethod, setPaymentMethod] = useState('cod');
   const [paymentConfig, setPaymentConfig] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [hasPaid, setHasPaid] = useState(false);
   const [paymentRef, setPaymentRef] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
   const [deliveryError, setDeliveryError] = useState('');
+  // The same id is sent if the customer retries, so one checkout is one order.
+  const requestId = useRef(newRequestId());
 
   useEffect(() => {
     const fetchConfig = async () => {
@@ -51,9 +58,20 @@ const Checkout = () => {
   }, []);
 
   const subtotal = cartItems.reduce((acc, item) => acc + item.qty * item.price, 0);
-  const tax = 0;
-  const deliveryFee = subtotal > 50 ? 0 : 5;
-  const total = subtotal + tax + deliveryFee;
+  const { settings, failed: settingsFailed, reload: reloadSettings } = useBusinessSettings();
+  const isPickup = orderType === 'pickup';
+  const { tax, deliveryFee, total } = orderTotals(subtotal, settings, !isPickup);
+
+  const methods = [
+    { id: 'cod', icon: Truck, label: isPickup ? 'Cash at counter' : 'Cash on delivery', account: true },
+    { id: 'EasyPaisa', icon: Smartphone, label: 'EasyPaisa', account: paymentConfig?.easypaisaNumber },
+    { id: 'JazzCash', icon: Smartphone, label: 'JazzCash', account: paymentConfig?.jazzcashNumber },
+    { id: 'Bank', icon: Landmark, label: 'Bank transfer', account: paymentConfig?.bankAccount && `${paymentConfig.bankName || 'Bank'} - ${paymentConfig.bankAccount}` },
+  ].filter((m) => m.account); // only accounts the restaurant has set up
+  const method = methods.find((m) => m.id === paymentMethod) || methods[0];
+  const isTransfer = method.id !== 'cod';
+  const accountTitle = { EasyPaisa: paymentConfig?.easypaisaTitle, JazzCash: paymentConfig?.jazzcashTitle, Bank: paymentConfig?.bankTitle }[method.id];
+  const canReview = !isTransfer || paymentRef.trim().length >= 4;
 
   useEffect(() => {
     if (cartItems.length === 0 && !isSuccess) {
@@ -66,8 +84,8 @@ const Checkout = () => {
 
   const submitHandler = async () => {
     if (isSubmitting) return;
-    if (!shippingAddress.phoneNumber || !shippingAddress.address) {
-      return toast.error('Phone and Address are required');
+    if (!shippingAddress.phoneNumber || (!isPickup && !shippingAddress.address)) {
+      return toast.error(isPickup ? 'A phone number is required' : 'Phone and Address are required');
     }
 
     setIsSubmitting(true);
@@ -75,6 +93,7 @@ const Checkout = () => {
     try {
       const orderData = {
         orderItems: cartItems
+          .map((item, index) => ({ ...item, notes: itemNotes[index] }))
           .filter(item => item.product) // Data Clean: Prevent errors by removing null IDs
           .map(item => ({
             product: item.product,
@@ -84,25 +103,24 @@ const Checkout = () => {
             price: item.price,
             variantName: item.variantName || item.selectedVariant?.name,
             selectedVariant: item.selectedVariant,
-            customizations: item.customizations || []
+            selectedOptions: item.selectedOptions || [],
+            notes: item.notes || ''
           })),
         shippingAddress: {
           phoneNumber: shippingAddress.phoneNumber,
-          address: shippingAddress.address
+          address: isPickup ? undefined : shippingAddress.address
         },
-        paymentMethod,
-        paymentReference: paymentRef,
-        isPaid: hasPaid,
-        itemsPrice: subtotal,
-        taxPrice: tax,
-        shippingPrice: deliveryFee,
-        totalPrice: total,
+        orderType,
+        specialInstructions: orderNote,
+        paymentMethod: method.id,
+        paymentReference: isTransfer ? paymentRef.trim() : '',
+        requestId: requestId.current,
       };
 
       await createOrder(orderData);
       setIsSuccess(true);
       toast.dismiss(loadingToast);
-      toast.success('Order placed successfully 🎉');
+      toast.success(isTransfer ? 'Order placed. We will check your payment.' : 'Order placed successfully 🎉');
       dispatch({ type: 'CLEAR_CART' });
       navigate('/orders');
     } catch (error) {
@@ -116,7 +134,7 @@ const Checkout = () => {
   };
 
   const steps = [
-    { id: 1, title: 'Delivery', icon: MapPin },
+    { id: 1, title: isPickup ? 'Pickup' : 'Delivery', icon: isPickup ? Store : MapPin },
     { id: 2, title: 'Payment Method', icon: CreditCard },
     { id: 3, title: 'Review Order', icon: CheckCircle },
   ];
@@ -156,8 +174,26 @@ const Checkout = () => {
                 className="space-y-8"
               >
                 <div className="card-premium p-5 sm:p-10 shadow-2xl group hover:border-gold/20 transition-all">
-                  <h2 className="text-2xl sm:text-3xl font-serif font-black text-white mb-8 sm:mb-10 border-b border-white/5 pb-6">Delivery Details</h2>
+                  <h2 className="text-2xl sm:text-3xl font-serif font-black text-white mb-8 sm:mb-10 border-b border-white/5 pb-6">{isPickup ? 'Pickup Details' : 'Delivery Details'}</h2>
                   <div className="space-y-8">
+                    {settings?.pickupEnabled && (
+                      <div role="group" aria-label="How would you like your order?" className="grid grid-cols-2 gap-3 sm:gap-4">
+                        {[
+                          { id: 'delivery', label: 'Delivery', icon: Truck },
+                          { id: 'pickup', label: 'Pickup', icon: Store },
+                        ].map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            aria-pressed={orderType === t.id}
+                            onClick={() => { setOrderType(t.id); setDeliveryError(''); }}
+                            className={`min-h-[56px] p-4 rounded-2xl border-2 flex items-center justify-center gap-3 font-black text-sm transition-all ${orderType === t.id ? 'border-gold bg-gold/10 text-white' : 'border-white/5 text-muted hover:border-white/20'}`}
+                          >
+                            <t.icon className={`w-5 h-5 ${orderType === t.id ? 'text-gold' : ''}`} aria-hidden="true" /> {t.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <div className="space-y-3">
                       <label htmlFor="checkout-phone" className="dx-label">Phone Number</label>
                       <input
@@ -171,10 +207,10 @@ const Checkout = () => {
                         value={shippingAddress.phoneNumber}
                         onChange={(e) => { setShippingAddress({ ...shippingAddress, phoneNumber: e.target.value }); setDeliveryError(''); }}
                       />
-                      <p id="checkout-phone-hint" className="text-xs text-muted ml-1">11-digit mobile number, e.g. 03001234567. We call this number for delivery.</p>
+                      <p id="checkout-phone-hint" className="text-xs text-muted ml-1">11-digit mobile number, e.g. 03001234567. We call this number {isPickup ? 'when your food is ready' : 'for delivery'}.</p>
                     </div>
 
-                    <div className="space-y-3">
+                    {!isPickup && <div className="space-y-3">
                       <label htmlFor="checkout-address" className="dx-label">Complete Address</label>
                       <input
                         id="checkout-address"
@@ -186,14 +222,29 @@ const Checkout = () => {
                         value={shippingAddress.address}
                         onChange={(e) => { setShippingAddress({ ...shippingAddress, address: e.target.value }); setDeliveryError(''); }}
                       />
+                    </div>}
+
+                    <div className="space-y-3">
+                      <label htmlFor="checkout-note" className="dx-label">Note for the restaurant (optional)</label>
+                      <textarea
+                        id="checkout-note"
+                        rows={2}
+                        maxLength={500}
+                        aria-describedby="checkout-note-hint"
+                        className="dx-input p-4 sm:p-5 shadow-inner"
+                        placeholder="e.g. nut allergy, ring the bell twice"
+                        value={orderNote}
+                        onChange={(e) => setOrderNote(e.target.value)}
+                      />
+                      <p id="checkout-note-hint" className="text-xs text-muted ml-1">Tell us about any allergy here. You can add a note to a single dish on the review step.</p>
                     </div>
                     {deliveryError && <p role="alert" className="dx-alert-error">{deliveryError}</p>}
                   </div>
                   <button
                     onClick={() => {
                       const { phoneNumber, address } = shippingAddress;
-                      if (!phoneNumber || !address) {
-                        setDeliveryError('Phone number and address are both required.');
+                      if (!phoneNumber || (!isPickup && !address)) {
+                        setDeliveryError(isPickup ? 'A phone number is required.' : 'Phone number and address are both required.');
                         return;
                       }
 
@@ -226,34 +277,28 @@ const Checkout = () => {
                 <div className="card-premium p-5 sm:p-10 shadow-2xl group hover:border-gold/20 transition-all">
                   <h2 className="text-2xl sm:text-3xl font-serif font-black text-white mb-8 sm:mb-10 border-b border-white/5 pb-6">Payment Mode</h2>
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                    {[
-                      { id: 'EasyPaisa', icon: Smartphone, label: 'EasyPaisa' },
-                      { id: 'JazzCash', icon: Smartphone, label: 'JazzCash' },
-                      { id: 'Bank', icon: Landmark, label: 'Bank' },
-                      { id: 'cod', icon: Truck, label: 'COD' }
-                    ].map((m) => (
+                    {methods.map((m) => (
                       <button
                         type="button"
                         key={m.id}
-                        aria-pressed={paymentMethod === m.id}
-                        onClick={() => { setPaymentMethod(m.id); setHasPaid(m.id === 'cod'); }}
-                        className={`p-4 sm:p-6 min-h-[96px] rounded-[1.5rem] sm:rounded-[2rem] border-2 transition-all cursor-pointer flex flex-col items-center justify-center gap-3 ${paymentMethod === m.id ? 'border-gold bg-gold/10 shadow-[0_0_20px_rgba(212,175,55,0.2)]' : 'border-white/5 bg-white/[0.01] hover:border-white/20'}`}
+                        aria-pressed={method.id === m.id}
+                        onClick={() => setPaymentMethod(m.id)}
+                        className={`p-4 sm:p-6 min-h-[96px] rounded-[1.5rem] sm:rounded-[2rem] border-2 transition-all cursor-pointer flex flex-col items-center justify-center gap-3 ${method.id === m.id ? 'border-gold bg-gold/10 shadow-[0_0_20px_rgba(212,175,55,0.2)]' : 'border-white/5 bg-white/[0.01] hover:border-white/20'}`}
                       >
-                        <m.icon className={`w-8 h-8 ${paymentMethod === m.id ? 'text-gold' : 'text-muted'}`} aria-hidden="true" />
-                        <span className={`font-black text-[11px] uppercase tracking-wide sm:tracking-widest text-center dx-break ${paymentMethod === m.id ? 'text-white' : 'text-muted'}`}>{m.label}</span>
+                        <m.icon className={`w-8 h-8 ${method.id === m.id ? 'text-gold' : 'text-muted'}`} aria-hidden="true" />
+                        <span className={`font-black text-[11px] uppercase tracking-wide sm:tracking-widest text-center dx-break ${method.id === m.id ? 'text-white' : 'text-muted'}`}>{m.label}</span>
                       </button>
                     ))}
                   </div>
 
-                  {paymentMethod !== 'cod' && (
+                  {isTransfer && (
                     <div className="mt-8 sm:mt-10 p-5 sm:p-8 card-premium bg-gold/5 border border-gold/20 rounded-[1.5rem] sm:rounded-[2.5rem] animate-in fade-in slide-in-from-bottom-4">
                       <div className="text-center space-y-6">
-                        <p className="text-muted text-xs font-medium">Please send the total amount to the {paymentMethod} account below</p>
+                        <p className="text-muted text-xs font-medium">Please send {total !== null ? `Rs. ${total}` : 'the total amount'} to the {method.label} account below, then enter the reference.</p>
                         <div className="text-lg sm:text-3xl font-black text-gold tracking-wide sm:tracking-[0.15em] bg-black/40 p-4 sm:p-6 rounded-2xl border border-white/5 shadow-inner dx-break">
-                          {paymentMethod === 'EasyPaisa' && (paymentConfig?.easypaisaNumber || 'Payment details unavailable — please choose COD or contact the restaurant.')}
-                          {paymentMethod === 'JazzCash' && (paymentConfig?.jazzcashNumber || 'Payment details unavailable — please choose COD or contact the restaurant.')}
-                          {paymentMethod === 'Bank' && (paymentConfig?.bankAccount ? `${paymentConfig.bankName || 'Bank'} - ${paymentConfig.bankAccount}` : 'Payment details unavailable — please choose COD or contact the restaurant.')}
+                          {method.account}
                         </div>
+                        {accountTitle && <p className="text-sm text-muted">Account name: <span className="text-white font-bold">{accountTitle}</span></p>}
                         <div className="space-y-3 text-left">
                           <label htmlFor="checkout-payment-ref" className="dx-label">Transaction Reference</label>
                           <input
@@ -265,18 +310,8 @@ const Checkout = () => {
                             onChange={(e) => setPaymentRef(e.target.value)}
                             className="w-full bg-white/[0.03] border border-white/10 rounded-2xl p-4 sm:p-5 min-h-[52px] focus:border-gold outline-none text-white transition-all text-center font-black tracking-wide sm:tracking-widest shadow-inner placeholder:text-muted"
                           />
-                          <p id="checkout-payment-ref-hint" className="text-xs text-muted ml-1">Enter the TRX-ID from your payment app so we can verify it.</p>
+                          <p id="checkout-payment-ref-hint" className="text-xs text-muted ml-1">Enter the TRX-ID from your payment app. The restaurant checks it before your order is marked as paid.</p>
                         </div>
-                        <button
-                          type="button"
-                          disabled={!paymentRef}
-                          onClick={() => {
-                            if (paymentRef) { setHasPaid(true); toast.success('Payment Received'); }
-                          }}
-                          className={`w-full py-5 rounded-[2rem] font-black uppercase tracking-[0.2em] text-xs transition-all active:scale-95 ${hasPaid ? 'bg-success text-charcoal shadow-xl' : 'bg-gold text-charcoal shadow-gold/20 shadow-xl'}`}
-                        >
-                          {hasPaid ? 'Confirmed ✓' : 'Register Payment'}
-                        </button>
                       </div>
                     </div>
                   )}
@@ -287,10 +322,10 @@ const Checkout = () => {
                     </button>
                     <button
                       onClick={nextStep}
-                      disabled={!hasPaid}
+                      disabled={!canReview}
                       className="flex-[2] bg-gold text-charcoal font-black py-5 rounded-[2rem] border border-gold/20 flex items-center justify-center gap-3 uppercase tracking-[0.2em] text-xs shadow-2xl shadow-gold/20 hover:opacity-90 active:scale-95 disabled:opacity-20 transition-all"
                     >
-                      Review Reservation <ChevronRight className="w-5 h-5" />
+                      Review Order <ChevronRight className="w-5 h-5" />
                     </button>
                   </div>
                 </div>
@@ -309,7 +344,7 @@ const Checkout = () => {
                   <h2 className="text-2xl sm:text-3xl font-serif font-black text-white mb-8 sm:mb-10 border-b border-white/5 pb-6 sm:pb-8">Order Review</h2>
                   <div className="space-y-4 sm:space-y-8 sm:max-h-[400px] sm:overflow-y-auto sm:pr-6 custom-scrollbar mb-8 sm:mb-10">
                     {cartItems.map((item, i) => (
-                      <div key={i} className="flex items-center gap-4 sm:gap-8 group/item bg-white/[0.01] p-3 sm:p-4 rounded-3xl border border-white/5">
+                      <div key={i} className="flex flex-wrap items-center gap-4 sm:gap-8 group/item bg-white/[0.01] p-3 sm:p-4 rounded-3xl border border-white/5">
                         <div className="w-16 h-16 sm:w-20 sm:h-20 shrink-0 relative">
                           <img src={item.image} alt={item.name} className="w-full h-full object-cover rounded-2xl shadow-lg" />
                           <div className="absolute inset-0 rounded-2xl border border-white/10 group-hover/item:border-gold/30 transition-colors"></div>
@@ -324,6 +359,15 @@ const Checkout = () => {
                           </div>
                         </div>
                         <div className="font-black text-gold text-base sm:text-xl tracking-tighter shrink-0">Rs. {(item.qty * item.price)}</div>
+                        <input
+                          type="text"
+                          maxLength={300}
+                          aria-label={`Note for ${item.name}`}
+                          placeholder="Note for this dish, e.g. no onions (optional)"
+                          value={itemNotes[i] || ''}
+                          onChange={(e) => setItemNotes({ ...itemNotes, [i]: e.target.value })}
+                          className="dx-input w-full text-sm"
+                        />
                       </div>
                     ))}
                   </div>
@@ -334,9 +378,11 @@ const Checkout = () => {
                         <MapPin className="text-gold w-6 h-6" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-gold/60 font-black uppercase tracking-[0.2em] text-[10px] mb-2 opacity-80">Delivery Address</p>
-                        <p className="text-white font-serif font-bold text-xl sm:text-2xl dx-break mb-1">{shippingAddress.address}</p>
-                        <p className="text-muted font-black uppercase tracking-widest text-[10px]">Direct Delivery</p>
+                        <p className="text-gold/60 font-black uppercase tracking-[0.2em] text-[10px] mb-2 opacity-80">{isPickup ? 'Pickup' : 'Delivery Address'}</p>
+                        <p className="text-white font-serif font-bold text-xl sm:text-2xl dx-break mb-1">{isPickup ? 'Collect at the restaurant' : shippingAddress.address}</p>
+                        <p className="text-muted text-sm">Phone: {shippingAddress.phoneNumber}</p>
+                        <p className="text-muted text-sm">Payment: {method.label}{isTransfer ? ` · reference ${paymentRef.trim()}` : ''}</p>
+                        {orderNote && <p className="text-muted text-sm dx-break">Note: {orderNote}</p>}
                       </div>
                     </div>
                   </div>
@@ -348,7 +394,7 @@ const Checkout = () => {
                     <button
                       type="button"
                       onClick={submitHandler}
-                      disabled={isSubmitting}
+                      disabled={isSubmitting || !settings}
                       aria-busy={isSubmitting}
                       className="flex-[2] bg-crimson text-white font-black py-5 rounded-[2rem] flex items-center justify-center gap-4 shadow-2xl shadow-crimson/20 active:scale-95 hover:opacity-90 transition-all disabled:opacity-30 uppercase tracking-[0.2em] text-xs"
                     >
@@ -371,19 +417,25 @@ const Checkout = () => {
                 <span className="text-white text-base font-black">Rs. {subtotal}</span>
               </div>
               <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 text-muted font-bold uppercase tracking-wide sm:tracking-widest text-sm">
-                <span>Exclusive Tax</span>
-                <span className="text-white text-base font-black">Rs. {tax.toFixed(0)}</span>
+                <span>Tax</span>
+                <span className="text-white text-base font-black">{tax === null ? '…' : `Rs. ${tax}`}</span>
               </div>
               <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 text-muted font-bold uppercase tracking-wide sm:tracking-widest text-sm">
-                <span>Delivery Fee</span>
+                <span>{isPickup ? 'Pickup' : 'Delivery Fee'}</span>
                 <span className={`text-base font-black ${deliveryFee === 0 ? 'text-success' : 'text-white'}`}>
-                  {deliveryFee === 0 ? 'FREE' : `Rs. ${deliveryFee}`}
+                  {deliveryFee === null ? '…' : deliveryFee === 0 ? 'FREE' : `Rs. ${deliveryFee}`}
                 </span>
               </div>
             </div>
             <div className="pt-10 border-t border-white/10 flex flex-col gap-2">
               <p className="text-sm font-black uppercase tracking-[0.3em] text-gold/60 mb-2">Total Amount</p>
-              <p className="text-4xl sm:text-6xl font-serif font-black text-gold tracking-tighter leading-none dx-break">Rs. {total.toFixed(0)}</p>
+              <p className="text-4xl sm:text-6xl font-serif font-black text-gold tracking-tighter leading-none dx-break">{total === null ? '…' : `Rs. ${total.toFixed(0)}`}</p>
+              {settingsFailed && !settings && (
+                <div role="alert" className="dx-alert-error mt-4">
+                  <p className="flex-1">The delivery fee could not be loaded.</p>
+                  <button type="button" onClick={reloadSettings} className="dx-btn-ghost shrink-0">Retry</button>
+                </div>
+              )}
             </div>
           </div>
         </div>

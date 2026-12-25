@@ -145,12 +145,18 @@ const getIO = () => {
  */
 const emitEvent = (room, event, data) => {
   if (!io) return;
-  if (room) {
-    io.to(room).emit(event, data);
-  } else if (PUBLIC_EVENTS.has(event)) {
-    io.emit(event, data);
-  } else {
-    io.to(STAFF_ROOMS).emit(event, data);
+  try {
+    if (room) {
+      io.to(room).emit(event, data);
+    } else if (PUBLIC_EVENTS.has(event)) {
+      io.emit(event, data);
+    } else {
+      io.to(STAFF_ROOMS).emit(event, data);
+    }
+  } catch (error) {
+    // Events are sent after a change is saved. A failed one must not make the
+    // change look failed; screens also refresh by themselves.
+    console.error(`Live update "${event}" failed:`, error.message);
   }
 };
 

@@ -5,6 +5,7 @@ const {
   getOrderById,
   updateOrderToPaid,
   updateOrderStatus,
+  cancelOrder,
   getMyOrders,
   getOrders,
   getOrderReceipt,
@@ -42,6 +43,10 @@ router.route('/:id/pay')
 
 router.route('/:id/status')
   .put(protect, admin, updateOrderStatus);
+
+// Customers may cancel their own order before the restaurant starts it.
+router.route('/:id/cancel')
+  .post(protect, cancelOrder);
 
 // Chef Action APIs
 const { startCooking, markReady, dispatchOrder } = require('../controllers/orderController');

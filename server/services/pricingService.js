@@ -7,14 +7,14 @@
 //   - first active deal matching the product, or its category when the deal
 //     has no product, discounts the unit price (percentage wins over flat
 //     amount, clamped at 0, rounded to whole rupees as the cart does);
-//   - tax is 0 and delivery is Rs. 5, free when the items subtotal is over
-//     Rs. 50 (client Cart/Checkout rule).
+//   - tax and the delivery fee come from the business settings.
 // selectedOptions carry no server-side price source (Product has no
 // persisted variationGroups), so they are stored for display only and are
 // excluded from totals until variation groups are modelled server-side.
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
 const Deal = require('../models/Deal');
+const { DEFAULTS } = require('./settingsService');
 
 const badRequest = (message) => {
   const error = new Error(message);
@@ -113,15 +113,18 @@ const priceOrderItems = async (orderItems) => {
       price: unitPrice,
       variantName,
       selectedOptions: sanitizeSelectedOptions(item.selectedOptions),
+      notes: typeof item.notes === 'string' ? item.notes.trim().slice(0, 300) : '',
     };
   });
 
   return { items, itemsPrice };
 };
 
-const computeOrderTotals = (itemsPrice) => {
-  const taxPrice = 0;
-  const shippingPrice = itemsPrice > 50 ? 0 : 5;
+// Whole rupees. Tax applies to the items, not to delivery.
+const computeOrderTotals = (itemsPrice, settings = DEFAULTS, delivery = true) => {
+  const taxPrice = Math.round(itemsPrice * (settings.taxRatePercent / 100));
+  const free = settings.freeDeliveryAbove > 0 && itemsPrice > settings.freeDeliveryAbove;
+  const shippingPrice = delivery && !free ? settings.deliveryFee : 0;
   return {
     itemsPrice,
     taxPrice,

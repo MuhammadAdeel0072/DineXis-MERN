@@ -13,6 +13,7 @@ import UserManagement from './pages/UserManagement';
 import ReportManagement from './pages/ReportManagement';
 import MealSchedule from './pages/MealSchedule';
 import SubscriptionManagement from './pages/SubscriptionManagement';
+import Settings from './pages/Settings';
 import Login from './pages/Login';
 import StaffSetup from './pages/StaffSetup';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -57,6 +58,7 @@ function App() {
               <Route path="/staff" element={<StaffManagement />} />
               <Route path="/users" element={<UserManagement />} />
               <Route path="/reports" element={<ReportManagement />} />
+              <Route path="/settings" element={<Settings />} />
               <Route path="/subscriptions" element={<SubscriptionManagement />} />
             </Route>
 

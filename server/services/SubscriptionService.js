@@ -4,6 +4,7 @@ const Order = require('../models/Order');
 const User = require('../models/User');
 const { calculateETA } = require('./ETAService');
 const { emitEvent } = require('./socketService');
+const { transitionOrder } = require('./orderService');
 
 /**
  * Initialize the subscription scheduler with dual-job logic
@@ -111,6 +112,7 @@ const createScheduledOrder = async (subscription, scheduleItem, now) => {
             paymentMethod: 'Wallet',
             isPaid: true,
             status: 'SCHEDULED',
+            orderType: 'delivery',
             isSubscriptionOrder: true,
             scheduledFor,
             prepStartAt,
@@ -161,9 +163,7 @@ const handleChefTriggers = async (now) => {
         });
 
         for (const order of ordersToTrigger) {
-            order.status = 'RECEIVED';
-            order.statusHistory.push({ status: 'RECEIVED', timestamp: now });
-            await order.save();
+            await transitionOrder(order._id, 'RECEIVED');
 
             // Emit to Chef
             emitEvent('kitchen', 'newOrderForChef', order);

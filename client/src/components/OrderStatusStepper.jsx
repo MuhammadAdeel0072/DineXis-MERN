@@ -8,15 +8,21 @@ const STAGES = [
     { status: 'DELIVERED', label: 'Delivered', icon: MapPin },
 ];
 
+const PICKUP_STAGES = [
+    { status: 'PREPARING', label: 'Preparing', icon: Clock },
+    { status: 'READY_FOR_DELIVERY', label: 'Ready to collect', icon: Package },
+    { status: 'DELIVERED', label: 'Collected', icon: Check },
+];
+
 const STAGE_MAP = {
     PENDING: 0, RECEIVED: 0, CONFIRMED: 0, PREPARING: 0, COOKING: 0, COOKED: 1,
-    READY_FOR_DELIVERY: 1, READY: 1, PACKED: 1,
+    READY_FOR_DELIVERY: 1, READY: 1, PACKED: 1, DISPATCHED: 1,
     ASSIGNED: 2, ACCEPTED: 2, RIDER_ASSIGNED: 2,
-    PICKED_UP: 3, OUT_FOR_DELIVERY: 3, DISPATCHED: 3, ARRIVED: 3, CASH_COLLECTED: 3,
+    PICKED_UP: 3, OUT_FOR_DELIVERY: 3, ARRIVED: 3, CASH_COLLECTED: 3,
     DELIVERED: 4, COMPLETED: 4,
 };
 
-const OrderStatusStepper = ({ currentStatus }) => {
+const OrderStatusStepper = ({ currentStatus, orderType }) => {
     const normalized = currentStatus?.toUpperCase();
 
     if (normalized === 'CANCELLED') {
@@ -28,20 +34,22 @@ const OrderStatusStepper = ({ currentStatus }) => {
         );
     }
 
-    const currentIndex = STAGE_MAP[normalized] ?? 0;
-    const currentLabel = STAGES[currentIndex].label;
+    const isPickup = orderType === 'pickup';
+    const stages = isPickup ? PICKUP_STAGES : STAGES;
+    const currentIndex = Math.min(STAGE_MAP[normalized] ?? 0, stages.length - 1);
+    const currentLabel = stages[currentIndex].label;
 
     return (
         <div className="py-6 sm:py-10 px-0 sm:px-4">
-            <p className="sr-only" role="status">Order status: {currentLabel}. Step {currentIndex + 1} of {STAGES.length}.</p>
+            <p className="sr-only" role="status">Order status: {currentLabel}. Step {currentIndex + 1} of {stages.length}.</p>
             <ol aria-label="Order progress" className="relative flex justify-between">
                 <li aria-hidden="true" className="absolute top-[22px] left-0 right-0 h-[2px] bg-white/10 z-0 list-none">
                     <div
                         className="h-full bg-gold transition-all duration-500"
-                        style={{ width: `${(currentIndex / (STAGES.length - 1)) * 100}%` }}
+                        style={{ width: `${(currentIndex / (stages.length - 1)) * 100}%` }}
                     />
                 </li>
-                {STAGES.map((stage, idx) => {
+                {stages.map((stage, idx) => {
                     const isCompleted = idx < currentIndex;
                     const isActive = idx === currentIndex;
                     const Icon = stage.icon;

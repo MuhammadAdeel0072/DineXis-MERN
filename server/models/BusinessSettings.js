@@ -1,0 +1,19 @@
+const mongoose = require('mongoose');
+
+// One record with the figures only the restaurant can decide. The defaults
+// repeat how the app behaved before these were configurable; they are not
+// recommendations.
+const businessSettingsSchema = new mongoose.Schema({
+    _id: { type: String, default: 'business' },
+    deliveryFee: { type: Number, default: 5, min: 0 },
+    freeDeliveryAbove: { type: Number, default: 50, min: 0 }, // 0 = never free
+    taxRatePercent: { type: Number, default: 0, min: 0, max: 100 },
+    pickupEnabled: { type: Boolean, default: true },
+    // Sales after midnight count for the previous day until this hour.
+    businessDayStartHour: { type: Number, default: 0, min: 0, max: 12 },
+    timezone: { type: String, default: 'Asia/Karachi' }
+}, {
+    timestamps: true
+});
+
+module.exports = mongoose.model('BusinessSettings', businessSettingsSchema);

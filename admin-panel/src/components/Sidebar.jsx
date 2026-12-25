@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog, CalendarCheck } from 'lucide-react';
+import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog, CalendarCheck, Settings } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { motion } from 'framer-motion';
 import { BrandLogo } from './BrandingUtils';
@@ -32,6 +32,7 @@ const Sidebar = ({ isOpen, onClose }) => {
     { title: 'Users', path: '/users', icon: Users },
     { title: 'Meal Plans', path: '/subscriptions', icon: CalendarCheck },
     { title: 'Reports', path: '/reports', icon: FileText },
+    { title: 'Settings', path: '/settings', icon: Settings },
   ];
 
   const isCurrent = (path) => (path === '/' ? pathname === '/' : pathname.startsWith(path));

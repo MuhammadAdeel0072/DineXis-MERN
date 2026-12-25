@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { getMyOrders } from '../services/orderService';
+import { getMyOrders, cancelOrder } from '../services/orderService';
 import { Link } from 'react-router-dom';
 import { ShoppingBag, Clock, ChevronRight, Package, Info } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useSocket } from '../context/SocketContext';
 import OrderDetailModal from '../components/OrderDetailModal';
 import NextDeliveryBanner from '../components/NextDeliveryBanner';
+import { statusLabel } from '../utils/statusLabel';
 
 const Orders = () => {
   const [orders, setOrders] = useState([]);
@@ -14,7 +15,24 @@ const Orders = () => {
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [confirmingId, setConfirmingId] = useState(null);
+  const [cancellingId, setCancellingId] = useState(null);
   const { siteUpdate } = useSocket();
+
+  const handleCancel = async (order) => {
+    if (cancellingId) return;
+    setCancellingId(order._id);
+    try {
+      await cancelOrder(order._id);
+      toast.success('Your order was cancelled');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not cancel this order');
+    } finally {
+      setCancellingId(null);
+      setConfirmingId(null);
+      setReloadKey((k) => k + 1);
+    }
+  };
 
   useEffect(() => {
     const fetchOrders = async () => {
@@ -23,8 +41,8 @@ const Orders = () => {
         setLoadError(false);
         const data = await getMyOrders();
         const allOrders = data.orders || data || [];
-        // Filter to show only active orders (not delivered)
-        const activeOrders = allOrders.filter(order => order.status !== 'DELIVERED');
+        // Finished orders are on the order history page.
+        const activeOrders = allOrders.filter(order => !['DELIVERED', 'CANCELLED'].includes(order.status));
         setOrders(activeOrders);
       } catch (err) {
         console.error('Failed to load orders:', err);
@@ -117,7 +135,7 @@ const Orders = () => {
                   <span className="text-[10px] font-black uppercase tracking-[0.2em] text-gold/50">Order Number</span>
                   <h3 className="text-lg font-bold text-white dx-break">#{order.orderNumber || order._id.slice(-8).toUpperCase()}</h3>
                   <div className={`px-3 py-1 rounded-full border text-[11px] font-black uppercase tracking-wide text-center ${getStatusColor(order.status)}`}>
-                    {order.status}
+                    {statusLabel(order.status, order)}
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
@@ -151,6 +169,19 @@ const Orders = () => {
                 >
                   Track Order <ChevronRight className="w-4 h-4 group-hover/btn:translate-x-1 transition-transform" />
                 </Link>
+                {order.status === 'PENDING' && (confirmingId === order._id ? (
+                  <div role="alert" className="flex flex-col gap-2">
+                    <p className="text-sm text-white font-bold text-center">Cancel this order?</p>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => setConfirmingId(null)} className="dx-btn-ghost flex-1">Keep</button>
+                      <button type="button" disabled={cancellingId === order._id} onClick={() => handleCancel(order)} className="dx-btn flex-1 bg-crimson text-white hover:opacity-90 disabled:opacity-50">
+                        {cancellingId === order._id ? 'Cancelling…' : 'Cancel it'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => setConfirmingId(order._id)} className="dx-btn-ghost min-h-[48px]">Cancel order</button>
+                ))}
               </div>
             </div>
           ))}

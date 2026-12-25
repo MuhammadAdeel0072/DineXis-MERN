@@ -38,12 +38,11 @@ const calculateETA = async (orderId) => {
         estimatedDeliveryTime.setMinutes(estimatedDeliveryTime.getMinutes() + totalETAInMinutes);
 
         // Update order
-        order.estimatedDeliveryTime = estimatedDeliveryTime;
-        order.etaMinutes = totalETAInMinutes;
-        await order.save();
+        // Only these fields, so a status change at the same moment is not undone.
+        await Order.updateOne({ _id: orderId }, { $set: { estimatedDeliveryTime, etaMinutes: totalETAInMinutes } });
 
         // Emit update via socket
-        emitEvent(order.user.toString(), 'etaUpdated', {
+        if (order.user) emitEvent(order.user.toString(), 'etaUpdated', {
             orderId: order._id,
             estimatedDeliveryTime,
             etaMinutes: totalETAInMinutes

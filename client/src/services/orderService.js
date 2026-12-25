@@ -25,6 +25,11 @@ export const updateOrderStatus = async (id, status) => {
   return response.data;
 };
 
+export const cancelOrder = async (id, reason) => {
+  const response = await apiClient.post(`/orders/${id}/cancel`, { reason });
+  return response.data;
+};
+
 export const createPaymentIntent = async (amount) => {
   const response = await apiClient.post('/orders/payment-intent', { amount });
   return response.data;

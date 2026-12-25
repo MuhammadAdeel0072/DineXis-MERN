@@ -1,8 +1,6 @@
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
-const User = require('../models/User');
 const Product = require('../models/Product');
-const LoyaltyTransaction = require('../models/Loyalty');
 const Cart = require('../models/Cart');
 const { generateReceipt } = require('../services/pdfService');
 const { emitEvent } = require('../services/socketService');
@@ -11,98 +9,90 @@ const { calculateETA } = require('../services/ETAService');
 const { awardPoints } = require('../services/LoyaltyService');
 const Transaction = require('../models/Transaction');
 const { priceOrderItems, computeOrderTotals } = require('../services/pricingService');
+const { getSettings } = require('../services/settingsService');
+const { createOrder, transitionOrder, sameId, cleanText } = require('../services/orderService');
+const { normalizeStatus, nextStatuses, isDelivery } = require('../services/orderRules');
+const { httpError } = require('../services/httpError');
 const asyncHandler = require('express-async-handler');
 const { isOnDutyAs } = require('../middleware/authMiddleware');
+
+const validateItems = (orderItems) => {
+  if (!Array.isArray(orderItems) || orderItems.length === 0) throw httpError(400, 'No order items provided');
+  if (orderItems.length > 100) throw httpError(400, 'Too many order items');
+  if (orderItems.some((item) => !item || !mongoose.Types.ObjectId.isValid(item.product))) {
+    throw httpError(400, 'One or more order items are missing a valid product');
+  }
+};
+
+// Clients from before order types send none: those orders are deliveries.
+const readOrderType = (value, settings) => {
+  if (value === undefined || value === null || value === '' || value === 'delivery') return 'delivery';
+  if (value !== 'pickup') throw httpError(400, 'Order type must be delivery or pickup');
+  if (!settings.pickupEnabled) throw httpError(400, 'Pickup is not available at the moment');
+  return 'pickup';
+};
+
+const readAddress = (address, user, delivery) => {
+  const from = address && typeof address === 'object' ? address : {};
+  const phoneNumber = cleanText(from.phoneNumber, 30);
+  const street = cleanText(from.address, 500);
+  if (!phoneNumber) throw httpError(400, delivery ? 'Phone and Address are required' : 'A phone number is required');
+  if (delivery && !street) throw httpError(400, 'Phone and Address are required');
+  const fullName = cleanText(from.fullName, 100) || `${user.firstName || ''} ${user.lastName || ''}`.trim();
+  if (!delivery) return { fullName, phoneNumber };
+  return {
+    fullName,
+    phoneNumber,
+    address: street,
+    streetAddress: cleanText(from.streetAddress, 500) || street,
+    city: cleanText(from.city, 100) || 'isb',
+    area: cleanText(from.area, 100) || 'isb',
+    postalCode: cleanText(from.postalCode, 20) || '44000',
+    landmark: cleanText(from.landmark, 200),
+  };
+};
 
 // @desc    Create new order
 // @route   POST /api/orders
 // @access  Private
 const addOrderItems = asyncHandler(async (req, res) => {
-  const {
-    orderItems = [],
-    shippingAddress = {},
-    paymentMethod = 'cod',
-    paymentReference = ''
-  } = req.body;
-
-  if (!orderItems || !Array.isArray(orderItems) || orderItems.length === 0) {
-    res.status(400);
-    throw new Error('No order items provided');
-  }
-  if (orderItems.length > 100) {
-    res.status(400);
-    throw new Error('Too many order items');
-  }
-  for (const item of orderItems) {
-    if (!item || !mongoose.Types.ObjectId.isValid(item.product)) {
-      res.status(400);
-      throw new Error('One or more order items are missing a valid product');
-    }
-  }
-  if (!shippingAddress || typeof shippingAddress !== 'object'
-      || typeof shippingAddress.phoneNumber !== 'string' || !shippingAddress.phoneNumber.trim()
-      || typeof shippingAddress.address !== 'string' || !shippingAddress.address.trim()) {
-    res.status(400);
-    throw new Error('Phone and Address are required');
-  }
-  if (!req.user) {
-    res.status(401);
-    throw new Error('Authentication required for order placement');
-  }
+  const { orderItems, shippingAddress, paymentReference, specialInstructions, requestId } = req.body;
+  validateItems(orderItems);
+  const settings = await getSettings();
+  const orderType = readOrderType(req.body.orderType, settings);
+  const delivery = orderType === 'delivery';
 
   // Prices and totals are recomputed server-side from Product/Deal records
-  // (see pricingService). Client-sent item prices, itemsPrice/taxPrice/
-  // shippingPrice/totalPrice and isPaid are ignored: a stale or tampered
-  // cart is charged the current menu price shown in the response, and an
-  // order is only marked paid by an admin (PUT /:id/pay), by the rider
-  // collecting COD, or by admin status update to DELIVERED for COD.
-  // paymentReference is kept so an admin can verify a manual transfer.
+  // (see pricingService). Client-sent item prices, totals and isPaid are
+  // ignored: a stale or tampered cart is charged the current menu price shown
+  // in the response. paymentReference is kept so a transfer can be verified.
   const { items, itemsPrice } = await priceOrderItems(orderItems);
-  const totals = computeOrderTotals(itemsPrice);
+  const totals = computeOrderTotals(itemsPrice, settings, delivery);
 
-  const orderNumber = `DX-${Math.floor(100000 + Math.random() * 899999)}`;
-  const order = new Order({
+  const { order, created } = await createOrder({
     orderItems: items,
     user: req.user._id,
-    shippingAddress: {
-      fullName: typeof shippingAddress.fullName === 'string' && shippingAddress.fullName.trim()
-        ? shippingAddress.fullName.trim().slice(0, 100)
-        : (req.user.firstName + ' ' + (req.user.lastName || '')).trim(),
-      phoneNumber: shippingAddress.phoneNumber.trim().slice(0, 30),
-      address: shippingAddress.address.trim().slice(0, 500),
-      streetAddress: typeof shippingAddress.streetAddress === 'string'
-        ? shippingAddress.streetAddress.slice(0, 500) : shippingAddress.address.trim().slice(0, 500),
-      city: typeof shippingAddress.city === 'string' ? shippingAddress.city.slice(0, 100) : 'isb',
-      area: typeof shippingAddress.area === 'string' ? shippingAddress.area.slice(0, 100) : 'isb',
-      postalCode: typeof shippingAddress.postalCode === 'string' ? shippingAddress.postalCode.slice(0, 20) : '44000',
-      landmark: typeof shippingAddress.landmark === 'string' ? shippingAddress.landmark.slice(0, 200) : '',
-    },
-    paymentMethod: typeof paymentMethod === 'string' && paymentMethod.trim()
-      ? paymentMethod.trim().slice(0, 50) : 'cod',
-    itemsPrice: totals.itemsPrice,
-    taxPrice: totals.taxPrice,
-    shippingPrice: totals.shippingPrice,
-    totalPrice: totals.totalPrice,
-    paymentReference: typeof paymentReference === 'string' ? paymentReference.trim().slice(0, 200) : '',
+    orderType,
+    specialInstructions: cleanText(specialInstructions, 500),
+    shippingAddress: readAddress(shippingAddress, req.user, delivery),
+    paymentMethod: cleanText(req.body.paymentMethod, 50) || 'cod',
+    paymentReference: cleanText(paymentReference, 200),
+    ...totals,
     isPaid: false,
-    paidAt: null,
-    orderNumber,
     status: 'PENDING',
-    statusHistory: [{ status: 'PENDING', timestamp: Date.now() }]
-  });
+  }, { actor: req.user, requestId });
 
-  const createdOrder = await order.save();
+  res.status(created ? 201 : 200).json(order);
+  if (!created) return;
 
-  calculateETA(createdOrder._id).catch(err => console.error('ETA Calculation Failure:', err));
-  res.status(201).json(createdOrder);
-
+  calculateETA(order._id).catch((err) => console.error('ETA Calculation Failure:', err));
   try {
     await awardPoints(req.user._id, totals.totalPrice);
-    emitEvent('kitchen', 'NEW_ORDER', createdOrder);
-    emitEvent(null, 'newOrder', createdOrder);
+    emitEvent('kitchen', 'NEW_ORDER', order);
+    emitEvent(null, 'newOrder', order);
     await Cart.findOneAndDelete({ user: req.user._id });
-  } catch (loyaltyError) {
-    console.warn('Loyalty Sync Protocol Jammed (Non-critical):', loyaltyError.message);
+  } catch (error) {
+    console.warn('After-order step failed (non-critical):', error.message);
   }
 });
 
@@ -149,6 +139,10 @@ const getOrderById = asyncHandler(async (req, res) => {
       orderItems: order.orderItems,
       totalPrice: order.totalPrice,
       isPaid: order.isPaid,
+      paymentMethod: order.paymentMethod,
+      orderType: isDelivery(order) ? 'delivery' : order.orderType,
+      specialInstructions: order.specialInstructions,
+      cancelReason: order.cancelReason,
       createdAt: order.createdAt
     });
   } else {
@@ -181,86 +175,64 @@ const updateOrderToPaid = asyncHandler(async (req, res) => {
 // @desc    Update order status
 // @route   PUT /api/orders/:id/status
 // @access  Private/Staff
-const ORDER_STATUSES = [
-  'SCHEDULED', 'PENDING', 'RECEIVED', 'PREPARING', 'COOKED', 'PACKED',
-  'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED', 'READY_FOR_DELIVERY',
-  'DISPATCHED', 'ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED'
-];
-// The admin panel sends lowercase workflow labels; map them onto the
-// schema enum (previously every admin status change failed validation).
-const STATUS_ALIASES = {
-  placed: 'PENDING',
-  confirmed: 'RECEIVED',
-  preparing: 'PREPARING',
-  ready: 'READY_FOR_DELIVERY',
-  'out-for-delivery': 'OUT_FOR_DELIVERY',
-  delivered: 'DELIVERED',
-  cancelled: 'CANCELLED',
-  canceled: 'CANCELLED',
-};
-const normalizeOrderStatus = (status) => {
-  if (typeof status !== 'string') return null;
-  const key = status.trim().toLowerCase();
-  if (STATUS_ALIASES[key]) return STATUS_ALIASES[key];
-  const upper = status.trim().toUpperCase();
-  return ORDER_STATUSES.includes(upper) ? upper : null;
-};
-
 const updateOrderStatus = asyncHandler(async (req, res) => {
-  const status = normalizeOrderStatus(req.body.status);
-  if (!status) {
-    res.status(400);
-    throw new Error('Invalid order status');
-  }
-  const order = await Order.findById(req.params.id);
+  const status = normalizeStatus(req.body.status);
+  if (!status) throw httpError(400, 'Invalid order status');
 
-  if (order) {
-    order.status = status;
-    order.statusHistory.push({ status });
-
-    if (status === 'DELIVERED') {
-      order.deliveredAt = Date.now();
-      if (order.paymentMethod && order.paymentMethod.toLowerCase() === 'cod') {
-        order.isPaid = true;
-        order.paidAt = Date.now();
+  const { order, changed } = await transitionOrder(req.params.id, status, {
+    actor: req.user,
+    reason: cleanText(req.body.reason, 300),
+    via: status === 'READY_FOR_DELIVERY' ? ['PREPARING'] : [],
+    prepare: (loaded) => {
+      if (status === 'DELIVERED' && loaded.paymentMethod?.toLowerCase() === 'cod' && !loaded.isPaid) {
+        loaded.isPaid = true;
+        loaded.paidAt = new Date();
       }
-      awardPoints(order.user, order.totalPrice).catch(err => console.error('Loyalty Award Failure:', err));
-    }
+    },
+  });
 
-    const updatedOrder = await order.save();
-
-    if (status === 'RECEIVED' || status === 'PREPARING') {
-        deductStock(order.orderItems).catch(err => console.error('Stock Deduction Failure:', err));
-    }
-
+  if (changed) {
     if (status === 'DELIVERED') {
-        Transaction.create({
-            type: 'income',
-            amount: order.totalPrice,
-            category: 'order',
-            description: `Revenue from Order #${order.orderNumber}`,
-            order: order._id,
-            paymentMethod: order.paymentMethod
-        }).catch(err => console.error('Financial Ledger Error:', err));
+      if (order.user) awardPoints(order.user, order.totalPrice).catch((err) => console.error('Loyalty Award Failure:', err));
+      Transaction.create({
+        type: 'income',
+        amount: order.totalPrice,
+        category: 'order',
+        description: `Revenue from Order #${order.orderNumber}`,
+        order: order._id,
+        paymentMethod: order.paymentMethod
+      }).catch((err) => console.error('Financial Ledger Error:', err));
     }
-
+    if (status === 'RECEIVED' || status === 'PREPARING') {
+      deductStock(order.orderItems).catch((err) => console.error('Stock Deduction Failure:', err));
+    }
     if (!['DELIVERED', 'CANCELLED'].includes(status)) {
-        calculateETA(order._id).catch(err => console.error('ETA Recalculation Failure:', err));
+      calculateETA(order._id).catch((err) => console.error('ETA Recalculation Failure:', err));
     }
-
-    emitEvent(order.user.toString(), 'orderStatusUpdated', {
-      orderId: order._id,
-      status: order.status,
-      orderNumber: order.orderNumber,
-      estimatedDeliveryTime: order.estimatedDeliveryTime
-    });
-    emitEvent(null, 'adminAction', { type: 'orderStatusUpdated', orderId: order._id, status: order.status });
-
-    res.json(updatedOrder);
-  } else {
-    res.status(404);
-    throw new Error('Order not found');
   }
+  res.json(order);
+});
+
+// @desc    Cancel an order
+// @route   POST /api/orders/:id/cancel
+// @access  Private: the customer before the restaurant starts, or an admin
+const cancelOrder = asyncHandler(async (req, res) => {
+  const reason = cleanText(req.body.reason, 300);
+  const staff = isOnDutyAs(req, 'admin');
+  if (staff && reason.length < 3) throw httpError(400, 'Please give a reason for cancelling');
+
+  const { order } = await transitionOrder(req.params.id, 'CANCELLED', {
+    actor: req.user,
+    reason: reason || 'Cancelled by the customer',
+    guard: (loaded) => {
+      if (staff) return;
+      if (!sameId(loaded.user, req.user._id)) throw httpError(404, 'Order not found');
+      if (!['PENDING', 'CANCELLED'].includes(loaded.status)) {
+        throw httpError(409, 'The restaurant has already started this order. Please call to cancel it.');
+      }
+    },
+  });
+  res.json(order);
 });
 
 // @desc    Get logged in user orders
@@ -272,105 +244,100 @@ const getMyOrders = asyncHandler(async (req, res) => {
   res.json({ orders });
 });
 
-// @desc    Get all orders
-// @route   GET /api/orders
-// @access  Private/Admin or Chef
-const getOrders = asyncHandler(async (req, res) => {
-  console.log('Order Route Hit (Admin/Chef Orders)');
+// Names for groups of statuses, as the order screen's tabs use them.
+const STATUS_GROUPS = {
+  new: ['PENDING', 'RECEIVED'],
+  kitchen: ['PREPARING', 'COOKED', 'PACKED'],
+  ready: ['READY_FOR_DELIVERY', 'DISPATCHED'],
+  out: ['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED', 'OUT_FOR_DELIVERY'],
+};
+const queryText = (value, max = 100) => cleanText(value, max);
+
+const readDate = (value, name) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) throw httpError(400, `${name} is not a valid date`);
+  return date;
+};
+
+const readOrderFilter = (query) => {
   const filter = {};
-  if (typeof req.query.status === 'string' && req.query.status) {
-    filter.status = normalizeOrderStatus(req.query.status) || req.query.status;
+  const wanted = queryText(query.status, 200).split(',').map((s) => s.trim()).filter(Boolean);
+  if (wanted.length) {
+    const statuses = wanted.flatMap((name) => STATUS_GROUPS[name.toLowerCase()] || normalizeStatus(name) || []);
+    if (!statuses.length) throw httpError(400, 'Unknown order status');
+    filter.status = { $in: statuses };
   }
-  
-  const orders = await Order.find(filter).populate('user', 'firstName lastName').sort({ createdAt: -1 }).lean();
-  res.json(orders);
+  const type = queryText(query.type);
+  if (type === 'pickup') filter.orderType = 'pickup';
+  else if (type === 'delivery') { filter.orderType = { $ne: 'pickup' }; filter.source = { $ne: 'counter' }; }
+  else if (type === 'counter') filter.source = 'counter';
+  if (query.from || query.to) {
+    filter.createdAt = {
+      ...(query.from && { $gte: readDate(query.from, 'from') }),
+      ...(query.to && { $lte: readDate(query.to, 'to') }),
+    };
+  }
+  const search = queryText(query.search);
+  if (search) {
+    const pattern = { $regex: search.replace(/^#/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+    filter.$or = ['orderNumber', 'shippingAddress.fullName', 'shippingAddress.phoneNumber'].map((key) => ({ [key]: pattern }));
+  }
+  return filter;
+};
+
+// @desc    Get orders. With ?page or ?limit: { orders, page, pages, total,
+//          counts }. Without: every matching order as a plain list, as before.
+// @route   GET /api/orders
+// @access  Private/Admin
+const getOrders = asyncHandler(async (req, res) => {
+  const filter = readOrderFilter(req.query);
+  const list = Order.find(filter).populate('user', 'firstName lastName').populate('rider', 'firstName lastName').sort({ createdAt: -1, _id: -1 });
+  const withNext = (orders) => orders.map((order) => ({ ...order, nextStatuses: nextStatuses(order) }));
+
+  if (req.query.page === undefined && req.query.limit === undefined) {
+    return res.json(withNext(await list.lean()));
+  }
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
+  const [orders, total, byStatus] = await Promise.all([
+    list.skip((page - 1) * limit).limit(limit).lean(),
+    Order.countDocuments(filter),
+    Order.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+  ]);
+  const count = (statuses) => byStatus.filter((s) => statuses.includes(s._id)).reduce((sum, s) => sum + s.count, 0);
+  return res.json({
+    orders: withNext(orders),
+    page,
+    pages: Math.max(1, Math.ceil(total / limit)),
+    total,
+    counts: Object.fromEntries(Object.entries(STATUS_GROUPS).map(([name, statuses]) => [name, count(statuses)])),
+  });
 });
 
 // @desc    Start cooking (Chef)
 // @route   PUT /api/orders/:id/start
-// @access  Private
 const startCooking = asyncHandler(async (req, res) => {
-  const order = await Order.findById(req.params.id);
-  if (order && ['DELIVERED', 'CANCELLED'].includes(order.status)) {
-    res.status(400);
-    throw new Error('Order is already completed or cancelled');
-  }
-  if (order) {
-    order.status = 'PREPARING';
-    order.statusHistory.push({ status: 'PREPARING', timestamp: Date.now() });
-    order.preparationStartTime = Date.now();
-    const updatedOrder = await order.save();
-    emitEvent(null, 'orderUpdated', updatedOrder);
-    res.json(updatedOrder);
-  } else {
-    res.status(404);
-    throw new Error('Order not found');
-  }
+  const { order } = await transitionOrder(req.params.id, 'PREPARING', { actor: req.user });
+  res.json(order);
 });
 
 // @desc    Mark ready (Chef)
 // @route   PUT /api/orders/:id/ready
-// @access  Private
 const markReady = asyncHandler(async (req, res) => {
-  const order = await Order.findById(req.params.id);
-  if (order && ['DELIVERED', 'CANCELLED'].includes(order.status)) {
-    res.status(400);
-    throw new Error('Order is already completed or cancelled');
-  }
-  if (order) {
-    order.status = 'READY_FOR_DELIVERY';
-    order.statusHistory.push({ status: 'READY_FOR_DELIVERY', timestamp: Date.now() });
-    order.readyAt = Date.now();
-    order.dispatchReadyAt = Date.now();
-    order.preparationEndTime = Date.now();
-    
-    const updatedOrder = await order.save();
-    
-    // Broadcast for real-time sync
-    emitEvent(null, 'orderDispatchReady', updatedOrder);
-    emitEvent(order.user.toString(), 'orderDispatchReady', updatedOrder);
-    emitEvent('rider', 'orderDispatchReady', updatedOrder);
-    emitEvent('admin', 'orderUpdate', updatedOrder);
-    
-    res.json(updatedOrder);
-  } else {
-    res.status(404);
-    throw new Error('Order not found');
-  }
+  const { order } = await transitionOrder(req.params.id, 'READY_FOR_DELIVERY', { actor: req.user, via: ['PREPARING'] });
+  res.json(order);
 });
 
-// @desc    Dispatch order (Chef)
+// @desc    Release a ready order to the riders (Chef)
 // @route   PUT /api/orders/:id/dispatch
-// @access  Private
 const dispatchOrder = asyncHandler(async (req, res) => {
-  const { chefFeedback } = req.body;
-  const order = await Order.findById(req.params.id);
-  if (order && ['DELIVERED', 'CANCELLED'].includes(order.status)) {
-    res.status(400);
-    throw new Error('Order is already completed or cancelled');
-  }
-  if (order) {
-    // If chef manually dispatches, it means the order is moving out of the kitchen
-    order.status = 'DISPATCHED';
-    order.statusHistory.push({ status: 'DISPATCHED', timestamp: Date.now() });
-    order.dispatchReadyAt = Date.now();
-    
-    if (typeof chefFeedback === 'string' && chefFeedback.trim()) {
-      order.chefFeedback = chefFeedback.trim().slice(0, 500);
-    }
-    
-    const updatedOrder = await order.save();
-    
-    emitEvent(null, 'orderDispatchReady', updatedOrder);
-    emitEvent(order.user.toString(), 'orderDispatchReady', updatedOrder);
-    emitEvent('rider', 'orderDispatchReady', updatedOrder);
-    emitEvent('admin', 'orderUpdate', updatedOrder);
-    
-    res.json(updatedOrder);
-  } else {
-    res.status(404);
-    throw new Error('Order not found');
-  }
+  const chefFeedback = cleanText(req.body.chefFeedback, 500);
+  const { order } = await transitionOrder(req.params.id, 'DISPATCHED', {
+    actor: req.user,
+    via: ['PREPARING', 'READY_FOR_DELIVERY'],
+    prepare: (loaded) => { if (chefFeedback) loaded.chefFeedback = chefFeedback; },
+  });
+  res.json(order);
 });
 
 // ============================
@@ -493,6 +460,7 @@ module.exports = {
   getOrderById,
   updateOrderToPaid,
   updateOrderStatus,
+  cancelOrder,
   getMyOrders,
   getOrders,
   getOrderReceipt,

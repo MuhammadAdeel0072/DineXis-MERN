@@ -69,6 +69,7 @@ const matches = (row, filter) => Object.entries(filter).every(([key, wanted]) =>
       return operators[op](row[key], x);
     });
   }
+  if (wanted === null) return row[key] === null || row[key] === undefined;
   return String(row[key]) === String(wanted);
 });
 
@@ -107,7 +108,10 @@ const model = (name, schema) => {
       // Each query returns its own copy, so only save() changes the database.
       Object.defineProperty(this, 'loaded', { value: stored ? structuredClone(row) : {}, writable: true });
     }
-    isModified(key) { return JSON.stringify(this[key]) !== JSON.stringify(this.loaded[key]); }
+    isModified(key) {
+      if (key === undefined) return Object.keys(schema.definition).some((k) => this.isModified(k));
+      return JSON.stringify(this[key]) !== JSON.stringify(this.loaded[key]);
+    }
     async validate() { validate(schema.definition, applySchema(schema.definition, this)); }
     async save() {
       for (const { event, fn } of schema.hooks) if (event === 'save') await fn.call(this);
@@ -150,7 +154,7 @@ const model = (name, schema) => {
     static async updateOne(filter, update, { upsert } = {}) {
       const row = Model.rows.find((r) => matches(r, filter));
       if (!row) {
-        if (upsert) Model.rows.push({ ...filter, ...update.$setOnInsert });
+        if (upsert) Model.rows.push({ ...filter, ...update.$setOnInsert, ...update.$set, ...update.$inc });
         return { matchedCount: 0 };
       }
       const next = structuredClone(row);
@@ -171,10 +175,10 @@ const model = (name, schema) => {
       if (row) Model.rows.splice(Model.rows.indexOf(row), 1);
       return row ? new Model(row, true) : null;
     }
-    static async findOneAndUpdate(filter, update) {
+    static async findOneAndUpdate(filter, update, options) {
       if (Object.keys(update).join() !== '$inc') throw new Error('Test database supports only $inc here');
-      const { matchedCount } = await Model.updateOne(filter, update);
-      return matchedCount ? Model.findOne(filter) : null;
+      await Model.updateOne(filter, update, options);
+      return Model.findOne(filter);
     }
     static async countDocuments(filter = {}) { return Model.rows.filter((r) => matches(r, filter)).length; }
     static async deleteMany(filter) { Model.rows = Model.rows.filter((r) => !matches(r, filter)); }

@@ -1,4 +1,8 @@
 const mongoose = require('mongoose');
+const { ORDER_STATUSES } = require('../services/orderRules');
+
+// Someone collecting an order, or a walk-in guest, has no delivery address.
+const isForDelivery = function () { return this.orderType === 'delivery'; };
 
 const orderSchema = new mongoose.Schema({
     user: {
@@ -13,6 +17,7 @@ const orderSchema = new mongoose.Schema({
             image: { type: String, required: true },
             price: { type: Number, required: true },
             variantName: String,
+            notes: { type: String }, // e.g. "no onions, nut allergy"
             product: {
                 type: mongoose.Schema.Types.ObjectId,
                 required: true,
@@ -35,8 +40,10 @@ const orderSchema = new mongoose.Schema({
     orderType: {
         type: String,
         enum: ['dine-in', 'delivery', 'pickup'],
-        default: 'dine-in'
+        default: 'delivery' // orders from before types existed say 'dine-in'
     },
+    // One per checkout attempt, so a double tap cannot create two orders.
+    requestKey: { type: String, unique: true, sparse: true },
     priority: {
         type: String,
         enum: ['normal', 'urgent', 'vip', 'NORMAL', 'URGENT'],
@@ -52,8 +59,8 @@ const orderSchema = new mongoose.Schema({
     prepTime: { type: Number }, // Actual prep time in minutes
     shippingAddress: {
         fullName: { type: String },
-        phoneNumber: { type: String, required: true },
-        address: { type: String, required: true },
+        phoneNumber: { type: String, required: isForDelivery },
+        address: { type: String, required: isForDelivery },
         streetAddress: { type: String },
         city: { type: String },
         area: { type: String },
@@ -80,28 +87,16 @@ const orderSchema = new mongoose.Schema({
     paidAt: { type: Date },
     status: {
         type: String,
-        enum: [
-            'PENDING',
-            'RECEIVED',
-            'PREPARING',
-            'COOKED',
-            'PACKED',
-            'OUT_FOR_DELIVERY',
-            'DELIVERED',
-            'CANCELLED',
-            'READY_FOR_DELIVERY', // Keeping for backward compatibility if needed
-            'DISPATCHED',
-            'ASSIGNED',
-            'ACCEPTED',
-            'PICKED_UP',
-            'ARRIVED'
-        ],
+        enum: ORDER_STATUSES,
         default: 'PENDING'
     },
     statusHistory: [
         {
             status: String,
-            timestamp: { type: Date, default: Date.now }
+            timestamp: { type: Date, default: Date.now },
+            by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+            role: String,
+            reason: String
         }
     ],
     preparationStartTime: { type: Date },
@@ -112,6 +107,9 @@ const orderSchema = new mongoose.Schema({
     pickedUpAt: { type: Date },
     arrivedAt: { type: Date },
     deliveredAt: { type: Date },
+    cancelledAt: { type: Date },
+    cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    cancelReason: { type: String },
     orderNumber: { type: String, unique: true },
     isSubscriptionOrder: { type: Boolean, default: false },
     scheduledFor: { type: Date },
@@ -147,27 +145,9 @@ const orderSchema = new mongoose.Schema({
     timestamps: true
 });
 
-// Update status enum
-orderSchema.path('status').enumValues = [
-    'SCHEDULED',
-    'PENDING',
-    'RECEIVED',
-    'PREPARING',
-    'COOKED',
-    'PACKED',
-    'OUT_FOR_DELIVERY',
-    'DELIVERED',
-    'CANCELLED',
-    'READY_FOR_DELIVERY',
-    'DISPATCHED',
-    'ASSIGNED',
-    'ACCEPTED',
-    'PICKED_UP',
-    'ARRIVED'
-];
-
 // Indexes for performance
 orderSchema.index({ status: 1 });
 orderSchema.index({ user: 1 });
+orderSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model('Order', orderSchema);

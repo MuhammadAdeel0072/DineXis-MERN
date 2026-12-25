@@ -1,6 +1,9 @@
 const asyncHandler = require('express-async-handler');
 const Order = require('../models/Order');
 const { emitEvent } = require('../services/socketService');
+const { transitionOrder } = require('../services/orderService');
+const { normalizeStatus } = require('../services/orderRules');
+const { httpError } = require('../services/httpError');
 
 // @desc    Get all active orders for the kitchen (confirmed or preparing)
 // @route   GET /api/chef/orders
@@ -47,69 +50,17 @@ const getReadyOrders = asyncHandler(async (req, res) => {
 // @route   PATCH /api/chef/order/status
 // @access  Private/Chef
 const updateOrderStatus = asyncHandler(async (req, res) => {
-  const { id, status } = req.body;
-  if (!id || typeof status !== 'string' || !status.trim()) {
-    res.status(400);
-    throw new Error('Order id and status are required');
+  const { id } = req.body;
+  const status = normalizeStatus(req.body.status);
+  if (!id || !status) throw httpError(400, 'Order id and status are required');
+  if (!['PREPARING', 'READY_FOR_DELIVERY'].includes(status)) {
+    throw httpError(403, 'The kitchen can only mark orders as preparing or ready');
   }
-  const order = await Order.findById(id);
-
-  if (!order) {
-    res.status(404);
-    throw new Error('Order not found');
-  }
-
-  if (['DELIVERED', 'CANCELLED'].includes(order.status)) {
-    res.status(400);
-    throw new Error('Order is already completed or cancelled');
-  }
-
-  // Define allowed transitions for Chef
-  const allowedStatuses = ['PREPARING', 'READY_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'];
-  const normalizedStatus = status.toUpperCase();
-  
-  if (!allowedStatuses.includes(normalizedStatus)) {
-    res.status(400);
-    throw new Error('Invalid status transition for Chef');
-  }
-
-  // Update order status
-  order.status = normalizedStatus;
-  
-  if (normalizedStatus === 'PREPARING' && !order.preparationStartTime) {
-    order.preparationStartTime = Date.now();
-    // Also start preparing items if not already
-    order.orderItems.forEach(item => {
-      if (item.status === 'pending') item.status = 'preparing';
-    });
-  }
-  
-  if (normalizedStatus === 'READY_FOR_DELIVERY') {
-    order.preparationEndTime = Date.now();
-    order.readyAt = Date.now();
-    order.dispatchReadyAt = Date.now();
-    // Mark all items as ready if order is ready
-    order.orderItems.forEach(item => {
-      item.status = 'ready';
-    });
-    // Specific event for Rider Dispatch
-    emitEvent('rider', 'orderDispatchReady', order);
-  }
-
-  // Record history
-  order.statusHistory.push({
-    status,
-    timestamp: Date.now()
+  const { order } = await transitionOrder(id, status, {
+    actor: req.user,
+    via: status === 'READY_FOR_DELIVERY' ? ['PREPARING'] : [],
   });
-
-  const updatedOrder = await order.save();
-
-  // Notify all relevant parties
-  emitEvent('kitchen', 'orderUpdate', updatedOrder);
-  emitEvent('admin', 'orderUpdate', updatedOrder);
-  emitEvent(order.user.toString(), 'orderUpdate', updatedOrder);
-
-  res.json(updatedOrder);
+  res.json(order);
 });
 
 // @desc    Update individual item status
