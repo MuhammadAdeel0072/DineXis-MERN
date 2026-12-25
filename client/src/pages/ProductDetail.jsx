@@ -323,7 +323,7 @@ const ProductDetail = () => {
                         <div className="flex-1 min-h-4" />
 
                         {/* ── Quantity + Add to Cart ── */}
-                        <div className="pt-5 border-t border-white/[0.05] space-y-4 sticky bottom-3 md:static z-10 bg-[#1a1a1a]/95 md:bg-transparent backdrop-blur-md md:backdrop-blur-none rounded-2xl md:rounded-none p-3 md:p-0 md:pt-5 border md:border-0 md:border-t dx-safe-bottom md:pb-0">
+                        <div className="pt-5 border-t border-white/[0.05] space-y-4 sticky bottom-3 md:static z-10 bg-charcoal/95 md:bg-transparent backdrop-blur-md md:backdrop-blur-none rounded-2xl md:rounded-none p-3 md:p-0 md:pt-5 border md:border-0 md:border-t dx-safe-bottom md:pb-0">
 
                             {/* Quantity */}
                             <div className="flex flex-wrap items-center justify-between gap-3">
