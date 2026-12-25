@@ -10,6 +10,7 @@ const MenuManagement = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [availabilityBusy, setAvailabilityBusy] = useState(null);
   const [categoryBusy, setCategoryBusy] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -205,6 +206,20 @@ const MenuManagement = () => {
         toast.dismiss(loadingToast);
         toast.error(error.response?.data?.message || 'Failed to delete category âŒ');
       }
+    }
+  };
+
+  const toggleAvailability = async (item) => {
+    setAvailabilityBusy(item._id);
+    try {
+      const isAvailable = item.isAvailable === false;
+      await api.patch(`/products/${item._id}/availability`, { isAvailable });
+      setItems((list) => list.map((i) => (i._id === item._id ? { ...i, isAvailable } : i)));
+      toast.success(isAvailable ? `${item.name} can be ordered again` : `${item.name} is sold out`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not change this dish');
+    } finally {
+      setAvailabilityBusy(null);
     }
   };
 
@@ -427,6 +442,7 @@ const MenuManagement = () => {
                         <div className="min-w-0">
                           <p className="font-bold text-soft-white group-hover:text-gold transition-colors text-base sm:text-lg break-words">{item.name}</p>
                           <div className="flex flex-wrap gap-1 sm:gap-2 mt-1 sm:mt-2">
+                            {item.isAvailable === false && <span className="dx-badge dx-badge-error !px-2 !py-0.5">SOLD OUT</span>}
                             {item.isVegetarian && <span className="dx-badge dx-badge-success !px-2 !py-0.5">VEG</span>}
                             {item.isSpecial && <span className="dx-badge dx-badge-gold !px-2 !py-0.5">SPECIAL</span>}
                             {item.spicyLevel > 0 && <span className="dx-badge dx-badge-crimson !px-2 !py-0.5">SPICY {item.spicyLevel}</span>}
@@ -452,7 +468,16 @@ const MenuManagement = () => {
                     </td>
 
                     <td className="px-4 sm:px-8 py-4 sm:py-6 text-right">
-                      <div className="flex justify-end gap-2 sm:gap-4">
+                      <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-4">
+                        <button
+                          type="button"
+                          disabled={availabilityBusy === item._id}
+                          onClick={() => toggleAvailability(item)}
+                          aria-label={item.isAvailable === false ? `Make ${item.name} available again` : `Mark ${item.name} sold out`}
+                          className="dx-btn-ghost text-xs disabled:opacity-50"
+                        >
+                          {item.isAvailable === false ? 'Available again' : 'Mark sold out'}
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleOpenModal(item)}

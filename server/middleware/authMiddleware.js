@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const asyncHandler = require('express-async-handler');
 const User = require('../models/User');
 const { resolveAccess, isTokenCurrent } = require('../services/accountAccess');
+const { can } = require('../services/permissions');
 
 // Protect routes
 const protect = asyncHandler(async (req, res, next) => {
@@ -76,4 +77,15 @@ const authorize = (...roles) => {
   };
 };
 
-module.exports = { protect, authorize, requireOnDuty, isOnDutyAs };
+// Permission-based access (see services/permissions.js). 403, so a member of
+// staff who opens the wrong screen is not signed out by it.
+const requirePermission = (permission) => (req, res, next) => {
+  if (!can(req.user, permission)) {
+    res.status(403);
+    throw new Error('Your role does not allow this');
+  }
+  requireOnDuty(req, res, next);
+};
+const mayDo = (req, permission) => !req.staffOnLeave && can(req.user, permission);
+
+module.exports = { protect, authorize, requireOnDuty, isOnDutyAs, requirePermission, mayDo };

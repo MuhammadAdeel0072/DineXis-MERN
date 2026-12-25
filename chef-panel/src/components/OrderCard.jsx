@@ -9,11 +9,21 @@ import {
 import { updateItemStatus } from '../services/api';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { useOrderContext } from '../context/OrderContext';
+
+// Orders from before order types existed say "dine-in" but were deliveries.
+export const orderTypeLabel = (order) => {
+    if (order.orderType === 'pickup') return 'Pickup';
+    if (order.orderType === 'dine-in' && order.source === 'counter') return order.tableLabel ? `Table ${order.tableLabel}` : 'Dine-in';
+    return 'Delivery';
+};
 
 const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdating, children }) => {
     const [elapsed, setElapsed] = useState(0);
     const [busyItemId, setBusyItemId] = useState(null);
+    const { refreshOrders } = useOrderContext();
     const priority = order.priority?.toLowerCase();
+    const isDone = ['READY_FOR_DELIVERY', 'PACKED'].includes(order.status);
 
     useEffect(() => {
         const calculateElapsed = () => {
@@ -27,8 +37,8 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
     }, [order.createdAt]);
 
     const estimatedLimit = order.estimatedPrepTime || 20;
-    const isDelayed = elapsed > estimatedLimit;
-    const isCloseToDelay = elapsed > estimatedLimit * 0.75;
+    const isDelayed = !isDone && elapsed > estimatedLimit;
+    const isCloseToDelay = !isDone && elapsed > estimatedLimit * 0.75;
 
     const getStatusColor = () => {
         const status = order.status?.toUpperCase();
@@ -48,7 +58,7 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
             await updateItemStatus(order._id, itemId, nextStatus);
             toast.dismiss(loadingToast);
             toast.success(`Item marked as ${nextStatus.toUpperCase()} 👨‍🍳`);
-            // We use global socket updates now, no need for onUpdate
+            await refreshOrders();
         } catch (error) {
             toast.dismiss(loadingToast);
             toast.error(error.response?.data?.message || 'Failed to update item status ❌');
@@ -88,7 +98,7 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
                                 {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             </span>
                             <div className="w-1 h-1 rounded-full bg-white/20"></div>
-                            <span className="text-xs font-bold text-gold uppercase tracking-wide">{order.orderType}</span>
+                            <span className="text-xs font-bold text-gold uppercase tracking-wide">{orderTypeLabel(order)}</span>
                         </div>
                     </div>
 
@@ -102,9 +112,9 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
                 </div>
 
                 {order.specialInstructions && (
-                    <div className="p-4 rounded-2xl bg-crimson/10 border border-crimson/20 flex items-start gap-3 animate-pulse-slow">
+                    <div className="p-4 rounded-2xl bg-crimson/10 border border-crimson/20 flex items-start gap-3 ">
                         <div className="space-y-1 text-left min-w-0">
-                            <p className="text-[11px] font-black text-crimson uppercase tracking-[0.15em]">Special Notes</p>
+                            <p className="text-[11px] font-black text-crimson uppercase tracking-[0.15em]">Customer note: check for allergies</p>
                             <p className="text-sm font-bold text-white tracking-tight leading-relaxed italic break-words">"{order.specialInstructions}"</p>
                         </div>
                     </div>
@@ -119,6 +129,7 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
                                 </div>
                                 <div className="text-left min-w-0">
                                     <p className="font-bold text-white text-sm tracking-tight break-words">{item.name}</p>
+                                    {item.notes && <p className="mt-1 px-2 py-1 rounded-lg bg-crimson/15 border border-crimson/30 text-sm font-bold text-white break-words">Note: {item.notes}</p>}
                                     <div className="flex flex-wrap gap-2 mt-1">
                                         <span className="text-gold font-black text-xs">x{item.qty}</span>
                                         {item.variantName && (
@@ -126,14 +137,14 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
                                                 {item.variantName}
                                             </span>
                                         )}
-                                        {item.customizations?.map((c, ci) => (
-                                            <span key={ci} className="text-[11px] bg-white/5 text-soft-white/60 px-1.5 py-0.5 rounded border border-white/5 break-words">{typeof c === 'string' ? c : c.selection}</span>
+                                        {item.selectedOptions?.map((option, oi) => (
+                                            <span key={oi} className="text-xs bg-white/5 text-soft-white px-1.5 py-0.5 rounded border border-white/10 break-words">{option.optionName}</span>
                                         ))}
                                     </div>
                                 </div>
                             </div>
 
-                            <button
+                            {!isDone && <button
                                 type="button"
                                 onClick={() => handleItemToggle(item._id, item.status)}
                                 disabled={isUpdating || busyItemId === item._id || !item._id}
@@ -145,7 +156,7 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
                                     }`}
                             >
                                 {busyItemId === item._id ? 'Saving…' : item.status === 'ready' ? '✓ Done' : 'Mark done'}
-                            </button>
+                            </button>}
                         </div>
                     ))}
                 </div>

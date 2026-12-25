@@ -8,7 +8,7 @@ const Row = ({ label, children }) => (
 );
 
 /** Everything recorded about one order. */
-const OrderDetails = ({ order }) => (
+const OrderDetails = ({ order, onPriority }) => (
   <div className="space-y-6">
     <section className="space-y-2">
       <Row label="Customer">{customerName(order)}</Row>
@@ -17,6 +17,15 @@ const OrderDetails = ({ order }) => (
       {orderType(order) === 'Delivery' && <Row label="Address">{order.shippingAddress?.address || 'Not recorded'}</Row>}
       <Row label="Payment">{order.paymentMethod}{order.isPaid ? ' · paid' : ' · not paid'}</Row>
       {order.paymentReference && <Row label="Payment reference">{order.paymentReference}</Row>}
+      {onPriority && !['DELIVERED', 'CANCELLED'].includes(order.status) && (
+        <label className="flex items-center justify-between gap-4 text-sm text-muted">Kitchen priority
+          <select value={order.priority?.toLowerCase() || 'normal'} onChange={(e) => onPriority(e.target.value)} className="dx-input !w-auto">
+            <option value="normal">Normal</option>
+            <option value="urgent">Urgent</option>
+            <option value="vip">VIP</option>
+          </select>
+        </label>
+      )}
       {order.cancelReason && <Row label="Cancelled because">{order.cancelReason}</Row>}
     </section>
 

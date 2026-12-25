@@ -36,7 +36,7 @@ const OrderManagement = () => {
   const [searchText, setSearchText] = useState('');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
-  const [openOrder, setOpenOrder] = useState(null);
+  const [openId, setOpenId] = useState(null);
   const [cancelling, setCancelling] = useState(null);
   const [reason, setReason] = useState('');
   const latest = useRef(0);
@@ -105,6 +105,11 @@ const OrderManagement = () => {
   const moveTo = (order, status) => change(
     order, () => api.put(`/orders/${order._id}/status`, { status }), `${orderName(order)}: ${statusLabel(status)}`
   );
+
+  const setPriority = (order, priority) => change(
+    order, () => api.patch(`/orders/${order._id}/priority`, { priority }), `${orderName(order)} is now ${priority}`
+  );
+  const openOrder = data.orders.find((order) => order._id === openId);
 
   const confirmCancel = async (event) => {
     event.preventDefault();
@@ -191,7 +196,7 @@ const OrderManagement = () => {
                 return (
                   <tr key={order._id} className="hover:bg-white/[0.02]">
                     <td className="px-4 sm:px-6 py-5">
-                      <button type="button" onClick={() => setOpenOrder(order)} className="font-bold text-soft-white hover:text-gold underline decoration-white/20 underline-offset-4 min-h-[44px]">{orderName(order)}</button>
+                      <button type="button" onClick={() => setOpenId(order._id)} className="font-bold text-soft-white hover:text-gold underline decoration-white/20 underline-offset-4 min-h-[44px]">{orderName(order)}</button>
                       <p className="text-muted text-sm break-words">{customerName(order)} · {orderType(order)}</p>
                       <p className="text-xs text-muted mt-1">{new Date(order.createdAt).toLocaleString()}</p>
                     </td>
@@ -225,7 +230,7 @@ const OrderManagement = () => {
         </Pager>
       </div>
 
-      {openOrder && <Dialog wide title={`Order ${orderName(openOrder)}`} onClose={() => setOpenOrder(null)}><OrderDetails order={openOrder} /></Dialog>}
+      {openOrder && <Dialog wide title={`Order ${orderName(openOrder)}`} onClose={() => setOpenId(null)}><OrderDetails order={openOrder} onPriority={(priority) => setPriority(openOrder, priority)} /></Dialog>}
 
       {cancelling && (
         <Dialog title={`Cancel ${orderName(cancelling)}?`} onClose={() => setCancelling(null)}>

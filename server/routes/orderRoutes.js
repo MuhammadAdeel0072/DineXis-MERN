@@ -6,13 +6,14 @@ const {
   updateOrderToPaid,
   updateOrderStatus,
   cancelOrder,
+  setPriority,
   getMyOrders,
   getOrders,
   getOrderReceipt,
   getUserOrderHistory,
   reorderItems
 } = require('../controllers/orderController');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, requirePermission } = require('../middleware/authMiddleware');
 const { admin } = require('../middleware/adminMiddleware');
 const { isChef } = require('../middleware/chefMiddleware');
 
@@ -47,6 +48,9 @@ router.route('/:id/status')
 // Customers may cancel their own order before the restaurant starts it.
 router.route('/:id/cancel')
   .post(protect, cancelOrder);
+
+router.route('/:id/priority')
+  .patch(protect, requirePermission('orders.manage'), setPriority);
 
 // Chef Action APIs
 const { startCooking, markReady, dispatchOrder } = require('../controllers/orderController');

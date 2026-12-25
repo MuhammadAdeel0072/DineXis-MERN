@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import api from "../services/api";
+import { orderTypeLabel } from "../components/OrderCard";
 import { ArrowLeft, Clock, User, CreditCard, AlertTriangle, RefreshCw } from "lucide-react";
 
 // Server order statuses (server/models/Order.js) in plain kitchen language.
@@ -25,8 +26,8 @@ const STATUS_LABELS = {
 const paymentLabel = (order) => {
     const method = (order.paymentMethod || '').toLowerCase();
     if (method === 'cod') return order.isPaid ? 'Cash on delivery — paid' : 'Cash on delivery';
-    if (order.isPaid) return 'Paid online';
-    return order.paymentMethod ? order.paymentMethod.replaceAll('_', ' ') : 'Not recorded';
+    if (!order.paymentMethod) return 'Not recorded';
+    return `${order.paymentMethod.replaceAll('_', ' ')} — ${order.isPaid ? 'paid' : 'not confirmed yet'}`;
 };
 
 const OrderDetails = () => {
@@ -129,7 +130,7 @@ const OrderDetails = () => {
                 <section aria-labelledby="chef-special-notes" className="dx-alert-error">
                     <AlertTriangle className="w-6 h-6 text-error shrink-0" aria-hidden="true" />
                     <div className="min-w-0">
-                        <h2 id="chef-special-notes" className="font-bold">Special instructions</h2>
+                        <h2 id="chef-special-notes" className="font-bold">Customer note: check for allergies</h2>
                         <p className="text-sm break-words">{order.specialInstructions}</p>
                     </div>
                 </section>
@@ -165,20 +166,21 @@ const OrderDetails = () => {
                                         {item.variantName && (
                                             <p className="text-sm text-muted mt-1">Variation: <span className="text-soft-white font-semibold">{item.variantName}</span></p>
                                         )}
+                                        {item.notes && <p className="dx-alert-error text-sm mt-2 break-words">Note: {item.notes}</p>}
                                         {item.status && (
                                             <p className="text-sm text-muted mt-1">
                                                 Item status: <span className="text-soft-white font-semibold">{item.status.replaceAll('_', ' ')}</span>
                                             </p>
                                         )}
-                                        {item.customizations?.length > 0 && (
+                                        {item.selectedOptions?.length > 0 && (
                                             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3" aria-label={`Choices for ${item.name}`}>
-                                                {item.customizations.map((c, ci) => (
+                                                {item.selectedOptions.map((c, ci) => (
                                                     <li key={ci} className="bg-white/5 border border-white/5 p-3 rounded-xl min-w-0">
                                                         <span className="block text-xs font-bold text-muted uppercase tracking-wide">
-                                                            {typeof c === 'string' ? 'Preference' : c.name}
+                                                            {c.groupName}
                                                         </span>
                                                         <span className="block text-sm font-bold text-gold break-words">
-                                                            {typeof c === 'string' ? c : c.selection}
+                                                            {c.optionName}
                                                         </span>
                                                     </li>
                                                 ))}
@@ -217,7 +219,7 @@ const OrderDetails = () => {
                                 <Clock className="w-5 h-5 text-gold shrink-0 mt-0.5" aria-hidden="true" />
                                 <div className="min-w-0">
                                     <dt className="text-xs font-bold text-muted uppercase tracking-wide">Order type</dt>
-                                    <dd className="font-bold text-soft-white capitalize">{order.orderType.replaceAll('-', ' ')}</dd>
+                                    <dd className="font-bold text-soft-white capitalize">{orderTypeLabel(order)}</dd>
                                 </div>
                             </div>
                         )}

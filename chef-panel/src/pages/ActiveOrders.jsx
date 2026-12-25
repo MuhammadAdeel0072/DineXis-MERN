@@ -35,9 +35,9 @@ const ActiveOrders = () => {
             await startCookingOrder(id);
             toast.success('Cooking started.');
         } catch (error) {
-            toast.error("Failed to start cooking.");
+            toast.error(error.response?.data?.message || "Failed to start cooking.");
             console.error(error);
-        } finally { setBusyId(null); }
+        } finally { setBusyId(null); refreshOrders(); }
     };
 
     const handleMarkReady = async (id) => {
@@ -47,9 +47,9 @@ const ActiveOrders = () => {
             await markOrderReady(id);
             toast.success('Order marked ready.');
         } catch (error) {
-            toast.error("Failed to mark order as ready.");
+            toast.error(error.response?.data?.message || "Failed to mark order as ready.");
             console.error(error);
-        } finally { setBusyId(null); setConfirmReadyId(null); }
+        } finally { setBusyId(null); setConfirmReadyId(null); refreshOrders(); }
     };
 
     if (loading) return (

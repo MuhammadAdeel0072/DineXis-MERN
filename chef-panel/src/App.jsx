@@ -5,6 +5,7 @@ import ActiveOrders from "./pages/ActiveOrders";
 import OrderDetails from "./pages/OrderDetails";
 import ReadyQueue from "./pages/ReadyQueue";
 import Alerts from "./pages/Alerts";
+import Availability from "./pages/Availability";
 import Settings from "./pages/Settings";
 import Login from "./pages/Login";
 import StaffSetup from "./pages/StaffSetup";
@@ -58,6 +59,7 @@ function App() {
 
           <Route path="/orders/:id" element={<OrderDetails />} />
           <Route path="/ready" element={<ReadyQueue />} />
+          <Route path="/availability" element={<Availability />} />
           <Route path="/alerts" element={<Alerts />} />
           <Route path="/settings" element={<Settings />} />
         </Route>

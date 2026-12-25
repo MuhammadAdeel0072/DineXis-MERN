@@ -6,9 +6,10 @@ const {
   getProductById,
   createProduct,
   updateProduct,
+  setAvailability,
   deleteProduct,
 } = require('../controllers/productController');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, requirePermission } = require('../middleware/authMiddleware');
 const { admin } = require('../middleware/adminMiddleware');
 
 router.route('/')
@@ -16,6 +17,8 @@ router.route('/')
   .post(protect, admin, createProduct);
 
 router.route('/mood/:mood').get(getProductsByMood);
+
+router.patch('/:id/availability', protect, requirePermission('menu.availability'), setAvailability);
 
 router.route('/:id')
   .get(getProductById)

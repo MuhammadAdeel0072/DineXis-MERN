@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
 import { ShoppingCart, Heart, Search, Filter, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { isSoldOut } from '../utils/soldOut';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api');
 
@@ -307,6 +308,7 @@ const Menu = () => {
           {filteredProducts.map((product) => {
             const isFav = profile?.favorites?.includes(product._id);
             const deal = getDealForProduct(product._id, product.category);
+            const soldOut = isSoldOut(product);
             let discountedPrice = product.price;
             if (deal) {
               if (deal.discountPercentage > 0) {
@@ -416,6 +418,8 @@ const Menu = () => {
                   </div>
 
                   <button
+                    type="button"
+                    disabled={soldOut}
                     onClick={(e) => {
                       if (product.hasVariants && product.variants?.length > 0) {
                         e.stopPropagation();
@@ -424,10 +428,10 @@ const Menu = () => {
                         addToCartHandler({ ...product, price: Math.round(discountedPrice) }, 1, e, []);
                       }
                     }}
-                    className="mt-auto w-full min-h-[52px] flex items-center justify-between gap-3 bg-white/5 hover:bg-gold/10 border border-white/5 group-hover:border-gold/30 hover:border-gold/50 px-5 py-3.5 rounded-2xl transition-all duration-300 group/btn"
+                    className="mt-auto w-full min-h-[52px] flex items-center justify-between gap-3 bg-white/5 hover:bg-gold/10 border border-white/5 group-hover:border-gold/30 hover:border-gold/50 px-5 py-3.5 rounded-2xl transition-all duration-300 group/btn disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <span className="text-sm font-black uppercase tracking-widest text-muted group-hover/btn:text-gold transition-colors">
-                      Add to Cart
+                      {soldOut ? 'Sold out' : 'Add to Cart'}
                     </span>
                     <ShoppingCart className="w-4 h-4 text-gold/40 group-hover/btn:text-gold group-hover/btn:scale-110 transition-all" />
                   </button>

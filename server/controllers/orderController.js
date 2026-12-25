@@ -10,7 +10,9 @@ const { awardPoints } = require('../services/LoyaltyService');
 const Transaction = require('../models/Transaction');
 const { priceOrderItems, computeOrderTotals } = require('../services/pricingService');
 const { getSettings } = require('../services/settingsService');
-const { createOrder, transitionOrder, sameId, cleanText } = require('../services/orderService');
+const {
+  createOrder, transitionOrder, changeOrder, announceUpdate, sameId, cleanText,
+} = require('../services/orderService');
 const { normalizeStatus, nextStatuses, isDelivery } = require('../services/orderRules');
 const { httpError } = require('../services/httpError');
 const asyncHandler = require('express-async-handler');
@@ -314,6 +316,19 @@ const getOrders = asyncHandler(async (req, res) => {
   });
 });
 
+// @desc    Move an order up the kitchen's queue
+// @route   PATCH /api/orders/:id/priority
+const setPriority = asyncHandler(async (req, res) => {
+  const { priority } = req.body;
+  if (!['normal', 'urgent', 'vip'].includes(priority)) throw httpError(400, 'Priority must be normal, urgent or vip');
+  const { order } = await changeOrder(req.params.id, (loaded) => {
+    if (['DELIVERED', 'CANCELLED'].includes(loaded.status)) throw httpError(409, 'This order is already finished');
+    loaded.priority = priority;
+  });
+  announceUpdate(order);
+  res.json(order);
+});
+
 // @desc    Start cooking (Chef)
 // @route   PUT /api/orders/:id/start
 const startCooking = asyncHandler(async (req, res) => {
@@ -461,6 +476,7 @@ module.exports = {
   updateOrderToPaid,
   updateOrderStatus,
   cancelOrder,
+  setPriority,
   getMyOrders,
   getOrders,
   getOrderReceipt,

@@ -52,9 +52,10 @@ const setItems = (order, from, to) => {
 
 // What each status records. Times are kept from the first time it happened.
 const ON_ENTER = {
-  PREPARING: (order, now) => {
+  PREPARING: (order, now, { actor, oneItem }) => {
     order.preparationStartTime ||= now;
-    setItems(order, ['pending'], 'preparing');
+    if (actor?.role === 'chef') order.chef = actor._id;
+    if (!oneItem) setItems(order, ['pending'], 'preparing');
   },
   READY_FOR_DELIVERY: (order, now) => {
     order.preparationEndTime = now;
@@ -76,8 +77,11 @@ const ON_ENTER = {
   },
 };
 
-/** Move a loaded order one step. Call inside a transaction, then save. */
-const moveOrder = async (order, to, { actor, reason } = {}) => {
+/**
+ * Move a loaded order one step. Call inside a transaction, then save.
+ * `oneItem`: cooking starts with a single dish, so leave the others alone.
+ */
+const moveOrder = async (order, to, { actor, reason, oneItem } = {}) => {
   if (!canMove(order, to)) {
     throw httpError(409, `An order that is ${statusText(order.status)} cannot be changed to ${statusText(to)}`);
   }
@@ -86,7 +90,7 @@ const moveOrder = async (order, to, { actor, reason } = {}) => {
   order.statusHistory.push({
     status: to, timestamp: now, by: actor?._id, role: actor?.role, ...(reason && { reason }),
   });
-  ON_ENTER[to]?.(order, now, { actor, reason });
+  ON_ENTER[to]?.(order, now, { actor, reason, oneItem });
 };
 
 /**

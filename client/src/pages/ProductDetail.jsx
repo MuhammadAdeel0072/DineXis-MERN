@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { ShoppingCart, ArrowLeft, Check, Minus, Plus, Info } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import toast from 'react-hot-toast';
+import { isSoldOut } from '../utils/soldOut';
 import { motion } from 'framer-motion';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api');
@@ -354,10 +355,11 @@ const ProductDetail = () => {
                             <button
                                 type="button"
                                 onClick={addToCartHandler}
+                                disabled={isSoldOut(product)}
                                 className="dx-btn-primary w-full py-4 uppercase tracking-widest"
                             >
                                 <ShoppingCart className="w-5 h-5" aria-hidden="true" />
-                                Add to cart — Rs. {Math.round(calculateCurrentPrice())}
+                                {isSoldOut(product) ? 'Sold out' : `Add to cart — Rs. ${Math.round(calculateCurrentPrice())}`}
                             </button>
                             <button type="button" onClick={() => navigate('/menu')} className="dx-btn-ghost w-full">
                                 Back to menu

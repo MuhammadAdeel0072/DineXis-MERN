@@ -8,7 +8,7 @@ import {
     ChefHat,
     AlertCircle
 } from "lucide-react";
-import OrderCard from "../components/OrderCard";
+import OrderCard, { orderTypeLabel } from "../components/OrderCard";
 import ConfirmDialog from "../components/ConfirmDialog";
 
 const ReadyQueue = () => {
@@ -24,13 +24,13 @@ const ReadyQueue = () => {
     const handleDispatch = async (id) => {
         if (busyId) return;
         setBusyId(id);
-        const loadingToast = toast.loading("Dispatching order...");
+        const loadingToast = toast.loading("Saving...");
         try {
             const feedback = feedbacks[id] || "";
             await dispatchOrder(id, feedback);
 
             toast.dismiss(loadingToast);
-            toast.success('Order dispatched to riders.');
+            toast.success('Riders can now take this order.');
 
             // Clear feedback for this order
             setFeedbacks(prev => {
@@ -40,9 +40,9 @@ const ReadyQueue = () => {
             });
         } catch (error) {
             toast.dismiss(loadingToast);
-            toast.error("Failed to dispatch order. Please try again.");
+            toast.error(error.response?.data?.message || "Failed to dispatch order. Please try again.");
             console.error(error);
-        } finally { setBusyId(null); setConfirmDispatchId(null); }
+        } finally { setBusyId(null); setConfirmDispatchId(null); refreshOrders(); }
     };
 
     const updateFeedback = (id, val) => {
@@ -73,7 +73,7 @@ const ReadyQueue = () => {
                     <h1 className="text-3xl sm:text-4xl font-serif font-black mb-1 tracking-tighter break-words">
                         Ready <span className="text-gold ml-1">Queue</span>
                     </h1>
-                    <p className="text-muted text-sm">Cooked orders waiting to go out for delivery.</p>
+                    <p className="text-muted text-sm">Cooked orders waiting for a rider, or to be collected.</p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-4">
@@ -102,10 +102,12 @@ const ReadyQueue = () => {
                                 key={order._id}
                                 order={order}
                                 isUpdating={busyId === order._id}
-                                actionText="Ready for Dispatch"
-                                onMainAction={() => setConfirmDispatchId(order._id)}
+                                actionText="Offer to riders"
+                                onMainAction={orderTypeLabel(order) === 'Delivery' ? () => setConfirmDispatchId(order._id) : undefined}
                             >
-                                <div className="space-y-2 mt-2">
+                                {orderTypeLabel(order) !== 'Delivery' ? (
+                                    <p className="text-sm text-muted">Handed over at the counter.</p>
+                                ) : <div className="space-y-2 mt-2">
                                     <label htmlFor={`feedback-${order._id}`} className="dx-label">Chef feedback (optional)</label>
                                     <textarea
                                         id={`feedback-${order._id}`}
@@ -114,7 +116,7 @@ const ReadyQueue = () => {
                                         placeholder="Optional note for the rider…" maxLength={300}
                                         className="dx-input resize-none h-24"
                                     />
-                                </div>
+                                </div>}
                             </OrderCard>
                         ))
                     )}
@@ -122,9 +124,9 @@ const ReadyQueue = () => {
             </div>
             <ConfirmDialog
                 open={!!confirmDispatchId}
-                title="Dispatch this order?"
-                message="It will leave the kitchen and become available to riders. This cannot be undone from the kitchen station."
-                confirmLabel="Yes, dispatch"
+                title="Offer this order to riders?"
+                message="It leaves this screen and riders can take it. This cannot be undone from the kitchen station."
+                confirmLabel="Yes, offer it"
                 busy={!!busyId}
                 onConfirm={() => handleDispatch(confirmDispatchId)}
                 onCancel={() => setConfirmDispatchId(null)}

@@ -2,6 +2,17 @@ const asyncHandler = require('express-async-handler');
 const Product = require('../models/Product');
 const { emitEvent } = require('../services/socketService');
 const { getCachedMenu, setCachedMenu, clearMenuCache } = require('../services/cacheService');
+const { httpError } = require('../services/httpError');
+
+const OPTIONAL_FIELDS = [
+  'isSpecial', 'isVegetarian', 'spicyLevel', 'dietaryInfo', 'tags', 'preparationTime', 'lowStockThreshold', 'isBestSeller',
+];
+
+const announceMenuChange = (product) => {
+  clearMenuCache();
+  emitEvent(null, 'productUpdated', product);
+  emitEvent(null, 'adminAction', { type: 'menuUpdate' });
+};
 
 // @desc    Fetch all products
 // @route   GET /api/products
@@ -132,6 +143,7 @@ const createProduct = asyncHandler(async (req, res) => {
     variants: finalVariants,
     tags: tags || [],
   });
+  for (const field of OPTIONAL_FIELDS) if (req.body[field] !== undefined) product[field] = req.body[field];
 
   const createdProduct = await product.save();
   
@@ -146,7 +158,7 @@ const createProduct = asyncHandler(async (req, res) => {
 // @route   PUT /api/products/:id
 // @access  Private/Admin
 const updateProduct = asyncHandler(async (req, res) => {
-  const { name, price, description, image, category, countInStock, isSpecial, dietaryInfo, hasVariants, variants, tags } = req.body;
+  const { price, countInStock, hasVariants, variants } = req.body;
 
   if (price !== undefined && (!Number.isFinite(Number(price)) || Number(price) < 0)) {
     res.status(400);
@@ -158,35 +170,37 @@ const updateProduct = asyncHandler(async (req, res) => {
   }
 
   const product = await Product.findById(req.params.id);
+  if (!product) throw httpError(404, 'Product not found');
 
-  if (product) {
-    // Gracefully handle empty variants
-    const finalHasVariants = hasVariants && variants && variants.length > 0;
-    const finalVariants = finalHasVariants ? variants : [];
-
-    product.name = name || product.name;
-    product.description = description || product.description;
-    product.image = image || product.image;
-    product.category = category || product.category;
-    product.countInStock = countInStock !== undefined ? countInStock : product.countInStock;
-    product.isSpecial = isSpecial !== undefined ? isSpecial : product.isSpecial;
-    product.dietaryInfo = dietaryInfo || product.dietaryInfo;
-    product.hasVariants = finalHasVariants;
-    product.variants = finalVariants;
-    product.price = price !== undefined ? price : product.price;
-    product.tags = tags || product.tags;
-
-    const updatedProduct = await product.save();
-
-    clearMenuCache();
-    emitEvent(null, 'productUpdated', updatedProduct);
-    emitEvent(null, 'adminAction', { type: 'menuUpdate' });
-
-    res.json(updatedProduct);
-  } else {
-    res.status(404);
-    throw new Error('Product not found');
+  // Only what was sent changes.
+  for (const field of ['name', 'description', 'image', 'category']) {
+    if (req.body[field]) product[field] = req.body[field];
   }
+  for (const field of [...OPTIONAL_FIELDS, 'price', 'countInStock']) {
+    if (req.body[field] !== undefined) product[field] = req.body[field];
+  }
+  if (hasVariants === false) {
+    product.variants = [];
+  } else if (Array.isArray(variants)) {
+    product.variants = variants;
+  }
+  product.hasVariants = product.variants.length > 0;
+
+  const updatedProduct = await product.save();
+  announceMenuChange(updatedProduct);
+  res.json(updatedProduct);
+});
+
+// @desc    Mark a dish sold out, or available again
+// @route   PATCH /api/products/:id/availability
+// @access  Kitchen, counter, managers and admins
+const setAvailability = asyncHandler(async (req, res) => {
+  const { isAvailable } = req.body;
+  if (typeof isAvailable !== 'boolean') throw httpError(400, 'isAvailable must be true or false');
+  const product = await Product.findByIdAndUpdate(req.params.id, { $set: { isAvailable } }, { returnDocument: 'after' });
+  if (!product) throw httpError(404, 'Product not found');
+  announceMenuChange(product);
+  res.json(product);
 });
 
 // @desc    Delete a product
@@ -215,5 +229,6 @@ module.exports = {
   getProductById,
   createProduct,
   updateProduct,
+  setAvailability,
   deleteProduct,
 };
