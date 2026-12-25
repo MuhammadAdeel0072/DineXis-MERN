@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
+import ThemeToggle from './ThemeToggle';
 import NotificationTray from './NotificationTray';
 import { socket } from '../services/api';
 import { useEffect, useRef, useState } from 'react';
@@ -48,6 +49,7 @@ const AdminLayout = () => {
         </div>
 
         <div className="flex items-center gap-3 sm:gap-6 min-w-0 shrink-0">
+          <ThemeToggle />
           <NotificationTray />
           <div className="h-8 w-px bg-white/10 hidden min-[400px]:block" aria-hidden="true" />
           <div className="flex items-center gap-3">

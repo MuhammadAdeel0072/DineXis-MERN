@@ -87,7 +87,7 @@ const Orders = () => {
             if (type === 'deliver') {
                 toast.success('Successfully Delivered! 🎉', {
                     duration: 5000,
-                    style: { background: '#121212', color: '#22c55e', border: '1px solid #22c55e' }
+                    style: { background: 'var(--color-surface)', color: 'var(--color-success)', border: '1px solid var(--color-success)' }
                 });
             } else {
                 toast.success(`Action updated! ✅`);

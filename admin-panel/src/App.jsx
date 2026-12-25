@@ -36,7 +36,7 @@ function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <Toaster position="top-right" containerStyle={{ top: 'calc(env(safe-area-inset-top) + 1rem)', left: '1rem', right: '1rem' }} toastOptions={{ style: { maxWidth: 'min(350px, calc(100vw - 2rem))', overflowWrap: 'break-word' } }} />
+        <Toaster position="top-right" containerStyle={{ top: 'calc(env(safe-area-inset-top) + 1rem)', left: '1rem', right: '1rem' }} toastOptions={{ style: { background: 'var(--color-surface)', color: 'var(--color-soft-white)', border: '1px solid rgba(212,175,55,0.35)', maxWidth: 'min(350px, calc(100vw - 2rem))', overflowWrap: 'break-word' } }} />
         <BrowserRouter basename={import.meta.env.BASE_URL}>
           <Routes>
             <Route path="/login" element={<Login />} />

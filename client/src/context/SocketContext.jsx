@@ -22,9 +22,9 @@ export const SocketProvider = ({ children }) => {
           duration: 6000,
           icon: '🥘',
           style: {
-            background: '#1a1a1a',
-            color: '#D4AF37',
-            border: '1px solid #D4AF37',
+            background: 'var(--color-surface)',
+            color: 'var(--color-gold)',
+            border: '1px solid var(--color-gold)',
           },
         });
 
@@ -41,7 +41,7 @@ export const SocketProvider = ({ children }) => {
         if (data.type === 'menuUpdate') {
           toast('Chef has refined our culinary selection!', {
             icon: '📜',
-            style: { background: '#121212', color: '#D4AF37', border: '1px solid #D4AF37/20' }
+            style: { background: 'var(--color-surface)', color: 'var(--color-gold)', border: '1px solid var(--color-gold)' }
           });
         }
       });

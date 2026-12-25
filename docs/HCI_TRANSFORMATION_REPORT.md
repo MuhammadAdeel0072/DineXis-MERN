@@ -183,3 +183,22 @@ can run. Nothing pushed/merged/deployed in this work.
 - Root `npm run build`: all 4 frontends pass. Lint unchanged from round 2: client 10, admin 10, chef 13, rider 14.
 - Screenshots: `docs/screenshots/mobile/` — 86 captures (every mocked-auth route at 390px + 768px). Authenticated screens show mocked data, labelled as such here; login screens are real renders.
 - Remaining limitations: no real-device/iOS Safari test; DB-backed data shapes may differ from mocks; Leaflet attribution links remain small (third-party); desktop ≥1024px keeps compact 12–14px selects by design.
+
+---
+
+## Dark/Light Theme (2026-12-25, same branch, local only)
+
+### System
+- `data-theme="dark"|"light"` on `<html>` in all four apps. Default: saved choice → `prefers-color-scheme` → dark (brand default). Persisted in `localStorage` under the shared key `dinexis-theme`; in production the four apps are same-origin paths, so the choice carries across customer/admin/chef/rider, and a `storage` listener syncs open tabs.
+- No flash of wrong theme: an inline script in each `index.html` sets `data-theme` + `color-scheme` before first paint.
+- Toggle: sun/moon icon button (`ThemeToggle` component per app), 44px target, `aria-label` + `aria-pressed`, visible focus. Locations: customer navbar (mobile + desktop, incl. sign-in), admin header + login + staff-setup, chef mobile top bar + desktop header + login + staff-setup, rider header + login + staff-setup.
+
+### Token approach / hardcoded colours
+- Light theme remaps the design tokens (charcoal→warm paper `#faf6ec`, surface→white, soft-white→ink `#2b2110`, muted→`#5a5040`, gold→`#7c5e10`, semantic colours darkened for AA) **and** the Tailwind `--color-white`/`--color-black` variables. In Tailwind 4 every white/black utility (`text-white`, `bg-white/5`, `border-white/10`, `bg-black/20`, gradients…) resolves through those variables, so ~900 hardcoded dark-surface utilities across all 46 pages theme at once without per-page edits.
+- Targeted exceptions: white text stays white on solid crimson/error/success/red/green/orange surfaces; arbitrary dark hex surfaces (`bg-[#1a1a1a]` etc.) → white/paper; raw `rgba(255,255,255,…)` component styles (`.glass`, `.card-premium`, `.dx-card/input/badge/empty`, admin sticky table column) → ink-based; `[color-scheme:dark]` fields → light; select options, Leaflet container/popups themed. Toasts (all apps + socket toasts), admin chart tooltips/legend and rider toast now use CSS variables instead of fixed dark hex. The original home hero image is unchanged (slightly stronger opacity in light mode so it does not wash out).
+
+### QA (evidence)
+- All 4 frontends build; lint unchanged (client 10, admin 10, chef 13, rider 14).
+- Render-verified headless Chromium serving the combined `public/` build with mocked API/auth (test-only): 8 screens (client home/menu, admin login/dashboard, chef login/dashboard, rider login/dashboard) × dark/light × 390/1440px = **32 screenshots** in `docs/screenshots/theme/`. Programmatic checks: correct `data-theme` on every screen, toggle present on every screen, **0 horizontal overflow** introduced, toggle switches theme, persists to localStorage and survives reload; `prefers-color-scheme` default verified (headless light default applied before any saved choice).
+- Contrast (WCAG AA, computed): light body 14.66:1, muted 7.33:1, gold-on-white 6.06:1, paper-on-gold button 5.61:1, success 5.48:1, error 6.47:1, white-on-crimson 6.93:1; dark body 14.19:1, muted 8.96:1, gold-on-surface 8.28:1. All ≥ 4.5:1.
+- Limitations: authenticated screens use mocked data; hero/product images could not load in the offline QA browser (alt text visible in captures — image URLs unchanged); map tiles themselves are third-party and stay as-is; no real-device test yet. Nothing pushed/merged/deployed.

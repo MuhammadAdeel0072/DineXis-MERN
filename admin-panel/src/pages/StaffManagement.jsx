@@ -361,7 +361,7 @@ const FormField = ({ label, value, onChange, placeholder, type = 'text', error, 
       onChange={e => onChange(e.target.value)}
       placeholder={placeholder}
       className={`w-full bg-charcoal border ${error ? 'border-crimson/50' : 'border-white/10'} rounded-xl px-5 py-4 text-soft-white placeholder-soft-white/20 focus:outline-none focus:border-gold/40 transition-colors text-base appearance-none`}
-      style={{ colorScheme: 'dark' }}
+      style={{ colorScheme: 'inherit' }}
     />
     {error && <p id={`${id}-error`} role="alert" className="text-error text-sm mt-1.5 flex items-center gap-1.5"><AlertCircle className="w-4 h-4" aria-hidden="true" />{error}</p>}
     {hint && !error && <p id={`${id}-hint`} className="text-muted text-[11px] mt-1.5">{hint}</p>}
@@ -462,8 +462,8 @@ const DashboardTab = ({ stats }) => {
                 <Pie data={stats.roleDistribution} dataKey="count" nameKey="_id" cx="50%" cy="46%" outerRadius="68%" innerRadius="40%" paddingAngle={3} strokeWidth={0}>
                   {stats.roleDistribution.map((_, idx) => <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />)}
                 </Pie>
-                <Tooltip contentStyle={{ background: '#1a1a1a', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '12px', color: '#E0E0E0', fontSize: '13px' }} />
-                <Legend wrapperStyle={{ fontSize: '12px', color: '#E0E0E0', paddingTop: '8px' }} />
+                <Tooltip contentStyle={{ background: 'var(--color-surface)', border: '1px solid rgba(212,175,55,0.35)', borderRadius: '12px', color: 'var(--color-soft-white)', fontSize: '13px' }} />
+                <Legend wrapperStyle={{ fontSize: '12px', color: 'var(--color-soft-white)', paddingTop: '8px' }} />
               </PieChart>
             </ResponsiveContainer>
             </div>
@@ -481,7 +481,7 @@ const DashboardTab = ({ stats }) => {
               <BarChart data={stats.attendanceOverview} barGap={2} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
                 <XAxis dataKey="day" interval={0} tick={{ fill: '#888', fontSize: 11 }} axisLine={false} tickLine={false} />
                 <YAxis width={32} tick={{ fill: '#888', fontSize: 11 }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ background: '#1a1a1a', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '12px', color: '#E0E0E0', fontSize: '13px' }} />
+                <Tooltip contentStyle={{ background: 'var(--color-surface)', border: '1px solid rgba(212,175,55,0.35)', borderRadius: '12px', color: 'var(--color-soft-white)', fontSize: '13px' }} />
                 <Bar dataKey="present" fill="#10b981" radius={[4, 4, 0, 0]} name="Present" />
                 <Bar dataKey="late" fill="#f59e0b" radius={[4, 4, 0, 0]} name="Late" />
                 <Bar dataKey="absent" fill="#ef4444" radius={[4, 4, 0, 0]} name="Absent" />
@@ -1005,7 +1005,7 @@ const AttendanceTab = ({ fetchAllStaff }) => {
           <input
             type="date" value={selectedDate} onChange={e => setSelectedDate(e.target.value)}
             className="flex-1 min-w-0 sm:flex-none bg-charcoal border border-white/10 rounded-xl px-4 sm:px-5 py-3 min-h-[44px] text-soft-white text-base font-bold focus:outline-none focus:border-gold/40 appearance-none"
-            style={{ colorScheme: 'dark' }}
+            style={{ colorScheme: 'inherit' }}
           />
           {/* Progress indicator */}
           <div className="flex items-center gap-2">
@@ -1523,7 +1523,7 @@ const ShiftsTab = ({ fetchAllStaff }) => {
                         value={shiftMap[s._id]?.[day] || 'Off'}
                         onChange={e => handleShiftChange(s._id, day, e.target.value)}
                         className={`w-full min-h-[44px] text-xs font-bold px-1 sm:px-2 py-2 rounded-lg border cursor-pointer focus:outline-none focus:ring-1 focus:ring-gold/30 appearance-none text-center ${shiftColors[shiftMap[s._id]?.[day] || 'Off']}`}
-                        style={{ backgroundColor: '#121212', colorScheme: 'dark' }}
+                        style={{ backgroundColor: 'var(--color-charcoal)', colorScheme: 'inherit' }}
                       >
                         {SHIFTS.map(sh => <option key={sh} value={sh} className="bg-black text-white">{sh}</option>)}
                       </select>

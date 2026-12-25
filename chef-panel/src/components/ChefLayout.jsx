@@ -5,6 +5,7 @@ import { Menu as MenuIcon, Clock, LayoutDashboard, Utensils, CheckCircle, Bell, 
 import { useAlertContext } from "../context/AlertContext";
 import { joinKitchen } from "../services/socket";
 import NotificationTray from "./NotificationTray";
+import ThemeToggle from "./ThemeToggle";
 
 const ChefLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -80,11 +81,13 @@ const ChefLayout = () => {
               <span className="uppercase tracking-wide">Online</span>
             </p>
           </div>
+          <ThemeToggle />
           <NotificationTray idSuffix="-mobile" />
         </header>
         {/* Top Header Stats */}
         <header className="hidden lg:flex items-center justify-end px-10 py-6 border-b border-white/5 bg-charcoal/50 backdrop-blur-xl sticky top-0 z-10">
           <div className="flex items-center gap-6">
+            <ThemeToggle />
             {/* Notification Tray */}
             <NotificationTray />
 

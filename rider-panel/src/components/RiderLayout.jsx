@@ -11,6 +11,7 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import { useTranslation } from 'react-i18next';
 import { BrandLogo, typographyClasses } from './BrandingUtils';
+import ThemeToggle from './ThemeToggle';
 
 const RiderLayout = () => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -119,6 +120,7 @@ const RiderLayout = () => {
                     >
                         <MenuIcon className="w-6 h-6" aria-hidden="true" />
                     </button>
+                    <ThemeToggle />
                     {/* toggleLanguage existed but was never rendered */}
                     <button
                         type="button"

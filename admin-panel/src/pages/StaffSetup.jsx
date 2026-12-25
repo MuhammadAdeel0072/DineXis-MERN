@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../services/api';
 import toast from 'react-hot-toast';
 import { ShieldCheck, Mail, Lock, CheckCircle, ArrowRight, RefreshCw, KeyRound, ArrowLeft } from 'lucide-react';
+import ThemeToggle from '../components/ThemeToggle';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const StaffSetup = () => {
@@ -105,7 +106,8 @@ const StaffSetup = () => {
     );
 
     return (
-        <main className="min-h-dvh bg-charcoal flex items-center justify-center px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] font-sans">
+        <main className="relative min-h-dvh bg-charcoal flex items-center justify-center px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] font-sans">
+            <div className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 z-10"><ThemeToggle /></div>
             <div className="w-full max-w-[calc(100vw-2rem)] sm:max-w-md min-w-0 bg-surface border border-white/5 rounded-[2rem] p-5 sm:p-10 shadow-2xl relative overflow-hidden group">
                 <div className="absolute -top-24 -right-24 w-48 h-48 bg-gold/10 rounded-full blur-[80px]" aria-hidden="true"></div>
                 <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-crimson/10 rounded-full blur-[80px]" aria-hidden="true"></div>

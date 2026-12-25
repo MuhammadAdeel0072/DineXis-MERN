@@ -32,7 +32,7 @@ function App() {
           <Router>
             <div className="min-h-dvh bg-charcoal text-white transition-colors duration-300">
               <Navbar />
-              <Toaster position="top-right" toastOptions={{ style: { maxWidth: 'calc(100vw - 2rem)' } }} />
+              <Toaster position="top-right" toastOptions={{ style: { background: 'var(--color-surface)', color: 'var(--color-soft-white)', border: '1px solid rgba(212,175,55,0.35)', maxWidth: 'calc(100vw - 2rem)' } }} />
               <main id="main" tabIndex={-1}>
               <Routes>
                 <Route path="/" element={<Home />} />

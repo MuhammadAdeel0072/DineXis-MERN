@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../services/api';
 import toast from 'react-hot-toast';
 import { ShieldCheck, Mail, Lock, CheckCircle, ArrowRight, ArrowLeft, Smartphone, Eye, EyeOff } from 'lucide-react';
+import ThemeToggle from '../components/ThemeToggle';
 
 // First-time chef account setup. Step 1 checks the emailed 6-digit code,
 // step 2 sets a password. Login link/redirect use router paths, so they stay
@@ -90,7 +91,8 @@ const StaffSetup = () => {
     const fieldClass = 'dx-input pl-12 min-h-[52px]';
 
     return (
-        <main className="min-h-dvh bg-charcoal flex items-center justify-center p-4 sm:p-6 font-sans">
+        <main className="relative min-h-dvh bg-charcoal flex items-center justify-center p-4 sm:p-6 font-sans">
+            <div className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 z-10"><ThemeToggle /></div>
             <div className="w-full max-w-md bg-surface border border-white/10 rounded-[2rem] p-5 sm:p-10 shadow-2xl relative overflow-hidden min-w-0">
                 <div className="absolute -top-24 -right-24 w-48 h-48 bg-gold/10 rounded-full blur-[80px]" aria-hidden="true"></div>
                 <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-crimson/10 rounded-full blur-[80px]" aria-hidden="true"></div>

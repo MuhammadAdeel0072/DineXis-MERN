@@ -256,3 +256,88 @@
 @media (max-width: 1023px) {
   input, select, textarea { font-size: 16px !important; }
 }
+
+/* ---- Dark/light theme (data-theme on <html>) ----
+   Dark is the Midnight Gourmet brand default. Light remaps the design
+   tokens AND the white/black utility variables: in Tailwind 4 every
+   white/black utility (text-white, bg-white/5, border-white/10,
+   bg-black/20, from-black/60 ...) resolves through --color-white /
+   --color-black, so remapping those two variables themes the hundreds
+   of hardcoded dark-surface utilities across all pages at once.
+   Exceptions below keep white text on solid coloured buttons/badges
+   and fix raw rgba()/hex component styles that bypass the variables. */
+:root { color-scheme: dark; }
+[data-theme="light"] {
+  color-scheme: light;
+  --color-charcoal: #faf6ec;
+  --color-surface: #ffffff;
+  --color-surface-2: #f1e9d8;
+  --color-off-white: #241c0e;
+  --color-soft-white: #2b2110;
+  --color-muted: #5a5040;
+  --color-gold: #7c5e10;
+  --color-crimson: #b30f32;
+  --color-success: #047857;
+  --color-warning: #92400e;
+  --color-error: #b91c1c;
+  --color-info: #1d4ed8;
+  --color-white: #2b2110;
+  --color-black: #f7f1e3;
+  --color-neutral-900: #ffffff;
+  --color-gray-300: #4a4030;
+  --color-gray-400: #5a5040;
+  --color-blue-400: #1d4ed8;
+  --color-emerald-400: #047857;
+  --color-green-400: #15803d;
+  --color-red-300: #b91c1c;
+  --color-red-400: #b91c1c;
+  --color-amber-400: #92400e;
+  --color-yellow-400: #854d0e;
+  --color-orange-400: #c2410c;
+  --shadow-dx-card: 0 16px 36px rgba(90, 70, 20, 0.14);
+  --shadow-dx-pop: 0 30px 80px rgba(90, 70, 20, 0.25);
+  --shadow-dx-sm: 0 1px 2px rgba(90, 70, 20, 0.12);
+  --shadow-dx-md: 0 8px 24px rgba(90, 70, 20, 0.14);
+  --shadow-dx-lg: 0 24px 56px rgba(90, 70, 20, 0.18);
+  --shadow-dx-gold: 0 0 15px rgba(124, 94, 16, 0.25);
+}
+[data-theme="light"] body {
+  background-color: var(--color-charcoal);
+  color: var(--color-soft-white);
+}
+/* White text stays white on solid coloured surfaces */
+[data-theme="light"] :is(.bg-crimson, .bg-error, .bg-success, .bg-info, .bg-red-500, .bg-emerald-500, .bg-green-500, .bg-green-600, .bg-orange-500, .bg-orange-600, .bg-blue-400).text-white,
+[data-theme="light"] :is(.bg-crimson, .bg-error, .bg-success, .bg-red-500, .bg-emerald-500) .text-white {
+  color: #ffffff;
+}
+/* Arbitrary dark hex surfaces -> light surfaces */
+[data-theme="light"] :is(.bg-\[\#1a1a1a\], .bg-\[\#1A1A1A\], .bg-\[\#121418\], .bg-\[\#1a1d23\]) { background-color: #ffffff; }
+[data-theme="light"] :is(.bg-\[\#121212\], .bg-\[\#0f1115\]) { background-color: var(--color-charcoal); }
+[data-theme="light"] .bg-\[\#1a1a1a\]\/95 { background-color: rgba(255, 255, 255, 0.95); }
+[data-theme="light"] :is(.border-\[\#0f1115\], .border-\[\#121418\]) { border-color: rgba(43, 33, 16, 0.15); }
+[data-theme="light"] .text-\[\#0f1115\] { color: #faf6ec; }
+/* Raw rgba component styles that bypass the variables */
+[data-theme="light"] .glass { background: rgba(255, 255, 255, 0.65); border-color: rgba(43, 33, 16, 0.08); }
+[data-theme="light"] .glass-gold { background: rgba(124, 94, 16, 0.07); border-color: rgba(124, 94, 16, 0.18); }
+[data-theme="light"] .glass-overlay { background: rgba(255, 255, 255, 0.96) !important; border-color: rgba(43, 33, 16, 0.1) !important; box-shadow: 0 40px 100px rgba(90, 70, 20, 0.25) !important; }
+[data-theme="light"] .card-premium { background: rgba(255, 255, 255, 0.75); border-color: rgba(43, 33, 16, 0.08); }
+[data-theme="light"] .card-premium:hover { background: #ffffff; border-color: rgba(124, 94, 16, 0.35); }
+[data-theme="light"] .dx-card { border-color: rgba(43, 33, 16, 0.08); }
+[data-theme="light"] .dx-input { border-color: rgba(43, 33, 16, 0.18); }
+[data-theme="light"] .dx-input::placeholder { color: rgba(43, 33, 16, 0.5); }
+[data-theme="light"] .dx-btn-ghost { border-color: rgba(43, 33, 16, 0.18); }
+[data-theme="light"] .dx-badge { border-color: rgba(43, 33, 16, 0.18); }
+[data-theme="light"] .dx-empty { border-color: rgba(43, 33, 16, 0.15); }
+[data-theme="light"] .dx-btn-primary:hover:not(:disabled) { background: #684f0c; }
+[data-theme="light"] .dx-table-wrap td:first-child:not([colspan]) { background-color: #ffffff; }
+[data-theme="light"] .dx-table-wrap th:first-child { background-color: #f7f1e3; }
+/* Native controls + maps */
+[data-theme="light"] select option { background-color: #ffffff; color: #2b2110; }
+[data-theme="light"] .leaflet-container { background: #e9e2d0; }
+[data-theme="light"] .leaflet-popup-content-wrapper, [data-theme="light"] .leaflet-popup-tip { background: #ffffff; color: #2b2110; }
+
+[data-theme="light"] .\[color-scheme\:dark\] { color-scheme: light; }
+
+/* Hero photo stays the original; slightly stronger in light mode so it
+   does not wash out against the paper background. */
+[data-theme="light"] img[alt="Hero Background"] { opacity: 0.55; }

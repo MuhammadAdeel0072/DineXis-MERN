@@ -52,7 +52,7 @@ function App() {
                 position="top-right"
                 toastOptions={{
                     duration: 3000,
-                    style: { background: '#1a1a1a', color: '#fff', border: '1px solid rgba(255,255,255,0.1)', maxWidth: 'calc(100vw - 2rem)' },
+                    style: { background: 'var(--color-surface)', color: 'var(--color-soft-white)', border: '1px solid rgba(212,175,55,0.35)', maxWidth: 'calc(100vw - 2rem)' },
                     success: { duration: 3000 },
                     error: { duration: 4000 },
                 }}

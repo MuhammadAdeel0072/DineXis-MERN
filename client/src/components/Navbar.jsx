@@ -1,6 +1,7 @@
 import { ShoppingCart, Menu as MenuIcon, LogIn, User as UserIcon, ShoppingBag, Calendar, LogOut, X, AlertTriangle, Settings as SettingsIcon, ChevronRight, HelpCircle } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import ThemeToggle from './ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -106,6 +107,7 @@ const Navbar = () => {
 
           {/* Right side */}
           <div className="flex items-center gap-1.5 sm:gap-3 md:gap-5 flex-shrink-0">
+            <ThemeToggle />
             {/* Cart */}
             <Link to="/cart" aria-label={totalItems > 0 ? `Cart, ${totalItems} items` : 'Cart'} className="relative flex items-center justify-center gap-2 group min-w-[44px] min-h-[44px]">
               <ShoppingCart className="w-5 h-5 md:w-6 md:h-6 text-gold group-hover:scale-110 transition-transform" />

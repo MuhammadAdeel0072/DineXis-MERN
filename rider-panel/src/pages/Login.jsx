@@ -3,6 +3,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Bike, Lock, User, ShieldCheck, XCircle } from 'lucide-react';
+import ThemeToggle from '../components/ThemeToggle';
 import { useTranslation } from 'react-i18next';
 import { BrandLogo } from '../components/BrandingUtils';
 
@@ -37,7 +38,8 @@ const Login = () => {
     };
 
     return (
-        <main className="min-h-dvh bg-charcoal flex items-center justify-center p-4 sm:p-6 font-sans">
+        <main className="relative min-h-dvh bg-charcoal flex items-center justify-center p-4 sm:p-6 font-sans">
+            <div className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 z-10"><ThemeToggle /></div>
             <div className="w-full max-w-md bg-surface border border-white/10 rounded-[2rem] p-5 sm:p-10 shadow-2xl relative overflow-hidden min-w-0">
                 {/* Visual Background Elements */}
                 <div className="absolute -top-24 -right-24 w-48 h-48 bg-gold/10 rounded-full blur-[80px]"></div>
