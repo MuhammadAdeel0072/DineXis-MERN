@@ -4,11 +4,13 @@ const { emitEvent } = require('./socketService');
 const { runInTransaction } = require('./transaction');
 const { nextNumber } = require('./numberService');
 const { httpError } = require('./httpError');
-const { isDelivery, canMove, statusText } = require('./orderRules');
+const { takeStock, releaseStock, announceStock } = require('./inventoryService');
+const { isDelivery, canMove, statusText, NOT_STARTED } = require('./orderRules');
 
 const sameId = (a, b) => Boolean(a && b) && String(a) === String(b);
 const cleanText = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 
+const productsOf = (order) => order.orderItems.map((item) => item.product).filter(Boolean);
 const isDuplicateOf = (error, field) => error.code === 11000 && Boolean(error.keyPattern?.[field]);
 
 /**
@@ -35,8 +37,10 @@ const createOrder = async (fields, { actor, requestId } = {}) => {
           statusHistory: [{ status: fields.status, timestamp: new Date(), by: actor._id, role: actor.role }],
         });
         await draft.save();
+        await takeStock(draft, { actor });
         return draft;
       });
+      announceStock(productsOf(order));
       return { order, created: true };
     } catch (error) {
       if (isDuplicateOf(error, 'requestKey')) return { order: await existing(), created: false };
@@ -52,6 +56,11 @@ const setItems = (order, from, to) => {
 
 // What each status records. Times are kept from the first time it happened.
 const ON_ENTER = {
+  // A planned meal takes its stock when it goes to the kitchen. It was
+  // promised earlier, so a shortage is recorded rather than refused.
+  RECEIVED: async (order, now, { actor, from }) => {
+    if (from === 'SCHEDULED') await takeStock(order, { actor, allowShort: true });
+  },
   PREPARING: (order, now, { actor, oneItem }) => {
     order.preparationStartTime ||= now;
     if (actor?.role === 'chef') order.chef = actor._id;
@@ -70,10 +79,11 @@ const ON_ENTER = {
   OUT_FOR_DELIVERY: (order, now) => { order.deliveryStartTime = now; },
   ARRIVED: (order, now) => { order.arrivedAt = now; },
   DELIVERED: (order, now) => { order.deliveredAt = now; },
-  CANCELLED: (order, now, { actor, reason }) => {
+  CANCELLED: async (order, now, { actor, reason, from }) => {
     order.cancelledAt = now;
     order.cancelledBy = actor?._id;
     order.cancelReason = reason || 'No reason given';
+    await releaseStock(order, { actor, cooked: !NOT_STARTED.includes(from), reason: order.cancelReason });
   },
 };
 
@@ -86,11 +96,12 @@ const moveOrder = async (order, to, { actor, reason, oneItem } = {}) => {
     throw httpError(409, `An order that is ${statusText(order.status)} cannot be changed to ${statusText(to)}`);
   }
   const now = new Date();
+  const from = order.status;
   order.status = to;
   order.statusHistory.push({
     status: to, timestamp: now, by: actor?._id, role: actor?.role, ...(reason && { reason }),
   });
-  ON_ENTER[to]?.(order, now, { actor, reason, oneItem });
+  await ON_ENTER[to]?.(order, now, { actor, reason, oneItem, from });
 };
 
 /**
@@ -120,7 +131,10 @@ const transitionOrder = async (orderId, to, { actor, reason, guard, prepare, via
     await moveOrder(loaded, to, { actor, reason });
     return { changed: true };
   });
-  if (changed) announceStatus(order);
+  if (changed) {
+    announceStatus(order);
+    if (['CANCELLED', 'RECEIVED'].includes(to)) announceStock(productsOf(order));
+  }
   return { order, changed };
 };
 

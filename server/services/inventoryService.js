@@ -1,36 +1,115 @@
+// Counted stock. Only dishes with trackStock are counted; the rest are always
+// orderable unless marked sold out. All changes run inside a transaction and
+// leave a StockMovement.
 const Product = require('../models/Product');
+const StockMovement = require('../models/StockMovement');
 const { emitEvent } = require('./socketService');
+const { clearMenuCache } = require('./cacheService');
+const { httpError } = require('./httpError');
 
-/**
- * Deduct stock from products based on order items
- * @param {Array} orderItems - items from the order
- */
-const deductStock = async (orderItems) => {
-    try {
-        for (const item of orderItems) {
-            const product = await Product.findById(item.product);
-            
-            if (product) {
-                product.countInStock -= item.qty;
-                if (product.countInStock < 0) product.countInStock = 0;
-                
-                const updatedProduct = await product.save();
-                
-                // Emit alert if stock is low
-                const threshold = updatedProduct.lowStockThreshold || 10;
-                if (updatedProduct.countInStock <= threshold) {
-                    emitEvent('admin', 'inventoryAlert', {
-                        id: updatedProduct._id,
-                        name: updatedProduct.name,
-                        currentStock: updatedProduct.countInStock,
-                        status: updatedProduct.countInStock === 0 ? 'out-of-stock' : 'low-stock'
-                    });
-                }
-            }
-        }
-    } catch (error) {
-        console.error('Error during stock deduction:', error.message);
-    }
+const recordMovement = (product, type, quantity, change, extra) => StockMovement.create({
+  product: product._id, productName: product.name, type, quantity, change, balanceAfter: product.countInStock, ...extra,
+});
+
+/** Change a count by `by`; null when that would take more than there is. */
+const changeCount = (productId, by, { allowShort = false } = {}) => Product.findOneAndUpdate(
+  { _id: productId, trackStock: true, ...(by < 0 && !allowShort && { countInStock: { $gte: -by } }) },
+  { $inc: { countInStock: by } },
+  { returnDocument: 'after' }
+);
+
+const quantities = (orderItems) => {
+  const totals = new Map();
+  for (const item of orderItems) {
+    if (item.product) totals.set(String(item.product), (totals.get(String(item.product)) || 0) + item.qty);
+  }
+  // Always in the same order, so two orders never wait for each other.
+  return [...totals].sort(([a], [b]) => (a < b ? -1 : 1));
 };
 
-module.exports = { deductStock };
+/** Take an order's dishes. allowShort: the food was promised earlier. */
+const takeStock = async (order, { actor, allowShort } = {}) => {
+  for (const [productId, qty] of quantities(order.orderItems)) {
+    const before = await Product.findById(productId);
+    if (!before?.trackStock) continue;
+    const product = await changeCount(productId, -qty, { allowShort });
+    if (!product) {
+      throw httpError(409, before.countInStock > 0
+        ? `Only ${before.countInStock} of "${before.name}" left`
+        : `"${before.name}" is sold out`);
+    }
+    await recordMovement(product, 'sale', qty, -qty, { order: order._id, by: actor?._id });
+  }
+};
+
+/** After a cancellation: put the food back, or record it as wasted if cooked. */
+const releaseStock = async (order, { actor, cooked, reason }) => {
+  const sales = await StockMovement.find({ order: order._id, type: 'sale' });
+  for (const sale of sales) {
+    const note = { order: order._id, by: actor?._id, reason };
+    if (cooked) {
+      const product = await Product.findById(sale.product);
+      if (product) await recordMovement(product, 'waste', sale.quantity, 0, note);
+    } else {
+      const product = await changeCount(sale.product, sale.quantity);
+      if (product) await recordMovement(product, 'return', sale.quantity, sale.quantity, note);
+    }
+  }
+};
+
+/** received: arrived. waste: thrown away. count: this many are really there. */
+const adjustStock = async (productId, { type, quantity, reason, actor }) => {
+  const before = await Product.findById(productId);
+  if (!before) throw httpError(404, 'Product not found');
+  if (!before.trackStock) throw httpError(409, 'Turn on counting for this dish first');
+  const change = { received: quantity, waste: -quantity, count: quantity - before.countInStock }[type];
+  const product = await changeCount(productId, change, { allowShort: type === 'count' });
+  if (!product) throw httpError(409, `There are only ${before.countInStock} of "${before.name}"`);
+  await recordMovement(product, type === 'count' ? 'adjustment' : type, Math.abs(change), change, { reason, by: actor._id });
+  return product;
+};
+
+const setTracking = async (productId, { trackStock, count, lowStockThreshold, actor }) => {
+  const product = await Product.findById(productId);
+  if (!product) throw httpError(404, 'Product not found');
+  if (lowStockThreshold !== undefined) product.lowStockThreshold = lowStockThreshold;
+  const turnedOn = trackStock && !product.trackStock;
+  product.trackStock = trackStock;
+  if (turnedOn) {
+    if (count === undefined) throw httpError(400, 'Enter how many there are now');
+    // Movements from an earlier period of counting must keep adding up.
+    const [{ total = 0 } = {}] = await StockMovement.aggregate([
+      { $match: { product: product._id } }, { $group: { _id: null, total: { $sum: '$change' } } },
+    ]);
+    product.countInStock = count;
+    await recordMovement(product, 'opening', count, count - total, { by: actor._id, reason: 'Counting turned on' });
+  }
+  await product.save();
+  return product;
+};
+
+const isLow = (product) => product.trackStock && product.countInStock <= (product.lowStockThreshold ?? 10);
+
+/** Tell the screens about new counts. Call after the change is saved. */
+const announceStock = async (productIds) => {
+  try {
+    const products = await Product.find({ _id: { $in: productIds }, trackStock: true }).lean();
+    if (!products.length) return;
+    clearMenuCache();
+    for (const product of products) {
+      emitEvent(null, 'productUpdated', product);
+      if (isLow(product)) {
+        emitEvent('admin', 'inventoryAlert', {
+          id: product._id,
+          name: product.name,
+          currentStock: product.countInStock,
+          status: product.countInStock <= 0 ? 'out-of-stock' : 'low-stock',
+        });
+      }
+    }
+  } catch (error) {
+    console.error('Could not announce stock:', error.message);
+  }
+};
+
+module.exports = { takeStock, releaseStock, adjustStock, setTracking, announceStock, isLow };

@@ -257,6 +257,7 @@ const jsonwebtoken = {
 const libraries = {
   mongoose: { Schema, model, connection, set() {}, Types: { ObjectId: { isValid: (id) => typeof id === 'string' } } },
   'socket.io': socketIo,
+  'node-cache': class { get() {} set() {} del() {} },
   express: { Router },
   bcryptjs,
   jsonwebtoken,

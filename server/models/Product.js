@@ -9,6 +9,8 @@ const productSchema = new mongoose.Schema({
         required: true
     },
     price: { type: Number, default: 0 },
+    // Off: never runs out by itself. On: orders take from countInStock.
+    trackStock: { type: Boolean, default: false },
     countInStock: { type: Number, required: true, default: 0 },
     lowStockThreshold: { type: Number, default: 10 },
     isAvailable: { type: Boolean, default: true },

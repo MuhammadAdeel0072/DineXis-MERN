@@ -70,7 +70,7 @@ const Checkout = () => {
   ].filter((m) => m.account); // only accounts the restaurant has set up
   const method = methods.find((m) => m.id === paymentMethod) || methods[0];
   const isTransfer = method.id !== 'cod';
-  const accountTitle = { EasyPaisa: paymentConfig?.easypaisaTitle, JazzCash: paymentConfig?.jazzcashTitle, Bank: paymentConfig?.bankTitle }[method.id];
+  const accountTitle = method.id === 'Bank' ? paymentConfig?.accountTitle : '';
   const canReview = !isTransfer || paymentRef.trim().length >= 4;
 
   useEffect(() => {

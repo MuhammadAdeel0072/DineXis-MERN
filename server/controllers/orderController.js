@@ -4,7 +4,6 @@ const Product = require('../models/Product');
 const Cart = require('../models/Cart');
 const { generateReceipt } = require('../services/pdfService');
 const { emitEvent } = require('../services/socketService');
-const { deductStock } = require('../services/inventoryService');
 const { calculateETA } = require('../services/ETAService');
 const { awardPoints } = require('../services/LoyaltyService');
 const Transaction = require('../models/Transaction');
@@ -205,9 +204,6 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
         paymentMethod: order.paymentMethod
       }).catch((err) => console.error('Financial Ledger Error:', err));
     }
-    if (status === 'RECEIVED' || status === 'PREPARING') {
-      deductStock(order.orderItems).catch((err) => console.error('Stock Deduction Failure:', err));
-    }
     if (!['DELIVERED', 'CANCELLED'].includes(status)) {
       calculateETA(order._id).catch((err) => console.error('ETA Recalculation Failure:', err));
     }
@@ -362,6 +358,8 @@ const dispatchOrder = asyncHandler(async (req, res) => {
 // @desc    Get user order history (last 5 delivered orders)
 // @route   GET /api/orders/user-history
 // @access  Private
+const canOrder = (product) => product.isAvailable !== false && !(product.trackStock && product.countInStock <= 0);
+
 const getUserOrderHistory = asyncHandler(async (req, res) => {
   const orders = await Order.find({
     user: req.user._id,
@@ -376,12 +374,12 @@ const getUserOrderHistory = asyncHandler(async (req, res) => {
     for (const item of order.orderItems) {
       if (item.product) {
         const currentProduct = await Product.findById(item.product)
-          .select('name price isAvailable countInStock image')
+          .select('name price isAvailable trackStock countInStock image')
           .lean();
 
         if (currentProduct) {
           item.currentPrice = currentProduct.price;
-          item.isAvailable = currentProduct.isAvailable && currentProduct.countInStock > 0;
+          item.isAvailable = canOrder(currentProduct);
           item.priceChanged = currentProduct.price !== item.price;
           item.currentImage = currentProduct.image;
         } else {
@@ -428,7 +426,7 @@ const reorderItems = asyncHandler(async (req, res) => {
     }
 
     const currentProduct = await Product.findById(item.product)
-      .select('name price isAvailable countInStock image description category variationGroups')
+      .select('name price isAvailable trackStock countInStock image description category variants variationGroups')
       .lean();
 
     if (!currentProduct) {
@@ -436,18 +434,20 @@ const reorderItems = asyncHandler(async (req, res) => {
       continue;
     }
 
-    if (!currentProduct.isAvailable || currentProduct.countInStock <= 0) {
+    const variant = item.variantName && currentProduct.variants?.find((v) => v.name === item.variantName);
+    if (!canOrder(currentProduct) || (item.variantName && !variant)) {
       warnings.push({ name: item.name, reason: 'Item is currently unavailable' });
       continue;
     }
 
     // Check price change
-    if (currentProduct.price !== item.price) {
+    const price = variant ? variant.price : currentProduct.price;
+    if (price !== item.price) {
       warnings.push({
         name: item.name,
         reason: 'Price updated',
         oldPrice: item.price,
-        newPrice: currentProduct.price
+        newPrice: price
       });
     }
 
@@ -456,7 +456,8 @@ const reorderItems = asyncHandler(async (req, res) => {
       product: currentProduct._id.toString(),
       name: currentProduct.name,
       image: currentProduct.image,
-      price: currentProduct.price,
+      price,
+      ...(variant && { variantName: variant.name, selectedVariant: { name: variant.name, price: variant.price, prepTime: variant.prepTime } }),
       qty: item.qty,
       selectedOptions: item.selectedOptions || []
     });

@@ -158,15 +158,11 @@ const createProduct = asyncHandler(async (req, res) => {
 // @route   PUT /api/products/:id
 // @access  Private/Admin
 const updateProduct = asyncHandler(async (req, res) => {
-  const { price, countInStock, hasVariants, variants } = req.body;
+  const { price, hasVariants, variants } = req.body;
 
   if (price !== undefined && (!Number.isFinite(Number(price)) || Number(price) < 0)) {
     res.status(400);
     throw new Error('Price must be a non-negative number');
-  }
-  if (countInStock !== undefined && (!Number.isFinite(Number(countInStock)) || Number(countInStock) < 0)) {
-    res.status(400);
-    throw new Error('Stock must be a non-negative number');
   }
 
   const product = await Product.findById(req.params.id);
@@ -176,7 +172,8 @@ const updateProduct = asyncHandler(async (req, res) => {
   for (const field of ['name', 'description', 'image', 'category']) {
     if (req.body[field]) product[field] = req.body[field];
   }
-  for (const field of [...OPTIONAL_FIELDS, 'price', 'countInStock']) {
+  // Stock is counted on the stock screen, where each change is recorded.
+  for (const field of [...OPTIONAL_FIELDS, 'price']) {
     if (req.body[field] !== undefined) product[field] = req.body[field];
   }
   if (hasVariants === false) {
