@@ -470,3 +470,23 @@ describe('Live connections', { skip: Boolean(process.env.TEST_MONGO_URI) }, () =
     assert.deepEqual(disconnected, ['user-1']);
   });
 });
+
+describe('Requests already under way', () => {
+  const { changeStaffAccess } = require('../services/accountAccess');
+  for (const [what, change] of [
+    ['removed', (user) => { user.isActive = false; }],
+    ['signed out', (user) => { user.tokenVersion = 1; }],
+    ['made a customer', (user) => { user.role = 'customer'; }],
+  ]) {
+    test(`an admin ${what} while their request waits cannot finish it`, async () => {
+      await User.create({ email: 'late@example.test', password: 'late-password', role: 'admin' });
+      const actor = await User.findOne({ email: 'late@example.test' }); // as loaded by protect
+      const user = await User.findOne({ email: 'late@example.test' });
+      change(user);
+      await user.save();
+      let ran = false;
+      await assert.rejects(changeStaffAccess(async () => { ran = true; }, actor), { status: 401 });
+      assert.equal(ran, false);
+    });
+  }
+});

@@ -132,7 +132,7 @@ const updateUserRole = asyncHandler(async (req, res) => {
     }
     res.status(404);
     throw new Error('User not found');
-  });
+  }, req.user);
 
   if (changedUser) disconnectUser(changedUser);
   res.json({ message: `User role updated to ${role}` });

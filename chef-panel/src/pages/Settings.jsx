@@ -179,10 +179,12 @@ const Settings = () => {
 
         setChangingPassword(true);
         try {
-            await api.post('/auth/change-password', {
+            const { data } = await api.post('/auth/change-password', {
                 currentPassword: passwordForm.currentPassword,
                 newPassword: passwordForm.newPassword
             });
+            // Other sessions were signed out; keep this one with its new token.
+            if (data?.token) localStorage.setItem('dinexis_token', data.token);
             setPasswordMessage('Password changed. Use the new password next time you log in.');
             toast.success('Password changed.');
             setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });

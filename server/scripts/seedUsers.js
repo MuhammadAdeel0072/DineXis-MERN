@@ -7,9 +7,10 @@ const path = require('path');
   path: path.resolve(__dirname, '../.env')
 });
 
+require('./requireLocalDatabase')();
+
 const seedUsers = async () => {
   try {
-    console.log("MONGO_URI =", process.env.MONGO_URI);
    const dns = require("dns");
 
 dns.setServers(["8.8.8.8", "8.8.4.4"]);

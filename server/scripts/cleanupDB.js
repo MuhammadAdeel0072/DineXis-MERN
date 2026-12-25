@@ -17,6 +17,8 @@ const LoyaltyTransaction = require('../models/Loyalty.js');
 // Load env
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
+require('./requireLocalDatabase')();
+
 const cleanupDB = async () => {
   try {
     console.log('\n🧹 Starting System-Wide Database Cleanup...');

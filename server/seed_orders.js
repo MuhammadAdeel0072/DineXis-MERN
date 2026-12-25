@@ -3,6 +3,8 @@ const mongoose = require('mongoose');
 const Order = require('./models/Order');
 const User = require('./models/User');
 
+require('./scripts/requireLocalDatabase')();
+
 const createMockOrders = async () => {
     try {
         await mongoose.connect(process.env.MONGO_URI);

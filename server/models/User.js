@@ -63,7 +63,8 @@ const userSchema = new mongoose.Schema({
     // Embedded in every JWT; raising it invalidates all earlier tokens.
     tokenVersion: { type: Number, default: 0 },
     resetPasswordOTP: { type: String },
-    resetPasswordExpires: { type: Date }
+    resetPasswordExpires: { type: Date },
+    resetPasswordAttempts: { type: Number, default: 0 }
 }, {
     timestamps: true
 });

@@ -322,7 +322,7 @@ const createStaff = async (req, res) => {
       }
 
       return { staffMember, requiresOnboarding, disconnect: hasStaffLogin && !loginWorks && user._id };
-    });
+    }, req.user);
 
     if (disconnect) disconnectUser(disconnect);
     const emailSent = requiresOnboarding ? await sendInvitation(cleanEmail) : false;
@@ -431,7 +431,7 @@ const updateStaff = async (req, res) => {
         needsInvitation,
         disconnect: hasStaffLogin && (roleChanged || statusChanged || emailChanged) && user._id
       };
-    });
+    }, req.user);
 
     if (disconnect) disconnectUser(disconnect);
     if (needsInvitation) await sendInvitation(staff.email);
@@ -474,7 +474,7 @@ const deleteStaff = async (req, res) => {
         await OTP.deleteMany({ email: staff.email });
       }
       return { staff, disconnect: hasStaffLogin && user._id };
-    });
+    }, req.user);
     if (disconnect) disconnectUser(disconnect);
 
     emitEvent('admin', 'staffUpdate', { type: 'deleted', staffId: staff._id, name: staff.name });

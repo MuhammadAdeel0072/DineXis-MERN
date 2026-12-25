@@ -16,6 +16,7 @@ const {
   changeStaffAccess, loginRoleFor, resolveAccess, revokeTokens, hasAnotherAdmin,
 } = require('../services/accountAccess');
 const { sendOTPEmail } = require('../services/emailService');
+const { runInTransaction } = require('../services/transaction');
 
 // Generate JWT
 const generateToken = (user) => {
@@ -345,7 +346,7 @@ isPasswordValid = await bcrypt.compare(password, user.password);
 // @route   GET /api/auth/profile
 // @access  Private
 const getUserProfile = asyncHandler(async (req, res, next) => {
-  const user = await User.findById(req.user._id).select('-password -resetPasswordOTP -resetPasswordExpires').lean();
+  const user = await User.findById(req.user._id).select('-password -resetPasswordOTP -resetPasswordExpires -resetPasswordAttempts').lean();
 
   if (user) {
     res.json(user);
@@ -391,6 +392,7 @@ const updateUserProfile = asyncHandler(async (req, res, next) => {
       }
     }
     user.password = password;
+    revokeTokens(user); // this response carries a fresh token
   }
 
   const updated = await user.save();
@@ -484,7 +486,7 @@ const deleteUserAccount = asyncHandler(async (req, res, next) => {
           throw Object.assign(new Error('The last active administrator account cannot be deleted'), { status: 400 });
         }
         await deleteData();
-      });
+      }, req.user);
     } else {
       await deleteData();
     }
@@ -518,6 +520,7 @@ const forgotPassword = asyncHandler(async (req, res) => {
     const otp = generateOTP();
     user.resetPasswordOTP = otp;
     user.resetPasswordExpires = Date.now() + 10 * 60 * 1000;
+    user.resetPasswordAttempts = 0;
     await user.save();
     // Actually deliver the code (previously it was only written to the
     // server log, so password reset could never work for real users).
@@ -547,21 +550,32 @@ const resetPassword = asyncHandler(async (req, res) => {
     throw new Error('Password must be at least 6 characters long');
   }
 
-  // Look up by email only and compare in code: putting a client-supplied
-  // otp object into the query would allow NoSQL operator injection.
-  const user = await User.findOne({ email: email.toLowerCase() });
+  // One transaction, so a code sent twice at the same moment works once.
+  const done = await runInTransaction(async () => {
+    // Look up by email only and compare in code: putting a client-supplied
+    // otp object into the query would allow NoSQL operator injection.
+    const user = await User.findOne({ email: email.toLowerCase() });
+    if (!user || !user.resetPasswordOTP || (user.resetPasswordAttempts || 0) >= 5
+        || !user.resetPasswordExpires || user.resetPasswordExpires.getTime() <= Date.now()) {
+      return false;
+    }
+    if (user.resetPasswordOTP !== otp) {
+      await User.updateOne({ _id: user._id }, { $inc: { resetPasswordAttempts: 1 } });
+      return false;
+    }
 
-  if (!user || !user.resetPasswordOTP || user.resetPasswordOTP !== otp
-      || !user.resetPasswordExpires || user.resetPasswordExpires.getTime() <= Date.now()) {
+    user.password = newPassword;
+    user.resetPasswordOTP = undefined;
+    user.resetPasswordExpires = undefined;
+    user.resetPasswordAttempts = 0;
+    revokeTokens(user);
+    await user.save();
+    return true;
+  });
+  if (!done) {
     res.status(400);
     throw new Error('Invalid or expired OTP');
   }
-
-  user.password = newPassword;
-  user.resetPasswordOTP = undefined;
-  user.resetPasswordExpires = undefined;
-  revokeTokens(user);
-  await user.save();
 
   res.status(200).json({
     success: true,
@@ -600,11 +614,14 @@ const changePassword = asyncHandler(async (req, res) => {
 
   // Set new password (will be hashed by pre-save hook)
   user.password = newPassword;
+  revokeTokens(user);
   await user.save();
 
   res.status(200).json({
     success: true,
-    message: 'Password updated successfully'
+    message: 'Password updated successfully',
+    // Other sessions have ended; this one continues with a fresh token.
+    token: generateToken(user)
   });
 });
 

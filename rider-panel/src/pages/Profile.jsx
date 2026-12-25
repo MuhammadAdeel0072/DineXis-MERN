@@ -107,7 +107,9 @@ const Profile = () => {
         setIsChangingPassword(true);
         const loadingToast = toast.loading('Changing password...');
         try {
-            await api.post('/auth/change-password', { currentPassword, newPassword });
+            const { data } = await api.post('/auth/change-password', { currentPassword, newPassword });
+            // Other sessions were signed out; keep this one with its new token.
+            if (data?.token) localStorage.setItem('dinexis_token', data.token);
             toast.dismiss(loadingToast);
             toast.success('Password updated.');
             setPasswordSuccess('Password updated. Use the new password next time you log in.');

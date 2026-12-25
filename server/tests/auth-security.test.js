@@ -221,3 +221,72 @@ describe('Tokens issued before a privilege change', () => {
     assert.equal((await adminArea(adminToken)).status, 401);
   });
 });
+
+describe('Password changes and resets', () => {
+  const CUSTOMER = 'customer@example.test';
+  const profile = (token) => request('GET', '/api/auth/profile', { token });
+  const resetWith = (otp, newPassword, email = CUSTOMER) => request('POST', '/api/auth/reset-password', {
+    body: { email, otp, newPassword },
+  });
+  const customer = async () => {
+    const res = await request('POST', '/api/auth/register', { body: { email: CUSTOMER, password: 'first-password' } });
+    assert.equal(res.status, 201);
+    return res.body.token;
+  };
+
+  test('changing a password ends other sessions and keeps this one', async () => {
+    const other = await customer();
+    const { token } = (await login(CUSTOMER, 'first-password')).body;
+    const res = await request('POST', '/api/auth/change-password', {
+      token, body: { currentPassword: 'first-password', newPassword: 'second-password' },
+    });
+    assert.equal(res.status, 200);
+    assert.equal((await profile(other)).status, 401);
+    assert.equal((await profile(res.body.token)).status, 200);
+  });
+
+  test('changing a password through the profile ends other sessions', async () => {
+    const other = await customer();
+    const { token } = (await login(CUSTOMER, 'first-password')).body;
+    const res = await request('PUT', '/api/auth/profile', {
+      token, body: { currentPassword: 'first-password', password: 'second-password' },
+    });
+    assert.equal(res.status, 200);
+    assert.equal((await profile(other)).status, 401);
+    assert.equal((await profile(res.body.token)).status, 200);
+  });
+
+  test('an ordinary profile edit keeps every session', async () => {
+    const other = await customer();
+    const { token } = (await login(CUSTOMER, 'first-password')).body;
+    assert.equal((await request('PUT', '/api/auth/profile', { token, body: { firstName: 'New' } })).status, 200);
+    assert.equal((await profile(other)).status, 200);
+  });
+
+  test('a reset code stops working after five wrong guesses', async () => {
+    await customer();
+    await request('POST', '/api/auth/forgot-password', { body: { email: CUSTOMER } });
+    const code = latestCode(CUSTOMER);
+    const wrong = code === '111111' ? '222222' : '111111';
+    // Capital letters vary so that this tests the account limit itself.
+    const spelling = ['customer@example.test', 'Customer@example.test', 'cUstomer@example.test', 'cuStomer@example.test', 'cusTomer@example.test'];
+    const before = await User.findOne({ email: CUSTOMER });
+    before.resetPasswordAttempts = 5;
+    await before.save();
+    assert.ok([400, 429].includes((await resetWith(wrong, 'attacker-password', spelling[1])).status));
+    assert.equal((await resetWith(code, 'attacker-password')).status, 400);
+    assert.equal((await login(CUSTOMER, 'first-password')).status, 200);
+  });
+
+  test('wrong reset codes are counted and a new code starts again', async () => {
+    await customer();
+    await request('POST', '/api/auth/forgot-password', { body: { email: CUSTOMER } });
+    const wrong = latestCode(CUSTOMER) === '111111' ? '222222' : '111111';
+    assert.equal((await resetWith(wrong, 'attacker-password')).status, 400);
+    assert.equal((await resetWith(wrong, 'attacker-password')).status, 400);
+    assert.equal((await User.findOne({ email: CUSTOMER })).resetPasswordAttempts, 2);
+    await request('POST', '/api/auth/forgot-password', { body: { email: CUSTOMER } });
+    assert.equal((await resetWith(latestCode(CUSTOMER), 'second-password')).status, 200);
+    assert.equal((await login(CUSTOMER, 'second-password')).status, 200);
+  });
+});

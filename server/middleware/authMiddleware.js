@@ -17,7 +17,7 @@ const protect = asyncHandler(async (req, res, next) => {
       // Decodes token id
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-      req.user = await User.findById(decoded.id).select('-password -resetPasswordOTP -resetPasswordExpires');
+      req.user = await User.findById(decoded.id).select('-password -resetPasswordOTP -resetPasswordExpires -resetPasswordAttempts');
 
       if (!req.user) {
         res.status(401);

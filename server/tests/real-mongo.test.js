@@ -147,6 +147,20 @@ const code = latestCode(CUST);
     const r = await Promise.all([accept(CUST, 'password-one', code), accept(CUST, 'password-two', code)]);
     assert.deepEqual(r.map((x) => x.status).sort(), [200, 401]);
   });
+  test('a password reset code used several times at once works once', async () => {
+    await request('POST', '/api/auth/register', { body: { email: CUST, password: 'customer-password' } });
+    await request('POST', '/api/auth/forgot-password', { body: { email: CUST } }); const otp = latestCode(CUST);
+    const words = ['password-one', 'password-two', 'password-three', 'password-four'];
+    const r = await Promise.all(words.map((newPassword) => request('POST', '/api/auth/reset-password', { body: { email: CUST, otp, newPassword } })));
+    assert.deepEqual(r.map((x) => x.status).sort(), [200, 400, 400, 400]);
+    const winner = r.findIndex((x) => x.status === 200);
+    assert.equal((await login(CUST, words[winner])).status, 200);
+  });
+  test('capital letters do not give extra code guesses', async () => {
+    const guess = (email) => request('POST', '/api/auth/verify-otp', { body: { email, otp: '000000' } });
+    for (const email of ['aa@example.test', 'Aa@example.test', 'aA@example.test', 'AA@example.test', 'aa@Example.test']) await guess(email);
+    assert.equal((await guess('aa@eXample.test')).status, 429);
+  });
   test('a customer login code used several times at once works once', async () => {
     await request('POST', '/api/auth/send-otp', { body: { email: CUST } });
 const otp = latestCode(CUST);

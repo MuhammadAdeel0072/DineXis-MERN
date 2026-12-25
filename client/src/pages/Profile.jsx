@@ -165,10 +165,12 @@ const Profile = () => {
         setPasswordError('');
         setIsSaving(true);
         try {
-            await apiClient.post('/auth/change-password', {
+            const { data } = await apiClient.post('/auth/change-password', {
                 currentPassword: passwordData.currentPassword,
                 newPassword: passwordData.newPassword,
             });
+            // Other sessions were signed out; keep this one with its new token.
+            if (data?.token) localStorage.setItem('dinexis_token', data.token);
             toast.success('Password changed');
             setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
         } catch (err) {

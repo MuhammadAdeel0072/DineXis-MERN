@@ -1,12 +1,9 @@
 // One place that decides whether an account may sign in and act as staff.
 // Used by login, email-code login, every protected request and sockets.
-const mongoose = require('mongoose');
 const User = require('../models/User');
 const Staff = require('../models/Staff');
 const AccessLock = require('../models/AccessLock');
-
-// Queries inside changeStaffAccess join its transaction automatically.
-mongoose.set('transactionAsyncLocalStorage', true);
+const { runInTransaction } = require('./transaction');
 
 // Waiter, Manager and Cashier are staff records without a login.
 const LOGIN_ROLES = ['chef', 'rider', 'admin'];
@@ -66,20 +63,26 @@ const hasAnotherAdmin = async (userId) => {
  * Checks such as "is there another admin?" are only true until someone else
  * changes the answer. Every change first writes the same lock record, so of two
  * simultaneous changes MongoDB rejects one, which is retried and then sees the
- * other's result.
+ * other's result. See runInTransaction for what `work` may do.
  *
- * `work` may run more than once: keep emails, sockets and responses outside
- * it, and do not run queries in parallel in it. Transactions need a MongoDB
- * replica set (Atlas always is one).
+ * `actor` is the signed-in user making the change. Their access is checked
+ * again here, because it may have ended while this request waited its turn.
  */
 const LOCK = { _id: 'staff-access' };
-const changeStaffAccess = async (work) => {
+const changeStaffAccess = async (work, actor) => {
   // Created outside the transaction; two first-ever changes may collide here.
   await AccessLock.updateOne(LOCK, { $setOnInsert: { changes: 0 } }, { upsert: true })
     .catch((error) => { if (error.code !== 11000) throw error; });
 
-  return mongoose.connection.transaction(async () => {
+  return runInTransaction(async () => {
     await AccessLock.updateOne(LOCK, { $inc: { changes: 1 } });
+    if (actor) {
+      const now = await User.findById(actor._id);
+      if (!(await resolveAccess(now)).allowed || now.role !== actor.role
+          || (now.tokenVersion || 0) !== (actor.tokenVersion || 0)) {
+        throw Object.assign(new Error('Your access has changed. Please sign in again.'), { status: 401 });
+      }
+    }
     return work();
   });
 };
