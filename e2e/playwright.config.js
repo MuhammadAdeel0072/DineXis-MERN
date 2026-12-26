@@ -12,7 +12,7 @@ module.exports = defineConfig({
   workers: Number(process.env.PW_WORKERS) || 2,
   forbidOnly: Boolean(process.env.CI),
   retries: 0, // a test that passes only sometimes is a defect
-  timeout: 90_000,
+  timeout: 180_000, // whole workflows, with a new database each; one step may take 10 seconds
   expect: { timeout: 10_000 },
   reporter: [['list']],
   use: {
