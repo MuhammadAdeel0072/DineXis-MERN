@@ -108,7 +108,7 @@ export const RiderProvider = ({ children }) => {
     const watchIdRef = useRef(null);          
     const gpsErrorShownRef = useRef(false);   
     const locationRef = useRef(null);         
-    const isFetchingRef = useRef(false);
+    const latestRef = useRef(0); // number of the newest request or change
 
     useEffect(() => {
         myOrdersRef.current = myOrders;
@@ -130,10 +130,15 @@ export const RiderProvider = ({ children }) => {
     }, []);
 
     const fetchData = useCallback(async () => {
-        if (!user || isFetchingRef.current) return;
-        isFetchingRef.current = true;
+        if (!user) return;
+        const request = ++latestRef.current;
         try {
-            const locObj = await getCurrentPositionSafe();
+            // Orders do not wait long for the GPS; the last position will do.
+            const locObj = await Promise.race([
+                getCurrentPositionSafe(),
+                new Promise((resolve) => { setTimeout(() => resolve(locationRef.current), 1500); }),
+            ]);
+            if (request !== latestRef.current) return;
             if (locObj) setLocation(locObj);
 
             const [mine, nearby, currentStats] = await Promise.all([
@@ -142,6 +147,7 @@ export const RiderProvider = ({ children }) => {
                 getRiderStats()
             ]);
 
+            if (request !== latestRef.current) return; // something newer happened
             setError(null);
             setStats(currentStats);
             setNearbyOrders(nearby);
@@ -160,11 +166,11 @@ export const RiderProvider = ({ children }) => {
                 setRouteInfo({ sequence: [], totalDistance: 0 });
             }
         } catch (error) {
+            if (request !== latestRef.current) return;
             console.error("Fetch Failure:", error);
             setError('Could not load deliveries. Check your connection and retry.');
         } finally {
-            setLoading(false);
-            isFetchingRef.current = false;
+            if (request === latestRef.current) setLoading(false);
         }
     }, [user, getCurrentPositionSafe]);
 
@@ -257,83 +263,25 @@ export const RiderProvider = ({ children }) => {
         setMyOrders(prev => prev.map(o => o._id === orderId ? { ...o, status: newStatus, ...extraData } : o));
     };
 
-    const claim = async (id) => {
-        const res = await apiClaimOrder(id);
-        fetchData(); 
-        return res;
-    };
-
-    const accept = async (id) => {
-        updateLocalOrderStatus(id, 'ACCEPTED'); 
+    // Show the step at once, and drop answers that were asked for before it.
+    // Afterwards load what the server has, whether the step worked or not.
+    const step = async (id, shown, send) => {
+        latestRef.current += 1;
+        if (shown) updateLocalOrderStatus(id, ...shown);
         try {
-            const res = await apiAcceptOrder(id);
-            return res;
-        } catch (err) {
-            fetchData(); 
-            throw err;
-        }
-    };
-
-    const pickup = async (id) => {
-        updateLocalOrderStatus(id, 'PICKED_UP'); 
-        try {
-            const res = await apiPickupOrder(id);
-            return res;
-        } catch (err) {
-            fetchData();
-            throw err;
-        }
-    };
-
-    const arrive = async (id) => {
-        updateLocalOrderStatus(id, 'ARRIVED'); 
-        try {
-            const res = await apiArrivedOrder(id);
-            return res;
-        } catch (err) {
-            fetchData();
-            throw err;
-        }
-    };
-
-    const deliver = async (id, cashCollected = false) => {
-        updateLocalOrderStatus(id, 'DELIVERED'); 
-        try {
-            const res = await apiDeliveredOrder(id, { cashCollected });
-            fetchData();
-            return res;
-        } catch (err) {
-            fetchData();
-            throw err;
-        }
-    };
-
-    const fail = async (id, body) => {
-        try {
-            const res = await apiFailDelivery(id, body);
-            updateLocalOrderStatus(id, 'DELIVERY_FAILED');
-            return res;
+            return await send();
         } finally {
             fetchData();
         }
     };
-
-    const batchToRoute = async (id) => {
-        const res = await apiAddToRoute(id, locationRef.current);
-        fetchData();
-        return res;
-    };
-
-    const collect = async (id) => {
-        updateLocalOrderStatus(id, 'ARRIVED', { cashCollected: true }); 
-        try {
-            const res = await apiConfirmCOD(id);
-            return res;
-        } catch (err) {
-            fetchData();
-            throw err;
-        }
-    };
+    const claim = (id) => step(id, null, () => apiClaimOrder(id));
+    const accept = (id) => step(id, ['ACCEPTED'], () => apiAcceptOrder(id));
+    const pickup = (id) => step(id, ['PICKED_UP'], () => apiPickupOrder(id));
+    const arrive = (id) => step(id, ['ARRIVED'], () => apiArrivedOrder(id));
+    const collect = (id) => step(id, ['ARRIVED', { codCollected: true }], () => apiConfirmCOD(id));
+    const deliver = (id, cashCollected = false) => step(id, ['DELIVERED'], () => apiDeliveredOrder(id, { cashCollected }));
+    const fail = (id, body) => step(id, null, () => apiFailDelivery(id, body));
+    const batchToRoute = (id) => step(id, null, () => apiAddToRoute(id, locationRef.current));
 
     const value = {
         availableOrders: nearbyOrders,
