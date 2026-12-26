@@ -7,9 +7,12 @@ const isForDelivery = function () { return this.orderType === 'delivery'; };
 const orderSchema = new mongoose.Schema({
     user: {
         type: mongoose.Schema.Types.ObjectId,
-        required: true,
+        required: function () { return this.source !== 'counter'; }, // walk-in guests have no account
         ref: 'User'
     },
+    source: { type: String, enum: ['online', 'counter'], default: 'online' },
+    tableLabel: { type: String },
+    receiptNumber: { type: String, unique: true, sparse: true }, // given when the order is paid
     orderItems: [
         {
             name: { type: String, required: true },

@@ -16,6 +16,8 @@ import SubscriptionManagement from './pages/SubscriptionManagement';
 import Settings from './pages/Settings';
 import Stock from './pages/Stock';
 import Activity from './pages/Activity';
+import Counter from './pages/Counter';
+import CashShifts from './pages/CashShifts';
 import { mayOpen } from './utils/pageAccess';
 import Login from './pages/Login';
 import StaffSetup from './pages/StaffSetup';
@@ -68,6 +70,8 @@ function App() {
               <Route path="/users" element={<Page path="/users"><UserManagement /></Page>} />
               <Route path="/reports" element={<Page path="/reports"><ReportManagement /></Page>} />
               <Route path="/stock" element={<Page path="/stock"><Stock /></Page>} />
+              <Route path="/counter" element={<Page path="/counter"><Counter /></Page>} />
+              <Route path="/shifts" element={<Page path="/shifts"><CashShifts /></Page>} />
               <Route path="/activity" element={<Page path="/activity"><Activity /></Page>} />
               <Route path="/settings" element={<Page path="/settings"><Settings /></Page>} />
               <Route path="/subscriptions" element={<Page path="/subscriptions"><SubscriptionManagement /></Page>} />

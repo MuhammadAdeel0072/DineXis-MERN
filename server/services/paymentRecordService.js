@@ -5,6 +5,8 @@ const Payment = require('../models/Payment');
 const Transaction = require('../models/Transaction');
 const { recordAudit } = require('./auditService');
 const { httpError } = require('./httpError');
+const { nextNumber } = require('./numberService');
+const { round } = require('./money');
 const { isCash, paymentKind, referenceKey, TRANSFERS } = require('./paymentRules');
 
 const name = (order) => `#${order.orderNumber}`;
@@ -35,6 +37,8 @@ const markPaid = async (order, payment, actor) => {
   order.paidAt = payment.paidAt;
   order.paymentStatus = 'verified';
   order.paymentNote = undefined;
+  // Inside the payment's transaction, so receipts have no gaps.
+  order.receiptNumber = `R-${String(await nextNumber('receipt')).padStart(6, '0')}`;
   await Transaction.create({
     type: 'income', amount: payment.amount, category: 'order', description: `Payment for order ${name(order)}`,
     order: order._id, paymentMethod: order.paymentMethod, performedBy: actor?._id, transactionDate: payment.paidAt,
@@ -132,7 +136,7 @@ const recordCash = async (order, { actor, collectedBy = actor._id, shift, tender
   if (tendered !== undefined && tendered < order.totalPrice) throw httpError(400, 'The cash given is less than the total');
   const payment = newPayment(order, {
     status: 'verified', paidAt: new Date(), collectedBy, shift,
-    ...(tendered !== undefined && { tendered, change: tendered - order.totalPrice }),
+    ...(tendered !== undefined && { tendered, change: round(tendered - order.totalPrice) }),
   });
   await payment.save();
   order.codCollected = true;

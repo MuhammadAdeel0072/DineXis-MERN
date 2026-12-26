@@ -1,4 +1,5 @@
 const asyncHandler = require('express-async-handler');
+const mongoose = require('mongoose');
 const PaymentConfig = require('../models/PaymentConfig');
 const Payment = require('../models/Payment');
 const Order = require('../models/Order');
@@ -8,6 +9,8 @@ const { verifyTransfer, rejectTransfer, resubmitTransfer, switchToCash, refund }
 const { runInTransaction } = require('../services/transaction');
 const { recordAudit } = require('../services/auditService');
 const { httpError } = require('../services/httpError');
+const { drawerForRefund } = require('../services/shiftService');
+const { readAmount } = require('../services/money');
 const { paymentKind } = require('../services/paymentRules');
 
 // @desc    Get payment configuration
@@ -121,12 +124,16 @@ const rejectPayment = onOrder({ run: rejectTransfer, read: (req) => ({ reason: r
 const changeToCash = onOrder({ run: switchToCash });
 // @route   POST /api/payments/orders/:orderId/refund
 const refundPayment = onOrder({
-  run: refund,
+  // Cash comes out of an open drawer: the one named, or the person's own.
+  run: async (order, { shiftId, ...input }) => refund(order, {
+    ...input, shift: input.method === 'cash' ? await drawerForRefund(input.actor, shiftId) : undefined,
+  }),
   read: (req) => {
-    const { amount, method } = req.body;
-    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) throw httpError(400, 'Enter the amount to refund');
+    const { method, shiftId } = req.body;
+    const amount = readAmount(req.body.amount, 'Enter the amount to refund');
+    if (shiftId !== undefined && !mongoose.isValidObjectId(shiftId)) throw httpError(400, 'Unknown cash shift');
     if (!['cash', 'transfer'].includes(method)) throw httpError(400, 'Refund by cash or transfer');
-    return { amount: Math.round(amount * 100) / 100, method, reason: readReason(req) };
+    return { amount, method, shiftId, reason: readReason(req) };
   },
 });
 // @desc    A customer sends the reference of their transfer (again)

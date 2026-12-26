@@ -156,7 +156,7 @@ const emitEvent = (room, event, data) => {
   if (!io) return;
   try {
     if (room) {
-      io.to(room).emit(event, data);
+      io.to(room).emit(event, room === 'kitchen' ? forKitchen(data) : data);
     } else if (PUBLIC_EVENTS.has(event)) {
       io.emit(event, data);
     } else {

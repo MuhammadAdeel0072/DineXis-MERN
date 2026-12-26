@@ -13,6 +13,7 @@ const OrderDetails = ({ order, onPriority }) => (
     <section className="space-y-2">
       <Row label="Customer">{customerName(order)}</Row>
       {order.shippingAddress?.phoneNumber && <Row label="Phone">{order.shippingAddress.phoneNumber}</Row>}
+      {order.receiptNumber && <Row label="Receipt">{order.receiptNumber}</Row>}
       <Row label="Type">{orderType(order)}</Row>
       {orderType(order) === 'Delivery' && <Row label="Address">{order.shippingAddress?.address || 'Not recorded'}</Row>}
       <Row label="Payment">{order.paymentMethod}{order.isPaid ? ' · paid' : { pending: ' · waiting to be checked', rejected: ' · transfer not found' }[order.paymentStatus] || ' · not paid'}</Row>

@@ -30,6 +30,7 @@ const PaymentManagement = () => {
   const [busy, setBusy] = useState('');
   const [open, setOpen] = useState(null); // { kind: 'verify' | 'reject' | 'cash' | 'refund', row }
   const [form, setForm] = useState({});
+  const [drawers, setDrawers] = useState([]);
   const latest = useRef(0);
 
   const load = useCallback(async () => {
@@ -72,6 +73,9 @@ const PaymentManagement = () => {
   const start = (kind, row) => {
     setForm({ reason: '', amount: String(row.amount - (row.refundedAmount || 0)), method: row.method === 'cash' ? 'cash' : 'transfer' });
     setOpen({ kind, row });
+    if (kind === 'refund') {
+      api.get('/shifts', { params: { status: 'open', limit: 100 } }).then((res) => setDrawers(res.data.shifts)).catch(() => setDrawers([]));
+    }
   };
   const submit = (event) => {
     event.preventDefault();
@@ -79,7 +83,7 @@ const PaymentManagement = () => {
     if (kind === 'verify') act(row, 'verify', {}, `Payment for ${orderName(row.order)} recorded`);
     if (kind === 'cash') act(row, 'switch-to-cash', {}, `${orderName(row.order)} will be paid in cash`);
     if (kind === 'reject') act(row, 'reject', { reason: form.reason }, 'The customer was told the payment was not found');
-    if (kind === 'refund') act(row, 'refund', { reason: form.reason, amount: Number(form.amount), method: form.method }, 'Refund recorded');
+    if (kind === 'refund') act(row, 'refund', { reason: form.reason, amount: Number(form.amount), method: form.method, ...(form.method === 'cash' && form.shiftId && { shiftId: form.shiftId }) }, 'Refund recorded');
   };
 
   const current = TABS.find((t) => t.id === tab);
@@ -187,6 +191,15 @@ const PaymentManagement = () => {
                     <option value="cash">Cash</option>
                   </select>
                 </div>
+                {form.method === 'cash' && (
+                  <div>
+                    <label htmlFor="refund-drawer" className="dx-label">From which drawer?</label>
+                    <select id="refund-drawer" required={!can('owner')} value={form.shiftId || ''} onChange={(e) => setForm({ ...form, shiftId: e.target.value })} className="dx-input">
+                      <option value="">{can('owner') ? 'My own drawer, or not from a drawer' : 'Choose an open drawer'}</option>
+                      {drawers.map((d) => <option key={d._id} value={d._id}>{person(d.cashier)}, opened {new Date(d.openedAt).toLocaleString()}</option>)}
+                    </select>
+                  </div>
+                )}
               </>
             )}
             {['reject', 'refund'].includes(open.kind) && (

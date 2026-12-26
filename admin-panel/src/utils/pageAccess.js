@@ -2,6 +2,8 @@
 // The server checks every request again.
 export const PAGE_PERMISSION = {
   '/orders': 'orders.view',
+  '/counter': 'pos.use',
+  '/shifts': 'pos.use',
   '/payments': 'payments.view',
   '/menu': 'menu.manage',
   '/stock': 'stock.manage',

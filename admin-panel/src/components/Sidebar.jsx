@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog, CalendarCheck, Settings, Boxes, History } from 'lucide-react';
+import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog, CalendarCheck, Settings, Boxes, History, Store, Banknote } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { motion } from 'framer-motion';
 import { BrandLogo } from './BrandingUtils';
@@ -22,6 +22,7 @@ const Sidebar = ({ isOpen, onClose }) => {
 
   const menuItems = [
     { title: 'Dashboard', path: '/', icon: LayoutDashboard },
+    { title: 'Counter', path: '/counter', icon: Store },
     { title: 'Menu', path: '/menu', icon: Utensils },
     { title: 'Stock', path: '/stock', icon: Boxes },
     { title: 'Deals', path: '/deals', icon: Tag },
@@ -29,6 +30,7 @@ const Sidebar = ({ isOpen, onClose }) => {
     { title: 'Meal Operation', path: '/schedule', icon: Calendar },
     { title: 'Reservations', path: '/reservations', icon: Calendar },
     { title: 'Payments', path: '/payments', icon: CreditCard },
+    { title: 'Cash Shifts', path: '/shifts', icon: Banknote },
     { title: 'Staff', path: '/staff', icon: UserCog },
     // Route existed in App.jsx but had no nav entry, so it was unreachable.
     { title: 'Users', path: '/users', icon: Users },

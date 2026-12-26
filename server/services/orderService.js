@@ -145,6 +145,12 @@ const transitionOrder = async (orderId, to, { actor, reason, guard, prepare, via
   return { order, changed };
 };
 
+/** A new order, for the kitchen's alert and every staff screen. */
+const announceNewOrder = (order) => {
+  emitEvent('kitchen', 'NEW_ORDER', order);
+  emitEvent(null, 'newOrder', order);
+};
+
 const STATUS_EVENTS = {
   READY_FOR_DELIVERY: 'orderDispatchReady', DISPATCHED: 'orderDispatchReady',
   ASSIGNED: 'riderAssigned', PICKED_UP: 'orderOutForDelivery', OUT_FOR_DELIVERY: 'orderOutForDelivery',
@@ -175,5 +181,5 @@ const announceStatus = (order) => {
 };
 
 module.exports = {
-  createOrder, changeOrder, moveOrder, transitionOrder, announceUpdate, announceStatus, sameId, cleanText,
+  createOrder, changeOrder, moveOrder, transitionOrder, announceNewOrder, announceUpdate, announceStatus, sameId, cleanText,
 };

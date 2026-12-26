@@ -3,16 +3,16 @@ const Order = require('../models/Order');
 const Product = require('../models/Product');
 const Cart = require('../models/Cart');
 const { generateReceipt } = require('../services/pdfService');
-const { emitEvent } = require('../services/socketService');
 const { calculateETA } = require('../services/ETAService');
 const { awardPoints } = require('../services/LoyaltyService');
 const { priceOrderItems, computeOrderTotals } = require('../services/pricingService');
 const { getSettings } = require('../services/settingsService');
 const { readPaymentMethod, isCash } = require('../services/paymentRules');
 const { assertMethodAvailable } = require('../services/paymentConfigService');
+const { drawerFor } = require('../services/shiftService');
 const { openTransfer, verifyTransfer, recordCash } = require('../services/paymentRecordService');
 const {
-  createOrder, transitionOrder, changeOrder, announceUpdate, sameId, cleanText,
+  createOrder, transitionOrder, changeOrder, announceNewOrder, announceUpdate, sameId, cleanText,
 } = require('../services/orderService');
 const { normalizeStatus, nextStatuses, isDelivery } = require('../services/orderRules');
 const { httpError } = require('../services/httpError');
@@ -97,8 +97,7 @@ const addOrderItems = asyncHandler(async (req, res) => {
   calculateETA(order._id).catch((err) => console.error('ETA Calculation Failure:', err));
   try {
     await awardPoints(req.user._id, totals.totalPrice);
-    emitEvent('kitchen', 'NEW_ORDER', order);
-    emitEvent(null, 'newOrder', order);
+    announceNewOrder(order);
     await Cart.findOneAndDelete({ user: req.user._id });
   } catch (error) {
     console.warn('After-order step failed (non-critical):', error.message);
@@ -168,9 +167,12 @@ const getOrderById = asyncHandler(async (req, res) => {
 // @access  Private/Admin (customers cannot mark their own order paid)
 const updateOrderToPaid = asyncHandler(async (req, res) => {
   const reference = cleanText(req.body.id, 200);
-  const { order } = await changeOrder(req.params.id, (loaded) => (isCash(loaded)
-    ? recordCash(loaded, { actor: req.user, collectedBy: loaded.rider })
-    : verifyTransfer(loaded, { actor: req.user, reference })));
+  const { order } = await changeOrder(req.params.id, async (loaded) => {
+    if (!isCash(loaded)) return verifyTransfer(loaded, { actor: req.user, reference });
+    const shift = loaded.rider ? undefined : await drawerFor(req.user);
+    await recordCash(loaded, { actor: req.user, collectedBy: loaded.rider, shift });
+    return undefined;
+  });
   announceUpdate(order);
   res.json(order);
 });
@@ -198,7 +200,8 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
     via: status === 'READY_FOR_DELIVERY' ? ['PREPARING'] : [],
     prepare: async (loaded) => {
       if (status !== 'DELIVERED' || loaded.isPaid || !isCash(loaded)) return;
-      await recordCash(loaded, { actor: req.user, collectedBy: loaded.rider });
+      // A rider's cash is settled later; other cash goes into a drawer now.
+      await recordCash(loaded, { actor: req.user, collectedBy: loaded.rider, shift: loaded.rider ? undefined : await drawerFor(req.user) });
     },
   });
 
@@ -271,6 +274,7 @@ const readOrderFilter = (query) => {
   if (type === 'pickup') filter.orderType = 'pickup';
   else if (type === 'delivery') { filter.orderType = { $ne: 'pickup' }; filter.source = { $ne: 'counter' }; }
   else if (type === 'counter') filter.source = 'counter';
+  else if (type === 'collect') filter.$and = [{ $or: [{ orderType: 'pickup' }, { source: 'counter' }] }];
   if (query.from || query.to) {
     filter.createdAt = {
       ...(query.from && { $gte: readDate(query.from, 'from') }),
@@ -474,6 +478,7 @@ const reorderItems = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+  validateItems,
   addOrderItems,
   getOrderById,
   updateOrderToPaid,

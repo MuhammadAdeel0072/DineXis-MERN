@@ -25,7 +25,7 @@ export const orderName = (order) => `#${order.orderNumber || String(order._id).s
 // Orders from before order types existed say "dine-in" but were deliveries.
 export const orderType = (order) => {
   if (order.orderType === 'pickup') return 'Pickup';
-  if (order.orderType === 'dine-in' && order.source === 'counter') return 'Dine-in';
+  if (order.orderType === 'dine-in' && order.source === 'counter') return order.tableLabel ? `Dine-in, table ${order.tableLabel}` : 'Dine-in';
   return 'Delivery';
 };
 
@@ -34,5 +34,20 @@ export const customerName = (order) => order.shippingAddress?.fullName
   || 'Guest';
 
 export const rupees = (amount) => `Rs. ${Number(amount || 0).toLocaleString()}`;
+
+/** Open the receipt PDF in a new tab, ready to print. */
+export const openReceipt = async (api, order) => {
+  const tab = window.open('', '_blank'); // opened during the click, or browsers block it
+  try {
+    const { data } = await api.get(`/orders/${order._id}/receipt`, { responseType: 'blob' });
+    const url = URL.createObjectURL(data);
+    if (tab) tab.location = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return Boolean(tab);
+  } catch (error) {
+    tab?.close();
+    throw error;
+  }
+};
 
 export const errorText = (error, fallback) => error.response?.data?.message || fallback;
