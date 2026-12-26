@@ -3,6 +3,7 @@ const Order = require('../models/Order');
 const { emitEvent } = require('./socketService');
 const { runInTransaction } = require('./transaction');
 const { nextNumber } = require('./numberService');
+const { recordAudit } = require('./auditService');
 const { httpError } = require('./httpError');
 const { assertPaidBefore } = require('./paymentRules');
 const { takeStock, releaseStock, announceStock } = require('./inventoryService');
@@ -91,6 +92,11 @@ const ON_ENTER = {
     order.cancelledBy = actor?._id;
     order.cancelReason = reason || 'No reason given';
     await releaseStock(order, { actor, cooked: !NOT_STARTED.includes(from), reason: order.cancelReason });
+    if (actor && actor.role !== 'customer') {
+      await recordAudit(actor, 'order.cancelled', `Cancelled order ${order.orderNumber}: ${order.cancelReason}`, {
+        entity: 'order', entityId: order._id, details: { from, total: order.totalPrice },
+      });
+    }
   },
 };
 

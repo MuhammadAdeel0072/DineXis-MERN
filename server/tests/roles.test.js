@@ -142,6 +142,15 @@ describe('Roles', { skip: real ? false : skipNote }, () => {
     assert.equal(await status(as(place.admin, 'DELETE', '/api/audit')), 404);
   });
 
+  test('a cancellation by staff is recorded with its reason, one by the customer is not', async () => {
+    const [byStaff, byCustomer] = [await place.order(), await place.order()];
+    await ok(as(place.admin, 'POST', `/api/orders/${byStaff._id}/cancel`, { reason: 'Kitchen closed' }));
+    await ok(as(place.customer, 'POST', `/api/orders/${byCustomer._id}/cancel`));
+    const { entries } = await ok(as(place.admin, 'GET', '/api/audit?area=order'));
+    assert.deepEqual(entries.map((e) => [e.action, e.actorRole, e.entityId]), [['order.cancelled', 'admin', String(byStaff._id)]]);
+    assert.match(entries[0].summary, new RegExp(`${byStaff.orderNumber}.*Kitchen closed`));
+  });
+
   test('a change that fails leaves no audit entry', async () => {
     await status(as(place.admin, 'PUT', `/api/admin/users/${place.admin.id}/role`, { role: 'chef' }));
     assert.equal(await mongoose.connection.collection('auditlogs').countDocuments({}), 0);
