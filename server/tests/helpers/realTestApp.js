@@ -1,62 +1,12 @@
 // Used by testApp.js when TEST_MONGO_URI is set: the same interface, but over
 // HTTP against the real server.js with real MongoDB, bcrypt, JWT, rate limits
 // and Socket.IO. Only the SMTP transport is replaced.
-//
-// SAFETY: the test database is DROPPED at the start. Only a MongoDB on this
-// computer is accepted, only databases named phase0_* are used, and every
-// connection that would leave this computer is refused.
-const net = require('node:net');
-const http = require('node:http');
 const path = require('node:path');
-const LOCAL = new Set(['127.0.0.1', 'localhost', '::1', undefined]);
-const blocked = [];
-const connect = net.Socket.prototype.connect;
-net.Socket.prototype.connect = function (...args) {
-  const o = Array.isArray(args[0]) ? args[0][0] : args[0];
-  const host = o && typeof o === 'object' ? o.host : args[1];
-  if (!(o && o.path) && !LOCAL.has(host)) { blocked.push(host); throw new Error('External connection blocked: ' + host); }
-  return connect.apply(this, args);
-};
-const target = /^mongodb:\/\/(127\.0\.0\.1|localhost):(\d+)\/?$/.exec(process.env.TEST_MONGO_URI);
-if (!target) throw new Error('TEST_MONGO_URI must look like mongodb://127.0.0.1:27117 (this computer, no database name)');
-const database = `phase0_${path.basename(process.argv[1] || 'x').replace(/\W/g, '_')}${process.env.TEST_RUN || ''}`;
-const uri = `mongodb://127.0.0.1:${target[2]}/${database}?directConnection=true`;
-for (const k of Object.keys(process.env)) if (/^(MONGO|EMAIL|STRIPE|CRON|CORS|ALLOW|JWT|VERCEL)/.test(k)) delete process.env[k];
-Object.assign(process.env, { MONGO_URI: uri, JWT_SECRET: 'integration-only-secret', NODE_ENV: 'test', EMAIL_USER: 'sender@example.test', EMAIL_PASS: 'unused' });
-console.log = () => {}; console.error = () => {}; console.warn = () => {};
+const { start, stop, mail, outbox, disconnected, blocked, mongoose, User, Staff, OTP } = require('./realServer');
 
-const mail = { working: true };
-const outbox = [];
-const nodemailer = require('nodemailer');
-nodemailer.createTransport = () => ({
-  verify: async () => { if (!mail.working) throw new Error('smtp down'); },
-  sendMail: async (m) => { outbox.push({ to: m.to, code: (/>\s*(\d{6})\s*</.exec(m.html) || [])[1] }); return { messageId: 'test' }; },
-});
-const disconnected = [];
-const sockets = require('../../services/socketService');
-const realDisconnect = sockets.disconnectUser;
-sockets.disconnectUser = (id) => { disconnected.push(String(id)); realDisconnect(id); };
-
-let server;
-const create = http.createServer;
-http.createServer = (...a) => (server = create(...a));
-require('../../server');
-http.createServer = create;
-const mongoose = require('mongoose');
-const User = require('../../models/User');
-const Staff = require('../../models/Staff');
-const OTP = require('../../models/OTP');
 let base;
 let ip = 0;
-const ready = (async () => {
-  await require('../../config/db')();
-  if (mongoose.connection.host !== '127.0.0.1' || mongoose.connection.port !== Number(target[2])
-    || mongoose.connection.name !== database) throw new Error('not the test database');
-  await mongoose.connection.dropDatabase();
-  await Promise.all(Object.values(mongoose.models).map((m) => m.syncIndexes()));
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  base = `http://127.0.0.1:${server.address().port}`;
-})();
+const ready = start().then((url) => { base = url; });
 const reset = async () => {
   await ready; ip += 1; mail.working = true; outbox.length = 0; disconnected.length = 0;
   for (const m of Object.values(mongoose.models)) await m.collection.deleteMany({});
@@ -84,7 +34,7 @@ for (const [, url, name] of src.matchAll(/app\.use\('(\/api\/\w+)', (\w+)\)/g)) 
     : [{ method: null, path: null, handlers: [l.handle] }])) };
 }
 const { after } = require('node:test');
-after(async () => { server.closeAllConnections(); server.close(); await mongoose.disconnect(); setTimeout(() => process.exit(), 300).unref(); });
+after(async () => { await stop(); setTimeout(() => process.exit(), 300).unref(); });
 
 // Minimal Socket.IO client on Node's WebSocket (no client package is installed).
 const socket = (token) => new Promise((resolve, reject) => {

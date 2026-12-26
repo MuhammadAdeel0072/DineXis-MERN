@@ -69,7 +69,7 @@ The unseen, high-performance engine powering the entire ecosystem.
 | **Authentication** | Custom JWT (Email + Password), Clerk |
 | **Payment Gateway** | Stripe |
 | **Localization (i18n)** | react-i18next (English / Urdu RTL) |
-| **Deployment** | Vercel (Frontends), Render/Railway (Backend) |
+| **Deployment** | Vercel; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for live updates |
 
 ---
 

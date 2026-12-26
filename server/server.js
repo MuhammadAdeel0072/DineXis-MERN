@@ -8,7 +8,7 @@ const rateLimit = require('express-rate-limit');
 
 const path = require('path');
 const connectDB = require('./config/db');
-const { init } = require('./services/socketService');
+const { init, getIO } = require('./services/socketService');
 const { initSubscriptionScheduler, runSubscriptionJobs } = require('./services/SubscriptionService');
 const mongoose = require('mongoose');
 const { errorHandler } = require('./middleware/errorHandler');
@@ -236,6 +236,14 @@ const startServer = async (port) => {
 // exported app is invoked per-request by api/index.js.
 if (require.main === module) {
   startServer(PORT);
+  // Hosts send this before a restart or a new version: finish the requests
+  // that are running, then stop. The apps reconnect by themselves.
+  process.once('SIGTERM', () => {
+    setTimeout(() => process.exit(0), 10000).unref();
+    if (!IS_SERVERLESS) getIO().disconnectSockets(true);
+    server.close(() => mongoose.disconnect().finally(() => process.exit(0)));
+    server.closeIdleConnections();
+  });
 }
 
 module.exports = app;
