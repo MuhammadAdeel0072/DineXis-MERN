@@ -1,4 +1,4 @@
-import { orderType, customerName, rupees, statusLabel } from '../utils/orderText';
+import { FAILURE_REASONS, orderType, customerName, rupees, statusLabel } from '../utils/orderText';
 
 const Row = ({ label, children }) => (
   <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">
@@ -16,6 +16,10 @@ const OrderDetails = ({ order, onPriority }) => (
       {order.receiptNumber && <Row label="Receipt">{order.receiptNumber}</Row>}
       <Row label="Type">{orderType(order)}</Row>
       {orderType(order) === 'Delivery' && <Row label="Address">{order.shippingAddress?.address || 'Not recorded'}</Row>}
+      {order.riderName && <Row label="Rider">{order.riderName}</Row>}
+      {(order.deliveryFailures || []).map((f) => (
+        <Row key={f._id} label={`Not delivered, ${new Date(f.at).toLocaleString()}`}>{FAILURE_REASONS[f.reason]}{f.note ? `: ${f.note}` : ''}{f.riderName ? ` (${f.riderName})` : ''}</Row>
+      ))}
       <Row label="Payment">{order.paymentMethod}{order.isPaid ? ' · paid' : { pending: ' · waiting to be checked', rejected: ' · transfer not found' }[order.paymentStatus] || ' · not paid'}</Row>
       {order.refundedAmount > 0 && <Row label="Refunded">{rupees(order.refundedAmount)}</Row>}
       {order.paymentReference && <Row label="Payment reference">{order.paymentReference}</Row>}

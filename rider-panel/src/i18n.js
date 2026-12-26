@@ -11,6 +11,7 @@ i18n
         translation: {
           "dashboard": "Dashboard",
           "deliveries": "Deliveries",
+          "cash": "Cash",
           "station": "Station",
           "available_orders": "Available Orders",
           "active_mission": "Active Mission",
@@ -49,6 +50,7 @@ i18n
         translation: {
           "dashboard": "ڈییش بورڈ",
           "deliveries": "ڈیلیوریز",
+          "cash": "نقد رقم",
           "station": "اسٹیشن",
           "available_orders": "دستیاب آرڈرز",
           "active_mission": "فعال مشن",

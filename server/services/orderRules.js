@@ -3,7 +3,7 @@
 const ORDER_STATUSES = [
   'SCHEDULED', 'PENDING', 'RECEIVED', 'PREPARING', 'COOKED', 'PACKED', 'READY_FOR_DELIVERY',
   'DISPATCHED', 'ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED', 'OUT_FOR_DELIVERY',
-  'DELIVERED', 'CANCELLED',
+  'DELIVERY_FAILED', 'DELIVERED', 'CANCELLED',
 ];
 
 // SCHEDULED comes from meal plans; COOKED and PACKED only exist on old orders.
@@ -18,11 +18,27 @@ const NEXT = {
   DISPATCHED: ['ASSIGNED', 'ACCEPTED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'],
   ASSIGNED: ['ACCEPTED', 'CANCELLED'],
   ACCEPTED: ['PICKED_UP', 'CANCELLED'],
-  PICKED_UP: ['ARRIVED', 'DELIVERED', 'CANCELLED'],
-  ARRIVED: ['DELIVERED', 'CANCELLED'],
-  OUT_FOR_DELIVERY: ['DELIVERED', 'CANCELLED'],
+  PICKED_UP: ['ARRIVED', 'DELIVERED', 'DELIVERY_FAILED', 'CANCELLED'],
+  ARRIVED: ['DELIVERED', 'DELIVERY_FAILED', 'CANCELLED'],
+  OUT_FOR_DELIVERY: ['DELIVERED', 'DELIVERY_FAILED', 'CANCELLED'],
+  DELIVERY_FAILED: ['CANCELLED'], // or a manager sends it again, see REASSIGN
   DELIVERED: [],
   CANCELLED: [],
+};
+
+// Only for a manager choosing a rider. Kept apart from NEXT, so that a repeated
+// "ready" from the kitchen can never take an order away from its rider.
+const REASSIGN = {
+  ASSIGNED: ['READY_FOR_DELIVERY', 'DISPATCHED', 'ASSIGNED', 'ACCEPTED', 'DELIVERY_FAILED'],
+  READY_FOR_DELIVERY: ['ASSIGNED', 'ACCEPTED', 'DELIVERY_FAILED'],
+};
+const FAILURE_REASONS = {
+  customer_unreachable: 'Customer could not be reached',
+  wrong_address: 'Wrong address',
+  customer_refused: 'Customer refused the order',
+  customer_unable_to_pay: 'Customer could not pay',
+  vehicle_problem: 'Problem with the vehicle',
+  other: 'Other reason',
 };
 
 const RIDER_STATUSES = ['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED'];
@@ -40,6 +56,7 @@ const nextStatuses = (order) => (NEXT[order.status] || []).filter((to) => {
 });
 
 const canMove = (order, to) => nextStatuses(order).includes(to);
+const canReassign = (order, to) => isDelivery(order) && Boolean(REASSIGN[to]?.includes(order.status));
 
 // Names the admin panel and older clients send.
 const STATUS_ALIASES = {
@@ -56,5 +73,5 @@ const normalizeStatus = (status) => {
 const statusText = (status) => String(status).replace(/_/g, ' ').toLowerCase();
 
 module.exports = {
-  ORDER_STATUSES, RIDER_STATUSES, NOT_STARTED, isDelivery, nextStatuses, canMove, normalizeStatus, statusText,
+  ORDER_STATUSES, RIDER_STATUSES, NOT_STARTED, FAILURE_REASONS, isDelivery, nextStatuses, canMove, canReassign, normalizeStatus, statusText,
 };

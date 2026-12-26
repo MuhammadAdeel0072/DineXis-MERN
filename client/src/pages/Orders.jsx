@@ -68,6 +68,7 @@ const Orders = () => {
       case 'RECEIVED':         return 'text-indigo-400 bg-indigo-400/10 border-indigo-400/20';
       case 'SCHEDULED':        return 'dx-badge';
       case 'PENDING':          return 'dx-badge-info';
+      case 'DELIVERY_FAILED':
       case 'CANCELLED':        return 'dx-badge-error';
       default:                 return 'dx-badge';
     }

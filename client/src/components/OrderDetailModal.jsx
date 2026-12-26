@@ -9,6 +9,7 @@ const STATUS_BADGE = {
   DELIVERED: 'dx-badge dx-badge-success',
   COMPLETED: 'dx-badge dx-badge-success',
   CANCELLED: 'dx-badge dx-badge-error',
+  DELIVERY_FAILED: 'dx-badge dx-badge-error',
   OUT_FOR_DELIVERY: 'dx-badge dx-badge-info',
   PICKED_UP: 'dx-badge dx-badge-info',
   DISPATCHED: 'dx-badge dx-badge-info',

@@ -9,6 +9,7 @@ import {
     arrivedAtDestination as apiArrivedOrder,
     confirmDelivery as apiDeliveredOrder,
     confirmCODCollection as apiConfirmCOD,
+    failDelivery as apiFailDelivery,
     addToRoute as apiAddToRoute,
     updateLocation as apiUpdateLocation
 } from '../services/api';
@@ -147,8 +148,10 @@ export const RiderProvider = ({ children }) => {
             setStats(currentStats);
             setNearbyOrders(nearby);
 
-            const active = mine.filter(o => o.status !== 'DELIVERED');
-            const history = mine.filter(o => o.status === 'DELIVERED');
+            // A failed delivery goes back to the restaurant: not a stop on the route.
+            const isStop = (o) => !['DELIVERED', 'DELIVERY_FAILED'].includes(o.status);
+            const active = mine.filter(isStop);
+            const history = mine.filter(o => !isStop(o));
             
             if (locObj && active.length > 0) {
                 const optimized = optimizeRoute(locObj, active);
@@ -156,6 +159,7 @@ export const RiderProvider = ({ children }) => {
                 setRouteInfo({ sequence: optimized.sequence, totalDistance: optimized.totalDist });
             } else {
                 setMyOrders(mine);
+                setRouteInfo({ sequence: [], totalDistance: 0 });
             }
         } catch (error) {
             console.error("Fetch Failure:", error);
@@ -226,6 +230,12 @@ export const RiderProvider = ({ children }) => {
             toast.success('Signal Received: New Dispatch Ready! 🛰️', { id: 'dispatch' });
         });
         
+        // Only when someone else gave it to me, not when I took it myself.
+        socket.on('riderAssigned', (order) => {
+            const mine = String(order?.rider?._id || order?.rider) === String(user._id);
+            const last = order?.statusHistory?.[order.statusHistory.length - 1];
+            if (mine && last?.role !== 'rider') toast.success(`Order #${order.orderNumber} was given to you`, { id: `assigned-${order._id}` });
+        });
         socket.on('orderUpdate', handleRefresh);
         socket.on('reconnect', () => {
             joinRiders();
@@ -237,6 +247,7 @@ export const RiderProvider = ({ children }) => {
         return () => {
             socket.off('order:ready');
             socket.off('orderDispatchReady');
+            socket.off('riderAssigned');
             socket.off('orderUpdate');
             socket.off('reconnect');
             if (refreshTimer.current) clearInterval(refreshTimer.current);
@@ -299,6 +310,16 @@ export const RiderProvider = ({ children }) => {
         }
     };
 
+    const fail = async (id, body) => {
+        try {
+            const res = await apiFailDelivery(id, body);
+            updateLocalOrderStatus(id, 'DELIVERY_FAILED');
+            return res;
+        } finally {
+            fetchData();
+        }
+    };
+
     const batchToRoute = async (id) => {
         const res = await apiAddToRoute(id, locationRef.current);
         fetchData();
@@ -325,7 +346,7 @@ export const RiderProvider = ({ children }) => {
         location,
         routeInfo,
         refreshData: fetchData,
-        claim, accept, pickup, arrive, collect, deliver, batchToRoute
+        claim, accept, pickup, arrive, collect, deliver, fail, batchToRoute
     };
 
     return (

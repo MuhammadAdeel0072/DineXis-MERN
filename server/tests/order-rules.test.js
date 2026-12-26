@@ -1,7 +1,7 @@
 // Order rules without a database.
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
-const { ORDER_STATUSES, nextStatuses, canMove, normalizeStatus, isDelivery } = require('../services/orderRules');
+const { ORDER_STATUSES, nextStatuses, canMove, canReassign, normalizeStatus, isDelivery } = require('../services/orderRules');
 
 const delivery = (status) => ({ status, orderType: 'delivery' });
 const pickup = (status) => ({ status, orderType: 'pickup' });
@@ -19,9 +19,10 @@ describe('Order status rules', () => {
     DISPATCHED: 'ASSIGNED ACCEPTED OUT_FOR_DELIVERY CANCELLED',
     ASSIGNED: 'ACCEPTED CANCELLED',
     ACCEPTED: 'PICKED_UP CANCELLED',
-    PICKED_UP: 'ARRIVED DELIVERED CANCELLED',
-    ARRIVED: 'DELIVERED CANCELLED',
-    OUT_FOR_DELIVERY: 'DELIVERED CANCELLED',
+    PICKED_UP: 'ARRIVED DELIVERED DELIVERY_FAILED CANCELLED',
+    ARRIVED: 'DELIVERED DELIVERY_FAILED CANCELLED',
+    OUT_FOR_DELIVERY: 'DELIVERED DELIVERY_FAILED CANCELLED',
+    DELIVERY_FAILED: 'CANCELLED',
     DELIVERED: '',
     CANCELLED: '',
   };
@@ -32,6 +33,13 @@ describe('Order status rules', () => {
       const allowed = DELIVERY[from].split(' ').filter(Boolean);
       for (const to of ORDER_STATUSES) assert.equal(canMove(delivery(from), to), allowed.includes(to), `${from} to ${to}`);
     }
+  });
+
+  test('a manager changes the rider only until the food leaves, or after it came back', () => {
+    const from = (to, make = delivery) => ORDER_STATUSES.filter((status) => canReassign(make(status), to));
+    assert.deepEqual(from('ASSIGNED'), ['READY_FOR_DELIVERY', 'DISPATCHED', 'ASSIGNED', 'ACCEPTED', 'DELIVERY_FAILED']);
+    assert.deepEqual(from('READY_FOR_DELIVERY'), ['ASSIGNED', 'ACCEPTED', 'DELIVERY_FAILED']);
+    for (const to of ORDER_STATUSES) assert.deepEqual(from(to, pickup), []);
   });
 
   test('a pickup order is handed over at the counter and never goes to a rider', () => {

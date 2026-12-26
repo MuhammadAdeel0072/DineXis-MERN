@@ -6,6 +6,7 @@ const LABELS = {
   ACCEPTED: 'Rider is coming to collect it',
   PICKED_UP: 'Out for delivery',
   ARRIVED: 'Rider has arrived',
+  DELIVERY_FAILED: 'Could not be delivered',
 };
 
 /** Human-readable order status, e.g. OUT_FOR_DELIVERY -> "Out for delivery". */

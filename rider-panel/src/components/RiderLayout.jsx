@@ -3,6 +3,7 @@ import { Outlet, NavLink } from 'react-router-dom';
 import {
     LayoutDashboard,
     Truck,
+    Banknote,
     User as UserIcon,
     LogOut,
     Menu as MenuIcon,
@@ -40,6 +41,7 @@ const RiderLayout = () => {
     const navItems = [
         { path: '/', label: t('dashboard'), icon: LayoutDashboard },
         { path: '/orders', label: t('deliveries'), icon: Truck },
+        { path: '/cash', label: t('cash'), icon: Banknote },
         { path: '/profile', label: 'Profile', icon: UserIcon }, // Translation for Profile missing in i18n.js, I'll add it or use default
     ];
 
@@ -152,7 +154,7 @@ const RiderLayout = () => {
 
                 {/* Mobile bottom navigation: one-thumb access while riding stops */}
                 <nav aria-label="Rider quick navigation" className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-charcoal/95 backdrop-blur-xl border-t border-white/10 pb-[env(safe-area-inset-bottom)]">
-                    <ul className="grid grid-cols-3">
+                    <ul className="grid grid-cols-4">
                         {navItems.map((item) => (
                             <li key={item.path} className="min-w-0">
                                 <NavLink

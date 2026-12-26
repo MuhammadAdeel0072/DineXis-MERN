@@ -102,6 +102,7 @@ const inventoryRoutes = require('./routes/inventoryRoutes');
 const auditRoutes = require('./routes/auditRoutes');
 const shiftRoutes = require('./routes/shiftRoutes');
 const posRoutes = require('./routes/posRoutes');
+const deliveryRoutes = require('./routes/deliveryRoutes');
 
 // Diagnostic: Verify all routes are correctly loaded
 console.log('--- Initializing Dynamic Route Protocols ---');
@@ -155,6 +156,7 @@ app.use('/api/inventory', inventoryRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/shifts', shiftRoutes);
 app.use('/api/pos', posRoutes);
+app.use('/api/delivery', deliveryRoutes);
 
 // ======================
 // 🏠 ROOT ROUTE

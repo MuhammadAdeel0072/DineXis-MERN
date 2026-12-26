@@ -118,6 +118,11 @@ const TrackOrderPage = () => {
                             <p className="dx-help">Enjoy your meal. You can reorder this order from your order history.</p>
                             <Link to="/order-history" className="dx-btn-ghost mt-5">View order history</Link>
                         </>
+                    ) : order.status === 'DELIVERY_FAILED' ? (
+                        <>
+                            <h2 className="text-xl font-serif font-black text-white mb-2">We could not deliver your order</h2>
+                            <p className="dx-help">The rider could not hand it over. Please call the restaurant to agree what happens next.</p>
+                        </>
                     ) : order.status === 'CANCELLED' ? (
                         <>
                             <h2 className="text-xl font-serif font-black text-white mb-2">This order was cancelled</h2>
@@ -159,7 +164,7 @@ const TrackOrderPage = () => {
                                 <div className="flex flex-wrap items-center gap-3 mb-3">
                                     <p className="text-lg font-serif font-black text-white dx-break">{order.rider.name}</p>
                                     <span className={order.status === 'DELIVERED' ? 'dx-badge dx-badge-success' : 'dx-badge dx-badge-warning'}>
-                                        {order.status === 'DELIVERED' ? 'Delivered' : 'On the way'}
+                                        {order.status === 'DELIVERED' ? 'Delivered' : statusLabel(order.status, order)}
                                     </span>
                                 </div>
                                 {order.rider.phone ? (

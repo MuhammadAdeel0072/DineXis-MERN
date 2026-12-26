@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const CashShift = require('../models/CashShift');
 const Payment = require('../models/Payment');
 const Order = require('../models/Order');
+const RiderSettlement = require('../models/RiderSettlement');
 const { mayDo } = require('../middleware/authMiddleware');
 const { useOwnShift, drawerTotals } = require('../services/shiftService');
 const { runInTransaction } = require('../services/transaction');
@@ -142,8 +143,11 @@ const getShift = asyncHandler(async (req, res) => {
   if (!shift) throw httpError(404, 'Cash shift not found');
   const payments = await Payment.find({ $or: [{ shift: shift._id }, { 'refunds.shift': shift._id }] })
     .sort({ _id: 1 }).populate('order', 'orderNumber receiptNumber').select('order method amount paidAt shift refunds').lean();
+  const settlements = await RiderSettlement.find({ shift: shift._id }).sort({ _id: 1 })
+    .populate('rider', 'firstName lastName').select('rider receivedCash difference createdAt').lean();
   res.json({
     shift: await withTotals(req, shift),
+    settlements,
     payments: payments.filter((p) => sameId(p.shift, shift._id)).map(({ refunds, ...p }) => p),
     refunds: payments.flatMap((p) => p.refunds.filter((r) => sameId(r.shift, shift._id)).map((r) => ({ ...r, order: p.order }))),
   });

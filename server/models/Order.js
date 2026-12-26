@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { ORDER_STATUSES } = require('../services/orderRules');
+const { ORDER_STATUSES, FAILURE_REASONS } = require('../services/orderRules');
 
 // Someone collecting an order, or a walk-in guest, has no delivery address.
 const isForDelivery = function () { return this.orderType === 'delivery'; };
@@ -140,6 +140,14 @@ const orderSchema = new mongoose.Schema({
     },
     riderName: { type: String },
     riderPhone: { type: String },
+    deliveryFailures: [{
+        reason: { type: String, enum: Object.keys(FAILURE_REASONS), required: true },
+        note: { type: String },
+        rider: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        riderName: { type: String },
+        at: { type: Date, required: true },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
+    }],
     dispatchReadyAt: { type: Date },
     codAmount: { type: Number },
     codCollected: { type: Boolean, default: false },

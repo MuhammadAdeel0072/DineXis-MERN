@@ -7,6 +7,17 @@ const LABELS = {
   ACCEPTED: 'Rider accepted',
   PICKED_UP: 'With the rider',
   ARRIVED: 'Rider has arrived',
+  DELIVERY_FAILED: 'Not delivered',
+};
+
+// The same list as the server's orderRules.
+export const FAILURE_REASONS = {
+  customer_unreachable: 'Customer could not be reached',
+  wrong_address: 'Wrong address',
+  customer_refused: 'Customer refused the order',
+  customer_unable_to_pay: 'Customer could not pay',
+  vehicle_problem: 'Problem with the vehicle',
+  other: 'Other reason',
 };
 
 export const statusLabel = (status) => LABELS[status]
@@ -14,7 +25,7 @@ export const statusLabel = (status) => LABELS[status]
 
 export const statusBadge = (status) => {
   if (status === 'DELIVERED') return 'dx-badge-success';
-  if (status === 'CANCELLED') return 'dx-badge-error';
+  if (['CANCELLED', 'DELIVERY_FAILED'].includes(status)) return 'dx-badge-error';
   if (['PREPARING', 'COOKED', 'PACKED'].includes(status)) return 'dx-badge-warning';
   if (['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED', 'OUT_FOR_DELIVERY'].includes(status)) return 'dx-badge-info';
   return 'dx-badge-gold';

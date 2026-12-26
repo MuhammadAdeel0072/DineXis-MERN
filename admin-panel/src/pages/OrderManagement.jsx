@@ -6,10 +6,11 @@ import Dialog from '../components/Dialog';
 import { useAuth } from '../context/AuthContext';
 import Pager from '../components/Pager';
 import OrderDetails from '../components/OrderDetails';
+import { RiderDialog, FailureDialog } from '../components/DeliveryDialogs';
 import { statusLabel, statusBadge, orderName, orderType, customerName, rupees, errorText } from '../utils/orderText';
 
 const TABS = [
-  ['', 'All'], ['new', 'New'], ['kitchen', 'Cooking'], ['ready', 'Ready'], ['out', 'Out'], ['DELIVERED', 'Delivered'], ['CANCELLED', 'Cancelled'],
+  ['', 'All'], ['new', 'New'], ['kitchen', 'Cooking'], ['ready', 'Ready'], ['out', 'Out'], ['failed', 'Not delivered'], ['DELIVERED', 'Delivered'], ['CANCELLED', 'Cancelled'],
 ];
 const CARDS = [
   { key: 'new', label: 'New orders', icon: Clock, color: 'text-gold' },
@@ -18,6 +19,7 @@ const CARDS = [
   { key: 'out', label: 'Out for delivery', icon: Truck, color: 'text-blue-400' },
 ];
 // Riders record these steps themselves from the rider app.
+// A failed delivery needs a reason, so it has its own dialog.
 const RIDER_STEPS = ['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED'];
 const actionLabel = (order, to) => {
   if (to === 'RECEIVED') return 'Accept';
@@ -41,6 +43,7 @@ const OrderManagement = () => {
   const [openId, setOpenId] = useState(null);
   const [cancelling, setCancelling] = useState(null);
   const [reason, setReason] = useState('');
+  const [delivery, setDelivery] = useState(null); // { kind: 'rider' | 'failed', order }
   const latest = useRef(0);
 
   const setFilter = (change) => { setFilters((old) => ({ ...old, ...change })); setPage(1); };
@@ -113,6 +116,14 @@ const OrderManagement = () => {
   );
   const openOrder = data.orders.find((order) => order._id === openId);
 
+  const saveDelivery = async (body) => {
+    const { kind, order } = delivery;
+    const done = kind === 'rider'
+      ? await change(order, () => api.put(`/orders/${order._id}/rider`, body), `${orderName(order)}: rider changed`)
+      : await change(order, () => api.post(`/orders/${order._id}/delivery-failed`, body), `${orderName(order)}: not delivered`);
+    if (done) setDelivery(null);
+  };
+
   const confirmCancel = async (event) => {
     event.preventDefault();
     const order = cancelling;
@@ -156,7 +167,7 @@ const OrderManagement = () => {
               onClick={() => setFilter({ status })}
               className={`min-h-[44px] px-4 rounded-xl text-sm font-bold transition-all ${filters.status === status ? 'bg-gold text-charcoal' : 'text-muted hover:text-soft-white bg-white/5'}`}
             >
-              {label}
+              {label}{status === 'failed' && data.counts?.failed > 0 ? ` (${data.counts.failed})` : ''}
             </button>
           ))}
         </div>
@@ -194,7 +205,7 @@ const OrderManagement = () => {
               ) : data.orders.length === 0 ? (
                 <tr><td colSpan="4" className="dx-empty">{error ? 'Orders could not be loaded.' : 'No orders match.'}</td></tr>
               ) : data.orders.map((order) => {
-                const steps = (order.nextStatuses || []).filter((to) => to !== 'CANCELLED' && !RIDER_STEPS.includes(to));
+                const steps = (order.nextStatuses || []).filter((to) => !['CANCELLED', 'DELIVERY_FAILED'].includes(to) && !RIDER_STEPS.includes(to));
                 return (
                   <tr key={order._id} className="hover:bg-white/[0.02]">
                     <td className="px-4 sm:px-6 py-5">
@@ -212,6 +223,12 @@ const OrderManagement = () => {
                         {steps.map((to) => (
                           <button key={to} type="button" disabled={Boolean(busyId)} onClick={() => moveTo(order, to)} className="dx-btn-ghost text-xs disabled:opacity-50">{actionLabel(order, to)}</button>
                         ))}
+                        {order.mayAssignRider && (
+                          <button type="button" disabled={Boolean(busyId)} onClick={() => setDelivery({ kind: 'rider', order })} className="dx-btn-ghost text-xs disabled:opacity-50">{order.status === 'DELIVERY_FAILED' ? 'Send again' : order.rider ? 'Change rider' : 'Assign rider'}</button>
+                        )}
+                        {order.nextStatuses?.includes('DELIVERY_FAILED') && (
+                          <button type="button" disabled={Boolean(busyId)} onClick={() => setDelivery({ kind: 'failed', order })} className="dx-btn-ghost text-xs disabled:opacity-50">Not delivered</button>
+                        )}
                         {order.nextStatuses?.includes('CANCELLED') && (
                           <button type="button" disabled={Boolean(busyId)} onClick={() => { setCancelling(order); setReason(''); }} className="dx-btn-danger text-xs disabled:opacity-50">Cancel</button>
                         )}
@@ -233,6 +250,9 @@ const OrderManagement = () => {
       </div>
 
       {openOrder && <Dialog wide title={`Order ${orderName(openOrder)}`} onClose={() => setOpenId(null)}><OrderDetails order={openOrder} onPriority={can('orders.manage') ? (priority) => setPriority(openOrder, priority) : undefined} /></Dialog>}
+
+      {delivery?.kind === 'rider' && <RiderDialog order={delivery.order} busy={Boolean(busyId)} onSave={saveDelivery} onClose={() => setDelivery(null)} />}
+      {delivery?.kind === 'failed' && <FailureDialog order={delivery.order} busy={Boolean(busyId)} onSave={saveDelivery} onClose={() => setDelivery(null)} />}
 
       {cancelling && (
         <Dialog title={`Cancel ${orderName(cancelling)}?`} onClose={() => setCancelling(null)}>

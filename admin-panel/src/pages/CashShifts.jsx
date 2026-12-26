@@ -22,7 +22,7 @@ const ShiftDetails = ({ id }) => {
   useEffect(() => { api.get(`/shifts/${id}`).then((res) => setData(res.data)).catch((err) => setError(errorText(err, 'The shift could not be loaded.'))); }, [id]);
   if (error) return <p role="alert" className="dx-alert-error">{error}</p>;
   if (!data) return <div role="status" className="dx-skeleton h-48"><span className="sr-only">Loading…</span></div>;
-  const { shift, payments, refunds } = data;
+  const { shift, payments, refunds, settlements } = data;
   return (
     <div className="space-y-5">
       <div className="space-y-2">
@@ -41,6 +41,7 @@ const ShiftDetails = ({ id }) => {
         {payments.length === 0 && <p className="text-sm text-muted">None.</p>}
         {payments.map((p) => <Line key={p._id} label={`${p.order ? orderName(p.order) : 'Order'} · ${new Date(p.paidAt).toLocaleTimeString()}`}>{rupees(p.amount)}</Line>)}
       </div>
+      {settlements.length > 0 && <div><h3 className="dx-label">Cash from riders</h3>{settlements.map((s) => <Line key={s._id} label={person(s.rider)}>{rupees(s.receivedCash)}</Line>)}</div>}
       {refunds.length > 0 && <div><h3 className="dx-label">Cash refunds</h3>{refunds.map((r) => <Line key={r._id} label={`${r.order ? orderName(r.order) : 'Order'}: ${r.reason}`}>−{rupees(r.amount)}</Line>)}</div>}
     </div>
   );

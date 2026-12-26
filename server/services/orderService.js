@@ -6,7 +6,7 @@ const { nextNumber } = require('./numberService');
 const { httpError } = require('./httpError');
 const { assertPaidBefore } = require('./paymentRules');
 const { takeStock, releaseStock, announceStock } = require('./inventoryService');
-const { isDelivery, canMove, statusText, NOT_STARTED } = require('./orderRules');
+const { isDelivery, canMove, canReassign, statusText, NOT_STARTED } = require('./orderRules');
 
 const sameId = (a, b) => Boolean(a && b) && String(a) === String(b);
 const cleanText = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
@@ -72,7 +72,8 @@ const ON_ENTER = {
     if (actor?.role === 'chef') order.chef = actor._id;
     if (!oneItem) setItems(order, ['pending'], 'preparing');
   },
-  READY_FOR_DELIVERY: (order, now) => {
+  READY_FOR_DELIVERY: (order, now, { from }) => {
+    if (['ASSIGNED', 'ACCEPTED', 'DELIVERY_FAILED'].includes(from)) return; // back from a rider, cooked earlier
     order.preparationEndTime = now;
     order.readyAt = now;
     order.dispatchReadyAt = now;
@@ -96,9 +97,10 @@ const ON_ENTER = {
 /**
  * Move a loaded order one step. Call inside a transaction, then save.
  * `oneItem`: cooking starts with a single dish, so leave the others alone.
+ * `reassign`: a manager is changing the rider.
  */
-const moveOrder = async (order, to, { actor, reason, oneItem } = {}) => {
-  if (!canMove(order, to)) {
+const moveOrder = async (order, to, { actor, reason, oneItem, reassign } = {}) => {
+  if (!(reassign ? canReassign(order, to) : canMove(order, to))) {
     throw httpError(409, `An order that is ${statusText(order.status)} cannot be changed to ${statusText(to)}`);
   }
   assertPaidBefore(order, to);
@@ -157,10 +159,16 @@ const STATUS_EVENTS = {
   DELIVERED: 'orderDelivered',
 };
 
+// A rider's notes about a failed delivery are for staff.
+const forCustomer = (order) => {
+  const { deliveryFailures, ...rest } = typeof order.toObject === 'function' ? order.toObject() : order;
+  return rest;
+};
+
 /** Tell every screen that shows this order. Call after the change is saved. */
 const announceUpdate = (order) => {
   emitEvent(null, 'orderUpdate', order);
-  if (order.user) emitEvent(String(order.user._id || order.user), 'orderUpdate', order);
+  if (order.user) emitEvent(String(order.user._id || order.user), 'orderUpdate', forCustomer(order));
 };
 const announceStatus = (order) => {
   announceUpdate(order);
@@ -168,7 +176,7 @@ const announceStatus = (order) => {
   if (event && (isDelivery(order) || order.status === 'DELIVERED')) emitEvent(null, event, order);
   if (order.user) {
     const room = String(order.user._id || order.user);
-    if (event) emitEvent(room, event, order);
+    if (event) emitEvent(room, event, forCustomer(order));
     emitEvent(room, 'orderStatusUpdated', {
       orderId: order._id,
       status: order.status,

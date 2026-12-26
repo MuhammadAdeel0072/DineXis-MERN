@@ -13,6 +13,7 @@ const {
   getUserOrderHistory,
   reorderItems
 } = require('../controllers/orderController');
+const { setOrderRider, reportFailure } = require('../controllers/deliveryController');
 const { protect, requirePermission } = require('../middleware/authMiddleware');
 const { admin, adminOr } = require('../middleware/adminMiddleware');
 const { isChef } = require('../middleware/chefMiddleware');
@@ -51,6 +52,12 @@ router.route('/:id/cancel')
 
 router.route('/:id/priority')
   .patch(protect, requirePermission('orders.manage'), setPriority);
+
+router.route('/:id/rider')
+  .put(protect, requirePermission('riders.assign'), setOrderRider);
+
+router.route('/:id/delivery-failed')
+  .post(protect, requirePermission('orders.manage'), reportFailure);
 
 // Chef Action APIs
 const { startCooking, markReady, dispatchOrder } = require('../controllers/orderController');

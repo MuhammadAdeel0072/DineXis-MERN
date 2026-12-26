@@ -89,14 +89,14 @@ after(async () => { server.closeAllConnections(); server.close(); await mongoose
 // Minimal Socket.IO client on Node's WebSocket (no client package is installed).
 const socket = (token) => new Promise((resolve, reject) => {
   const ws = new WebSocket(`${base.replace('http', 'ws')}/socket.io/?EIO=4&transport=websocket`);
-  const c = { events: [], closed: false, close: () => ws.close() };
+  const c = { events: [], payloads: [], closed: false, close: () => ws.close() };
   const t = setTimeout(() => reject(new Error('socket timeout')), 4000);
   ws.onmessage = ({ data }) => {
     if (data[0] === '0') ws.send('40' + (token ? JSON.stringify({ token }) : ''));
     else if (data === '2') ws.send('3');
     else if (data.startsWith('40')) { clearTimeout(t); c.ok = true; resolve(c); }
     else if (data.startsWith('44')) { clearTimeout(t); c.ok = false; ws.close(); resolve(c); }
-    else if (data.startsWith('42')) c.events.push(JSON.parse(data.slice(2))[0]);
+    else if (data.startsWith('42')) { const [name, payload] = JSON.parse(data.slice(2)); c.events.push(name); c.payloads.push({ name, payload }); }
     else if (data.startsWith('41')) c.closed = true;
   };
   ws.onclose = () => { c.closed = true; }; ws.onerror = () => {};

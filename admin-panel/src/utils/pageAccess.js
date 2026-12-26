@@ -4,6 +4,7 @@ export const PAGE_PERMISSION = {
   '/orders': 'orders.view',
   '/counter': 'pos.use',
   '/shifts': 'pos.use',
+  '/riders': 'riders.settle',
   '/payments': 'payments.view',
   '/menu': 'menu.manage',
   '/stock': 'stock.manage',

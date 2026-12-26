@@ -1,6 +1,7 @@
 // Cash drawers. Functions here run inside the caller's transaction.
 const CashShift = require('../models/CashShift');
 const Payment = require('../models/Payment');
+const RiderSettlement = require('../models/RiderSettlement');
 const { httpError } = require('./httpError');
 const { round } = require('./money');
 
@@ -37,14 +38,15 @@ const drawerForRefund = async (actor, shiftId) => {
 
 /** What should be in the drawer now, and how it got there. */
 const drawerTotals = async (shift) => {
-  const [payments, refunded] = [
+  const [payments, refunded, settled] = [
     await Payment.find({ shift: shift._id, method: 'cash' }).select('amount').lean(),
     await Payment.find({ 'refunds.shift': shift._id }).select('refunds').lean(),
+    await RiderSettlement.find({ shift: shift._id }).select('receivedCash').lean(),
   ];
   const sum = (list) => round(list.reduce((total, amount) => total + amount, 0));
   const totals = {
     cashSales: sum(payments.map((p) => p.amount)),
-    settlements: 0,
+    settlements: sum(settled.map((s) => s.receivedCash)),
     paidIn: sum(shift.movements.filter((m) => m.type === 'in').map((m) => m.amount)),
     paidOut: sum(shift.movements.filter((m) => m.type === 'out').map((m) => m.amount)),
     cashRefunds: sum(refunded.flatMap((p) => p.refunds).filter((r) => String(r.shift) === String(shift._id)).map((r) => r.amount)),

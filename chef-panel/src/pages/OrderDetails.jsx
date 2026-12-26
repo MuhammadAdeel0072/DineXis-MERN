@@ -19,6 +19,7 @@ const STATUS_LABELS = {
     ACCEPTED: { label: 'Rider accepted', badge: 'dx-badge-gold' },
     PICKED_UP: { label: 'Out for delivery', badge: 'dx-badge-gold' },
     ARRIVED: { label: 'Rider arrived', badge: 'dx-badge-gold' },
+    DELIVERY_FAILED: { label: 'Not delivered', badge: 'dx-badge-error' },
     DELIVERED: { label: 'Delivered', badge: 'dx-badge-success' },
     CANCELLED: { label: 'Cancelled', badge: 'dx-badge-error' },
 };

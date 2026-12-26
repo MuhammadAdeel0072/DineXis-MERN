@@ -13,13 +13,21 @@ let io;
 const PUBLIC_EVENTS = new Set([
   'dealCreated', 'dealUpdated', 'dealDeleted', 'productUpdated', 'adminAction',
 ]);
-const STAFF_ROOMS = ['kitchen', 'admin', 'rider', 'counter'];
+const FULL_ROOMS = ['admin', 'counter']; // the kitchen and riders get less
 
 // The kitchen cooks: it does not need phone numbers, addresses or references.
 const forKitchen = (data) => {
   if (!data?.shippingAddress) return data;
   const { shippingAddress, paymentReference, ...order } = typeof data.toObject === 'function' ? data.toObject() : data;
   return { ...order, shippingAddress: { fullName: shippingAddress.fullName } };
+};
+
+// Every rider hears every event, so it says which order changed and whose it
+// is. The rider app then loads its own orders, with their addresses.
+const forRiders = (data) => {
+  if (!data || typeof data !== 'object') return undefined;
+  const { _id, orderNumber, status, rider, statusHistory } = typeof data.toObject === 'function' ? data.toObject() : data;
+  return { _id, orderNumber, status, rider: rider?._id || rider, statusHistory: statusHistory?.map((h) => ({ status: h.status, role: h.role })) };
 };
 
 // Authenticate the handshake with the same JWT the frontends send to the
@@ -160,9 +168,9 @@ const emitEvent = (room, event, data) => {
     } else if (PUBLIC_EVENTS.has(event)) {
       io.emit(event, data);
     } else {
-      const others = STAFF_ROOMS.filter((name) => name !== 'kitchen');
-      io.to(others).emit(event, data);
-      io.to('kitchen').except(others).emit(event, forKitchen(data));
+      io.to(FULL_ROOMS).emit(event, data);
+      io.to('kitchen').except(FULL_ROOMS).emit(event, forKitchen(data));
+      io.to('rider').except([...FULL_ROOMS, 'kitchen']).emit(event, forRiders(data));
     }
   } catch (error) {
     // Events are sent after a change is saved. A failed one must not make the

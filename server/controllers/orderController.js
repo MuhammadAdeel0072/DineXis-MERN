@@ -14,8 +14,9 @@ const { openTransfer, verifyTransfer, recordCash } = require('../services/paymen
 const {
   createOrder, transitionOrder, changeOrder, announceNewOrder, announceUpdate, sameId, cleanText,
 } = require('../services/orderService');
-const { normalizeStatus, nextStatuses, isDelivery } = require('../services/orderRules');
+const { normalizeStatus, nextStatuses, canReassign, isDelivery } = require('../services/orderRules');
 const { httpError } = require('../services/httpError');
+const { addressForRider } = require('../services/riderService');
 const asyncHandler = require('express-async-handler');
 const { isOnDutyAs, mayDo } = require('../middleware/authMiddleware');
 
@@ -143,7 +144,7 @@ const getOrderById = asyncHandler(async (req, res) => {
         name: `${order.rider.firstName} ${order.rider.lastName}`,
         phone: order.rider.phoneNumber
       } : null,
-      shippingAddress: order.shippingAddress,
+      shippingAddress: isAssignedRider ? addressForRider(order) : order.shippingAddress,
       orderItems: order.orderItems,
       totalPrice: order.totalPrice,
       isPaid: order.isPaid,
@@ -190,12 +191,14 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
   const status = normalizeStatus(req.body.status);
   if (!status) throw httpError(400, 'Invalid order status');
   if (status === 'CANCELLED') return cancelOrder(req, res); // needs its permission and a reason
+  if (status === 'DELIVERY_FAILED') throw httpError(400, 'Report a failed delivery with its reason');
 
   const { order, changed } = await transitionOrder(req.params.id, status, {
     actor: req.user,
     reason: cleanText(req.body.reason, 300),
     guard: (loaded) => {
       if (!mayMove(req, loaded, status)) throw httpError(403, 'Your role does not allow this step');
+      if (['ASSIGNED', 'ACCEPTED'].includes(status) && !loaded.rider) throw httpError(400, 'Choose a rider for this order');
     },
     via: status === 'READY_FOR_DELIVERY' ? ['PREPARING'] : [],
     prepare: async (loaded) => {
@@ -243,7 +246,7 @@ const cancelOrder = asyncHandler(async (req, res) => {
 // @access  Private
 const getMyOrders = asyncHandler(async (req, res) => {
   console.log('Order Route Hit (MyOrders)');
-  const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 }).lean();
+  const orders = await Order.find({ user: req.user._id }).select('-deliveryFailures').sort({ createdAt: -1 }).lean();
   res.json({ orders });
 });
 
@@ -252,6 +255,7 @@ const STATUS_GROUPS = {
   new: ['PENDING', 'RECEIVED'],
   kitchen: ['PREPARING', 'COOKED', 'PACKED'],
   ready: ['READY_FOR_DELIVERY', 'DISPATCHED'],
+  failed: ['DELIVERY_FAILED'],
   out: ['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED', 'OUT_FOR_DELIVERY'],
 };
 const queryText = (value, max = 100) => cleanText(value, max);
@@ -296,7 +300,11 @@ const readOrderFilter = (query) => {
 const getOrders = asyncHandler(async (req, res) => {
   const filter = readOrderFilter(req.query);
   const list = Order.find(filter).populate('user', 'firstName lastName').populate('rider', 'firstName lastName').sort({ createdAt: -1, _id: -1 });
-  const withNext = (orders) => orders.map((order) => ({ ...order, nextStatuses: nextStatuses(order).filter((to) => mayMove(req, order, to)) }));
+  const withNext = (orders) => orders.map((order) => ({
+    ...order,
+    nextStatuses: nextStatuses(order).filter((to) => mayMove(req, order, to)),
+    mayAssignRider: canReassign(order, 'ASSIGNED') && mayDo(req, 'riders.assign'),
+  }));
 
   if (req.query.page === undefined && req.query.limit === undefined) {
     return res.json(withNext(await list.lean()));

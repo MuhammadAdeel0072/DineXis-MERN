@@ -5,6 +5,8 @@ const { transitionOrder, changeOrder, announceUpdate, sameId } = require('../ser
 const { recordCash } = require('../services/paymentRecordService');
 const { isCash } = require('../services/paymentRules');
 const { httpError } = require('../services/httpError');
+const RiderSettlement = require('../models/RiderSettlement');
+const { setRider, addressForRider, failDelivery, cashHeldBy } = require('../services/riderService');
 const { 
     calculateDistance, 
     isPointNearRoute, 
@@ -89,9 +91,9 @@ const getMyOrders = asyncHandler(async (req, res) => {
     
     const orders = await Order.find({
         rider: req.user._id,
-        status: { $in: ['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED', 'DELIVERED'] }
+        status: { $in: ['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED', 'DELIVERY_FAILED', 'DELIVERED'] }
     })
-    .populate('user', 'firstName lastName email')
+    .populate('user', 'firstName lastName')
     .sort({ deliveredAt: -1, sequenceNumber: 1, updatedAt: -1 });
 
     const ordersWithDistance = orders.map(order => {
@@ -101,6 +103,7 @@ const getMyOrders = asyncHandler(async (req, res) => {
         }
         return {
             ...order.toObject(),
+            shippingAddress: addressForRider(order.toObject()),
             distance: dist
         };
     });
@@ -120,9 +123,7 @@ const claim = (req, orderId, to, extra = {}) => transitionOrder(orderId, to, {
         }
     },
     prepare: (order) => {
-        order.rider = req.user._id;
-        order.riderName = `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim();
-        order.riderPhone = req.user.phoneNumber || req.user.phone || '';
+        setRider(order, req.user);
         Object.assign(order, extra);
     },
 });
@@ -194,7 +195,21 @@ const confirmDelivery = asyncHandler(async (req, res) => {
             await recordCash(loaded, { actor: req.user });
         },
     });
-    res.json(order);
+    res.json({ ...order.toObject(), shippingAddress: addressForRider(order) });
+});
+
+// @desc    The order could not be handed over
+// @route   POST /api/rider/failed/:orderId {reason, note}
+const reportFailure = asyncHandler(async (req, res) => {
+    res.json(await failDelivery(req.params.orderId, req.body, { actor: req.user, guard: ownOrder(req) }));
+});
+
+// @desc    Cash I hold, and what I handed in before
+// @route   GET /api/rider/cash
+const getMyCash = asyncHandler(async (req, res) => {
+    const settlements = await RiderSettlement.find({ rider: req.user._id }).sort({ createdAt: -1 }).limit(20)
+        .populate('receivedBy', 'firstName lastName').select('-shift -approvalNote').lean();
+    res.json({ ...(await cashHeldBy(req.user._id)), settlements });
 });
 
 // @desc    Update rider live location
@@ -265,6 +280,8 @@ module.exports = {
     arrivedAtDestination,
     confirmDelivery,
     collectCash,
+    reportFailure,
+    getMyCash,
     getRiderStats,
     updateRiderLocation
 };
