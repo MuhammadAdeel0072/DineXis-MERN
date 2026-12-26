@@ -1,6 +1,18 @@
 const asyncHandler = require('express-async-handler');
 const Reservation = require('../models/Reservation');
 const { emitEvent } = require('../services/socketService');
+const { getSettings } = require('../services/settingsService');
+const { businessDate } = require('../services/businessDay');
+const { runInTransaction } = require('../services/transaction');
+const { recordAudit } = require('../services/auditService');
+const { httpError } = require('../services/httpError');
+
+// Today at the restaurant, whatever time zone the server runs in. A booked
+// day is stored as midnight UTC, so the two can be compared.
+const todayAtRestaurant = async () => {
+  const { timezone } = await getSettings();
+  return new Date(businessDate(new Date(), { timezone, businessDayStartHour: 0 }));
+};
 
 // @desc    Create a reservation
 // @route   POST /api/reservations
@@ -17,10 +29,8 @@ const createReservation = asyncHandler(async (req, res) => {
     paymentReference 
   } = req.body;
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const maxDate = new Date();
-  maxDate.setDate(today.getDate() + 7);
+  const today = await todayAtRestaurant();
+  const maxDate = new Date(today.getTime() + 8 * 24 * 3600 * 1000 - 1); // the end of the seventh day from today
   
   const resDate = new Date(reservationDate);
 
@@ -85,10 +95,11 @@ const getMyReservations = asyncHandler(async (req, res) => {
 });
 
 // @desc    Get all reservations
+//          `archived=true` gives those that were put away
 // @route   GET /api/reservations
-// @access  Private/Staff
+// @access  Private/Admin
 const getReservations = asyncHandler(async (req, res) => {
-  const reservations = await Reservation.find({}).populate('user', 'firstName lastName').sort({ reservationDate: -1 }).lean();
+  const reservations = await Reservation.find({ archivedAt: req.query.archived === 'true' ? { $ne: null } : null }).populate('user', 'firstName lastName').sort({ reservationDate: -1 }).lean();
   res.json(reservations);
 });
 
@@ -109,41 +120,52 @@ const updateReservationStatus = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error('Nothing to update');
   }
-  const reservation = await Reservation.findById(req.params.id);
-
-  if (reservation) {
-    if (status !== undefined) reservation.status = status;
-    if (paymentStatus !== undefined) reservation.paymentStatus = paymentStatus;
-    const updatedReservation = await reservation.save();
-
-    // Notify user and admin
-    emitEvent(null, 'reservationUpdated', updatedReservation);
-    emitEvent(reservation.user.toString(), 'reservationStatusUpdate', {
-      id: reservation._id,
-      status: reservation.status
+  const reservation = await runInTransaction(async () => {
+    const loaded = await Reservation.findById(req.params.id);
+    if (!loaded) throw httpError(404, 'Reservation not found');
+    if (loaded.archivedAt) throw httpError(409, 'This reservation is archived and can no longer be changed');
+    const changes = [];
+    for (const [field, value] of [['status', status], ['paymentStatus', paymentStatus]]) {
+      if (value === undefined || value === loaded[field]) continue;
+      changes.push(`${field === 'status' ? 'status' : 'advance payment'} from ${loaded[field]} to ${value}`);
+      loaded[field] = value;
+    }
+    if (!changes.length) return loaded;
+    await loaded.save();
+    await recordAudit(req.user, 'reservation.changed', `Reservation for ${loaded.reservationDate.toISOString().slice(0, 10)}: ${changes.join(', ')}`, {
+      entity: 'reservation', entityId: loaded._id,
     });
-    emitEvent(null, 'adminAction', { type: 'reservationUpdate', id: reservation._id, status: reservation.status });
-
-    res.json(updatedReservation);
-  } else {
-    res.status(404);
-    throw new Error('Reservation not found');
-  }
-});
-
-// @desc    Clear outdated reservations
-// @route   DELETE /api/reservations/outdated
-// @access  Private/Staff
-const clearOutdatedReservations = asyncHandler(async (req, res) => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  // Find and remove all reservations where date is before today
-  const result = await Reservation.deleteMany({
-    reservationDate: { $lt: today }
+    return loaded;
   });
 
-  res.json({ message: `Cleared ${result.deletedCount} outdated reservations` });
+  // Notify user and admin
+  emitEvent(null, 'reservationUpdated', reservation);
+  emitEvent(reservation.user.toString(), 'reservationStatusUpdate', {
+    id: reservation._id,
+    status: reservation.status
+  });
+  emitEvent(null, 'adminAction', { type: 'reservationUpdate', id: reservation._id, status: reservation.status });
+
+  res.json(reservation);
+});
+
+// @desc    Put reservations before today away. Nothing is deleted.
+// @route   POST /api/reservations/archive-past
+// @access  Private/Admin
+const archivePastReservations = asyncHandler(async (req, res) => {
+  const today = await todayAtRestaurant();
+  const archived = await runInTransaction(async () => {
+    const { modifiedCount } = await Reservation.updateMany(
+      { reservationDate: { $lt: today }, archivedAt: null },
+      { $set: { archivedAt: new Date(), archivedBy: req.user._id } }
+    );
+    if (modifiedCount) {
+      await recordAudit(req.user, 'reservation.archived', `Archived ${modifiedCount} reservations from before ${today.toISOString().slice(0, 10)}`, { entity: 'reservation' });
+    }
+    return modifiedCount;
+  });
+
+  res.json({ archived, message: `Archived ${archived} past ${archived === 1 ? 'reservation' : 'reservations'}` });
 });
 
 module.exports = {
@@ -151,5 +173,5 @@ module.exports = {
   getMyReservations,
   getReservations,
   updateReservationStatus,
-  clearOutdatedReservations
+  archivePastReservations
 };

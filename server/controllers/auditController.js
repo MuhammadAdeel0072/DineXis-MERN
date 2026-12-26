@@ -2,7 +2,7 @@ const asyncHandler = require('express-async-handler');
 const AuditLog = require('../models/AuditLog');
 const { cleanText } = require('../services/orderService');
 
-const AREAS = ['payment', 'staff', 'access', 'settings', 'menu', 'order', 'shift', 'rider'];
+const AREAS = ['payment', 'staff', 'access', 'settings', 'menu', 'order', 'shift', 'rider', 'reservation'];
 
 // @desc    What staff did to money, access and settings, newest first
 // @route   GET /api/audit?area&page&limit

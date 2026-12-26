@@ -37,7 +37,7 @@ const cleanupDB = async () => {
       Order.deleteMany({}),
       Category.deleteMany({}),
       Deal.deleteMany({}),
-      Reservation.deleteMany({}),
+      Reservation.collection.deleteMany({}), // the model refuses to delete; this is a local test database
       LoyaltyTransaction.deleteMany({}),
       Cart.deleteMany({})
     ]);

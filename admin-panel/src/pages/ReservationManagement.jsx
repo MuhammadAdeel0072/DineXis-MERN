@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import api, { socket } from '../services/api';
 import toast from 'react-hot-toast';
 import { Calendar, Users, Phone, Check, X, Clock, Mail, RefreshCw } from 'lucide-react';
@@ -16,12 +16,13 @@ const ReservationManagement = () => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [busyId, setBusyId] = useState(null);
-  const [clearing, setClearing] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const [archived, setArchived] = useState(false); // which list is shown
 
   const fetchReservations = useCallback(async () => {
     setLoadError('');
     try {
-      const { data } = await api.get('/reservations');
+      const { data } = await api.get('/reservations', { params: archived ? { archived: true } : {} });
       setReservations(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Failed to fetch reservations', error);
@@ -29,7 +30,7 @@ const ReservationManagement = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [archived]);
 
   useEffect(() => {
     fetchReservations();
@@ -65,20 +66,27 @@ const ReservationManagement = () => {
     }
   };
 
-  const clearOutdated = async () => {
-    if (clearing) return;
-    if (!window.confirm('Remove all outdated reservations? Past reservations will be deleted permanently and cannot be recovered.')) return;
-    setClearing(true);
+  const archivePast = async () => {
+    if (archiving) return;
+    if (!window.confirm('Move reservations from before today to the archive? They leave this list but are kept, and you can read them under Archive.')) return;
+    setArchiving(true);
     try {
-      const { data } = await api.delete('/reservations/outdated');
-      toast.success(data?.message || 'Outdated reservations removed.');
+      const { data } = await api.post('/reservations/archive-past');
+      toast.success(data.message);
       fetchReservations();
     } catch (error) {
-      console.error('Failed to clear outdated reservations', error);
-      toast.error(error.response?.data?.message || 'Outdated reservations could not be removed. Try again.');
+      console.error('Failed to archive past reservations', error);
+      toast.error(error.response?.data?.message || 'Past reservations could not be archived. Try again.');
     } finally {
-      setClearing(false);
+      setArchiving(false);
     }
+  };
+
+  const showList = (next) => {
+    if (next === archived) return;
+    setLoading(true);
+    setReservations([]);
+    setArchived(next);
   };
 
   const pendingCount = reservations.filter((r) => r.status === 'Pending').length;
@@ -93,20 +101,29 @@ const ReservationManagement = () => {
         <div>
           <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Table <span className="text-gold">Reservations</span></h1>
           <p className="text-muted mt-2 text-sm">
-            Review table bookings and confirm or cancel them.
-            {!loading && !loadError && ` ${pendingCount} waiting for a decision.`}
+            {archived ? 'Past reservations, kept for your records. They cannot be changed.' : 'Review table bookings and confirm or cancel them.'}
+            {!archived && !loading && !loadError && ` ${pendingCount} waiting for a decision.`}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={clearOutdated}
-          disabled={clearing || loading}
-          aria-busy={clearing || undefined}
-          className="dx-btn-danger !bg-crimson/10 !text-crimson border border-crimson/20 hover:!bg-crimson/20 shrink-0 w-full md:w-auto"
-        >
-          {clearing ? 'Removing…' : 'Remove outdated'}
-        </button>
+        {!archived && (
+          <button
+            type="button"
+            onClick={archivePast}
+            disabled={archiving || loading}
+            aria-busy={archiving || undefined}
+            className="dx-btn-ghost shrink-0 w-full md:w-auto"
+          >
+            {archiving ? 'Archiving…' : 'Archive past reservations'}
+          </button>
+        )}
       </header>
+
+      <div role="group" aria-label="Which reservations to show" className="flex gap-2">
+        {[[false, 'Current'], [true, 'Archive']].map(([value, label]) => (
+          <button key={label} type="button" aria-pressed={archived === value} onClick={() => showList(value)}
+            className={`min-h-[44px] px-4 rounded-xl text-sm font-bold transition-all ${archived === value ? 'bg-gold text-charcoal' : 'text-muted hover:text-soft-white bg-white/5'}`}>{label}</button>
+        ))}
+      </div>
 
       {loadError && (
         <div className="dx-alert-error" role="alert">
@@ -125,8 +142,8 @@ const ReservationManagement = () => {
       ) : reservations.length === 0 && !loadError ? (
         <div className="dx-empty glass rounded-3xl border border-white/5">
           <Calendar className="w-10 h-10 mx-auto mb-4 text-muted" aria-hidden="true" />
-          <p className="font-bold text-soft-white">No reservations yet</p>
-          <p className="text-sm mt-2">When customers book a table, their reservation will appear here for you to confirm.</p>
+          <p className="font-bold text-soft-white">{archived ? 'The archive is empty' : 'No reservations yet'}</p>
+          <p className="text-sm mt-2">{archived ? 'Reservations you archive are kept here.' : 'When customers book a table, their reservation will appear here for you to confirm.'}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6 md:gap-8">
@@ -182,7 +199,15 @@ const ReservationManagement = () => {
                     )}
                   </div>
 
-                  {res.status === 'Pending' && (
+                  {archived && (
+                    <dl className="text-sm text-muted space-y-1 break-words">
+                      <div>Advance: Rs. {(res.advanceAmount || 0).toLocaleString()}, {res.paymentStatus === 'Paid' ? 'paid' : 'not confirmed'}{res.paymentReference ? ` (${res.paymentReference})` : ''}</div>
+                      {res.specialRequests && <div>Request: {res.specialRequests}</div>}
+                      <div>Booked {new Date(res.createdAt).toLocaleString()}, archived {new Date(res.archivedAt).toLocaleString()}</div>
+                    </dl>
+                  )}
+
+                  {!archived && res.status === 'Pending' && (
                     <div className="pt-4 flex flex-col min-[400px]:flex-row gap-3">
                       <button
                         type="button"

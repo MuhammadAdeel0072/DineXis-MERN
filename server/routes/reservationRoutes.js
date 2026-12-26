@@ -5,13 +5,17 @@ const {
   getMyReservations,
   getReservations,
   updateReservationStatus,
-  clearOutdatedReservations,
+  archivePastReservations,
 } = require('../controllers/reservationController');
 const { protect } = require('../middleware/authMiddleware');
 const { admin } = require('../middleware/adminMiddleware');
 
+router.route('/archive-past')
+  .post(protect, admin, archivePastReservations);
+
+// An admin page opened before the update still sends this. It archives too.
 router.route('/outdated')
-  .delete(protect, admin, clearOutdatedReservations);
+  .delete(protect, admin, archivePastReservations);
 
 router.route('/')
   .post(protect, createReservation)
