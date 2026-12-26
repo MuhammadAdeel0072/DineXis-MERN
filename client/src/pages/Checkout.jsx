@@ -18,20 +18,14 @@ const Checkout = () => {
   const navigate = useNavigate();
 
   const [step, setStep] = useState(1);
-  const [shippingAddress, setShippingAddress] = useState({
-    phoneNumber: '',
-    address: '',
-  });
-
-  // Autofill User Info Logic
-  useEffect(() => {
-    if (profile) {
-      setShippingAddress({
-        phoneNumber: profile.phoneNumber || '',
-        address: profile.address || '',
-      });
-    }
-  }, [profile]);
+  // What the customer typed; the saved profile fills only what they did not.
+  // It loads in the background and must never replace typed text.
+  const [typedAddress, setShippingAddress] = useState({});
+  const shippingAddress = {
+    phoneNumber: profile?.phoneNumber || '',
+    address: profile?.address || '',
+    ...typedAddress,
+  };
 
   const [orderType, setOrderType] = useState('delivery');
   const [orderNote, setOrderNote] = useState('');
@@ -205,7 +199,7 @@ const Checkout = () => {
                         className="dx-input p-4 sm:p-5 font-bold shadow-inner"
                         placeholder="03XXXXXXXXX"
                         value={shippingAddress.phoneNumber}
-                        onChange={(e) => { setShippingAddress({ ...shippingAddress, phoneNumber: e.target.value }); setDeliveryError(''); }}
+                        onChange={(e) => { setShippingAddress({ ...typedAddress, phoneNumber: e.target.value }); setDeliveryError(''); }}
                       />
                       <p id="checkout-phone-hint" className="text-xs text-muted ml-1">11-digit mobile number, e.g. 03001234567. We call this number {isPickup ? 'when your food is ready' : 'for delivery'}.</p>
                     </div>
@@ -220,7 +214,7 @@ const Checkout = () => {
                         className="dx-input p-4 sm:p-5 font-bold shadow-inner"
                         placeholder="House no, street, area, city"
                         value={shippingAddress.address}
-                        onChange={(e) => { setShippingAddress({ ...shippingAddress, address: e.target.value }); setDeliveryError(''); }}
+                        onChange={(e) => { setShippingAddress({ ...typedAddress, address: e.target.value }); setDeliveryError(''); }}
                       />
                     </div>}
 

@@ -64,7 +64,7 @@ const Navbar = () => {
   const handleSignOut = () => {
     setSigningOut(true);
     try {
-      dispatch({ type: 'CLEAR_CART' });
+      dispatch({ type: 'FORGET_CART' });
       logout();
       setShowSignOutModal(false);
     } finally {

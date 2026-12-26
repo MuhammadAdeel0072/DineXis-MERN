@@ -60,8 +60,10 @@ const Settings = () => {
     const { user, loading: isLoading, logout, updateProfile, refreshProfile } = useAuth();
     const navigate = useNavigate();
 
-    const [firstName, setFirstName] = useState('');
-    const [lastName, setLastName] = useState('');
+    const [typedFirstName, setFirstName] = useState(null); // null: not typed yet
+    const firstName = typedFirstName ?? user?.firstName ?? '';
+    const [typedLastName, setLastName] = useState(null); // null: not typed yet
+    const lastName = typedLastName ?? user?.lastName ?? '';
     const [nameError, setNameError] = useState('');
     const [isSavingName, setIsSavingName] = useState(false);
     const [showSignOutModal, setShowSignOutModal] = useState(false);
@@ -82,16 +84,6 @@ const Settings = () => {
     const [isToppingUp, setIsToppingUp] = useState(false);
 
     const fileInputRef = useRef(null);
-
-    // The profile loads asynchronously; seed the form once it arrives
-    // (previously the fields stayed empty and saving could blank the name).
-    useEffect(() => {
-        if (user) {
-            setFirstName(user.firstName || '');
-            setLastName(user.lastName || '');
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user?._id]);
 
     if (isLoading) {
         return (

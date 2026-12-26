@@ -56,23 +56,17 @@ const Profile = () => {
     const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
     const logoutCloseRef = useRef(null);
 
-    const [personalInfo, setPersonalInfo] = useState({ firstName: '', lastName: '', phone: '' });
+    // What was typed; the profile, which loads in the background, fills the rest.
+    const [typedInfo, setPersonalInfo] = useState({});
+    const personalInfo = {
+        firstName: user?.firstName || '',
+        lastName: user?.lastName || '',
+        phone: user?.phone || user?.phoneNumber || '',
+        ...typedInfo,
+    };
     const [passwordData, setPasswordData] = useState({
         currentPassword: '', newPassword: '', confirmPassword: '',
     });
-
-    // Seed the form once the profile arrives (it loads asynchronously;
-    // previously the fields stayed empty).
-    useEffect(() => {
-        if (user) {
-            setPersonalInfo({
-                firstName: user.firstName || '',
-                lastName: user.lastName || '',
-                phone: user.phone || user.phoneNumber || '',
-            });
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user?._id]);
 
     const fetchReservations = useCallback(async () => {
         try {
@@ -347,7 +341,7 @@ const Profile = () => {
                                                 required
                                                 autoComplete="given-name"
                                                 value={personalInfo.firstName}
-                                                onChange={(e) => setPersonalInfo({ ...personalInfo, firstName: e.target.value })}
+                                                onChange={(e) => setPersonalInfo({ ...typedInfo, firstName: e.target.value })}
                                                 className="dx-input"
                                             />
                                         </div>
@@ -358,7 +352,7 @@ const Profile = () => {
                                                 required
                                                 autoComplete="family-name"
                                                 value={personalInfo.lastName}
-                                                onChange={(e) => setPersonalInfo({ ...personalInfo, lastName: e.target.value })}
+                                                onChange={(e) => setPersonalInfo({ ...typedInfo, lastName: e.target.value })}
                                                 className="dx-input"
                                             />
                                         </div>
@@ -378,7 +372,7 @@ const Profile = () => {
                                                 autoComplete="tel"
                                                 inputMode="tel"
                                                 value={personalInfo.phone}
-                                                onChange={(e) => setPersonalInfo({ ...personalInfo, phone: e.target.value })}
+                                                onChange={(e) => setPersonalInfo({ ...typedInfo, phone: e.target.value })}
                                                 className="dx-input"
                                                 placeholder="03xx-xxxxxxx"
                                             />
