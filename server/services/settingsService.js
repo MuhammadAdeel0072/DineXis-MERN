@@ -18,6 +18,12 @@ const getSettings = async () => {
   return settings;
 };
 
+/** The figures no owner has decided yet: they are placeholders, not advice. */
+const unconfirmedSettings = async () => {
+  const saved = await BusinessSettings.findById('business').select('confirmed').lean();
+  return Object.keys(LIMITS).filter((key) => !saved?.confirmed?.includes(key));
+};
+
 const readChanges = (body) => {
   const changes = {};
   for (const [key, [min, max]] of Object.entries(LIMITS)) {
@@ -52,11 +58,14 @@ const updateSettings = async (body, actor) => {
   await runInTransaction(async () => {
     const before = await getSettings();
     const changed = Object.keys(changes).filter((key) => changes[key] !== before[key]);
-    await BusinessSettings.updateOne({ _id: 'business' }, { $set: changes }, { upsert: true, runValidators: true });
+    await BusinessSettings.updateOne({ _id: 'business' }, {
+      $set: changes,
+      $addToSet: { confirmed: { $each: Object.keys(changes).filter((key) => key in LIMITS) } },
+    }, { upsert: true, runValidators: true, setDefaultsOnInsert: false });
     if (!changed.length) return;
     await recordAudit(actor, 'settings.changed', `Changed ${changed.map((key) => `${key} from ${before[key]} to ${changes[key]}`).join(', ')}`, { entity: 'settings', entityId: 'business' });
   });
   return changes;
 };
 
-module.exports = { getSettings, updateSettings, DEFAULTS };
+module.exports = { getSettings, unconfirmedSettings, updateSettings, DEFAULTS };

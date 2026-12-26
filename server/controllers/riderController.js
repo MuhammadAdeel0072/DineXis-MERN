@@ -5,6 +5,8 @@ const { transitionOrder, changeOrder, announceUpdate, sameId } = require('../ser
 const { recordCash } = require('../services/paymentRecordService');
 const { isCash } = require('../services/paymentRules');
 const { httpError } = require('../services/httpError');
+const { getSettings } = require('../services/settingsService');
+const { businessDate, dayStart } = require('../services/businessDay');
 const RiderSettlement = require('../models/RiderSettlement');
 const { setRider, addressForRider, failDelivery, cashHeldBy } = require('../services/riderService');
 const { 
@@ -243,8 +245,8 @@ const updateRiderLocation = asyncHandler(async (req, res) => {
 
 // @desc    Get rider performance stats
 const getRiderStats = asyncHandler(async (req, res) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const settings = await getSettings();
+    const today = dayStart(businessDate(new Date(), settings), settings);
 
     const completedToday = await Order.countDocuments({
         rider: req.user._id,

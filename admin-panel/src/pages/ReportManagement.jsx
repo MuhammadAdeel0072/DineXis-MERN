@@ -9,10 +9,10 @@ import {
     RefreshCcw,
     ChevronDown
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import api, { socket } from '../services/api';
 import toast from 'react-hot-toast';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 
 const containerVariants = {
     hidden: { opacity: 0 },
@@ -23,24 +23,32 @@ const itemVariants = {
     visible: { y: 0, opacity: 1, transition: { duration: 0.4 } }
 };
 
+const NO_DATES = { startDate: '', endDate: '' };
+
 const ReportManagement = () => {
     const { can } = useAuth();
     const [reportType, setReportType] = useState('sales');
-    const [dateRange, setDateRange] = useState({
-        startDate: new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().split('T')[0],
-        endDate: new Date().toISOString().split('T')[0]
-    });
+    const [dateRange, setDateRange] = useState(null); // known once the business day is
     const [reportData, setReportData] = useState(null);
     const [loading, setLoading] = useState(false);
     const [loadError, setLoadError] = useState('');
     const [exporting, setExporting] = useState('');
 
-    const dateError = dateRange.startDate && dateRange.endDate && dateRange.endDate < dateRange.startDate
+    const loadBusinessDay = useCallback(() => api.get('/settings')
+        .then(({ data }) => {
+            const start = new Date(new Date(data.businessDate).getTime() - 30 * 24 * 3600 * 1000);
+            setDateRange({ startDate: start.toISOString().slice(0, 10), endDate: data.businessDate });
+        })
+        .catch(() => setLoadError('This report could not be loaded. Check your connection and try again.')), []);
+    useEffect(() => { loadBusinessDay(); }, [loadBusinessDay]);
+
+    const dates = dateRange || NO_DATES;
+    const dateError = dateRange?.startDate && dateRange.endDate && dateRange.endDate < dateRange.startDate
         ? 'End date must be on or after the start date.'
         : '';
 
     const fetchReportData = useCallback(async (reset = false) => {
-        if (dateError) return;
+        if (dateError || !dateRange) return;
         if (reset) setReportData(null);
         setLoading(true);
         setLoadError('');
@@ -266,9 +274,9 @@ const ReportManagement = () => {
                 <div className="flex items-center gap-3 sm:gap-4 flex-wrap w-full md:w-auto min-w-0">
                     <button
                         type="button"
-                        aria-pressed={!dateRange.startDate && !dateRange.endDate}
+                        aria-pressed={!dates.startDate && !dates.endDate}
                         onClick={() => setDateRange({ startDate: '', endDate: '' })}
-                        className={`min-h-[44px] text-xs font-black uppercase tracking-widest px-4 py-2 rounded-xl border transition-all ${!dateRange.startDate && !dateRange.endDate ? 'bg-gold/10 text-gold border-gold/20' : 'border-white/10 text-muted hover:border-gold/30 hover:text-gold'}`}
+                        className={`min-h-[44px] text-xs font-black uppercase tracking-widest px-4 py-2 rounded-xl border transition-all ${!dates.startDate && !dates.endDate ? 'bg-gold/10 text-gold border-gold/20' : 'border-white/10 text-muted hover:border-gold/30 hover:text-gold'}`}
                     >
                         All time
                     </button>
@@ -284,8 +292,8 @@ const ReportManagement = () => {
                             aria-invalid={dateError ? true : undefined}
                             aria-describedby={dateError ? 'report-date-error' : undefined}
                             className="dx-input !w-full min-w-0 !min-h-[44px] !py-2 !px-3 [color-scheme:dark]"
-                            value={dateRange.startDate}
-                            onChange={e => setDateRange({ ...dateRange, startDate: e.target.value })}
+                            value={dates.startDate}
+                            onChange={e => setDateRange({ ...dates, startDate: e.target.value })}
                         />
                     </div>
                     <span className="text-muted text-xs" aria-hidden="true">to</span>
@@ -294,12 +302,12 @@ const ReportManagement = () => {
                         <input
                             id="report-end-date"
                             type="date"
-                            min={dateRange.startDate || undefined}
+                            min={dates.startDate || undefined}
                             aria-invalid={dateError ? true : undefined}
                             aria-describedby={dateError ? 'report-date-error' : undefined}
                             className="dx-input !w-full min-w-0 !min-h-[44px] !py-2 !px-3 [color-scheme:dark]"
-                            value={dateRange.endDate}
-                            onChange={e => setDateRange({ ...dateRange, endDate: e.target.value })}
+                            value={dates.endDate}
+                            onChange={e => setDateRange({ ...dates, endDate: e.target.value })}
                         />
                     </div>
                 </div>
@@ -334,7 +342,7 @@ const ReportManagement = () => {
             {loadError && (
                 <div className="dx-alert-error" role="alert">
                     <p className="flex-1 text-sm">{loadError}</p>
-                    <button type="button" onClick={() => fetchReportData(true)} className="dx-btn-ghost shrink-0">
+                    <button type="button" onClick={() => (dateRange ? fetchReportData(true) : loadBusinessDay())} className="dx-btn-ghost shrink-0">
                         <RefreshCcw className="w-4 h-4" aria-hidden="true" /> Try again
                     </button>
                 </div>

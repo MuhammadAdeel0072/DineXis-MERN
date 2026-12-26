@@ -14,10 +14,13 @@ const Settings = () => {
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState([]);
 
   const load = async () => {
     try {
-      setForm((await api.get('/settings')).data);
+      const [settings, open] = await Promise.all([api.get('/settings'), api.get('/settings/unconfirmed')]);
+      setForm(settings.data);
+      setUnconfirmed(open.data.unconfirmed);
       setError('');
     } catch (err) {
       setError(errorText(err, 'Settings could not be loaded.'));
@@ -31,6 +34,7 @@ const Settings = () => {
     setSaving(true);
     try {
       setForm((await api.put('/settings', form)).data);
+      setUnconfirmed([]);
       setError('');
       toast.success('Settings saved');
     } catch (err) {
@@ -53,10 +57,16 @@ const Settings = () => {
         </div>
       )}
       {!form ? (!error && <div role="status" className="dx-skeleton h-64"><span className="sr-only">Loading settings…</span></div>) : (
+        <>
+        {unconfirmed.length > 0 && (
+          <p role="status" className="px-5 py-4 rounded-2xl border border-gold/30 bg-gold/10 text-sm text-soft-white">
+            <strong>Please check these figures before you open.</strong> Those marked “not decided yet” are placeholders, not advice. Saving confirms all of them.
+          </p>
+        )}
         <form onSubmit={save} className="glass rounded-3xl border border-white/5 p-5 sm:p-8 space-y-6">
           {FIELDS.map(({ key, label, hint }) => (
             <div key={key}>
-              <label htmlFor={key} className="dx-label">{label}</label>
+              <label htmlFor={key} className="dx-label">{label}{unconfirmed.includes(key) && <span className="text-gold normal-case tracking-normal"> (not decided yet)</span>}</label>
               <input id={key} type="number" min="0" step={key === 'businessDayStartHour' ? 1 : 'any'} required aria-describedby={`${key}-hint`} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} className="dx-input" />
               <p id={`${key}-hint`} className="text-xs text-muted mt-1">{hint}</p>
             </div>
@@ -67,6 +77,7 @@ const Settings = () => {
           </label>
           <button type="submit" disabled={saving} className="dx-btn-primary w-full sm:w-auto">{saving ? 'Saving…' : 'Save settings'}</button>
         </form>
+        </>
       )}
     </div>
   );

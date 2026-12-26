@@ -11,7 +11,9 @@ const businessSettingsSchema = new mongoose.Schema({
     pickupEnabled: { type: Boolean, default: true },
     // Sales after midnight count for the previous day until this hour.
     businessDayStartHour: { type: Number, default: 0, min: 0, max: 12 },
-    timezone: { type: String, default: 'Asia/Karachi' }
+    timezone: { type: String, default: 'Asia/Karachi' },
+    // Figures an admin has saved. The others are still our placeholders.
+    confirmed: { type: [String], default: [] }
 }, {
     timestamps: true
 });
