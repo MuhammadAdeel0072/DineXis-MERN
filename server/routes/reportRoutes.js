@@ -9,18 +9,20 @@ const {
     exportReport
 } = require('../controllers/reportController');
 const { protect } = require('../middleware/authMiddleware');
-const { onlyAdmin } = require('../middleware/adminMiddleware');
+const { onlyAdmin, adminOr } = require('../middleware/adminMiddleware');
 
-// All report routes are admin only
-router.use(protect, onlyAdmin);
+router.use(protect);
 
-router.get('/sales', getSalesReport);
+// Managers see sales and stock. Profit, expenses and salaries stay with the owner.
+const sales = adminOr('reports.sales');
+router.get('/sales', sales, getSalesReport);
+router.get('/inventory', sales, getInventoryReport);
+router.get('/export/:type/:format', (req, res, next) => (
+    ['sales', 'inventory'].includes(req.params.type) ? sales : onlyAdmin)(req, res, next), exportReport);
+
+router.use(onlyAdmin);
 router.get('/staff', getStaffReport);
-router.get('/inventory', getInventoryReport);
 router.get('/finance', getFinancialReport);
 router.get('/daily-closing', getDailyClosingReport);
-router.get('/export/:type/:format', exportReport);
-
-module.exports = router;
 
 module.exports = router;

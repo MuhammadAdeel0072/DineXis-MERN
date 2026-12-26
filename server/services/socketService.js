@@ -13,7 +13,14 @@ let io;
 const PUBLIC_EVENTS = new Set([
   'dealCreated', 'dealUpdated', 'dealDeleted', 'productUpdated', 'adminAction',
 ]);
-const STAFF_ROOMS = ['kitchen', 'admin', 'rider'];
+const STAFF_ROOMS = ['kitchen', 'admin', 'rider', 'counter'];
+
+// The kitchen cooks: it does not need phone numbers, addresses or references.
+const forKitchen = (data) => {
+  if (!data?.shippingAddress) return data;
+  const { shippingAddress, paymentReference, ...order } = typeof data.toObject === 'function' ? data.toObject() : data;
+  return { ...order, shippingAddress: { fullName: shippingAddress.fullName } };
+};
 
 // Authenticate the handshake with the same JWT the frontends send to the
 // REST API. Clients should connect with:
@@ -75,6 +82,8 @@ const init = (server) => {
       // token, so realtime works even if a client forgets its join emit.
       socket.join(user.id);
       if (role === 'admin') { socket.join('admin'); socket.join('kitchen'); }
+      // Managers and cashiers get order updates, not staff or salary ones.
+      if (role === 'manager' || role === 'cashier') socket.join('counter');
       if (role === 'chef') socket.join('kitchen');
       if (role === 'rider') socket.join('rider');
     }
@@ -151,7 +160,9 @@ const emitEvent = (room, event, data) => {
     } else if (PUBLIC_EVENTS.has(event)) {
       io.emit(event, data);
     } else {
-      io.to(STAFF_ROOMS).emit(event, data);
+      const others = STAFF_ROOMS.filter((name) => name !== 'kitchen');
+      io.to(others).emit(event, data);
+      io.to('kitchen').except(others).emit(event, forKitchen(data));
     }
   } catch (error) {
     // Events are sent after a change is saved. A failed one must not make the

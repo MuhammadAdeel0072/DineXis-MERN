@@ -6,6 +6,9 @@ const { getSettings } = require('../services/settingsService');
 const { businessDate, dayStart } = require('../services/businessDay');
 const { httpError } = require('../services/httpError');
 
+// The kitchen cooks: it does not need phone numbers, addresses or references.
+const KITCHEN_FIELDS = '-shippingAddress.phoneNumber -shippingAddress.address -shippingAddress.lat -shippingAddress.lng -paymentReference';
+
 // @desc    Get all active orders for the kitchen (confirmed or preparing)
 // @route   GET /api/chef/orders
 // @access  Private/Chef
@@ -13,7 +16,7 @@ const getActiveOrders = asyncHandler(async (req, res) => {
   const orders = await Order.find({
     status: { $in: ['PENDING', 'RECEIVED', 'PREPARING', 'READY_FOR_DELIVERY', 'COOKED', 'PACKED'] }
   })
-  .populate('user', 'firstName lastName')
+  .select(KITCHEN_FIELDS).populate('user', 'firstName lastName')
   .sort({ createdAt: 1 });
 
   // Urgent and VIP first, then the oldest.
@@ -26,7 +29,7 @@ const getActiveOrders = asyncHandler(async (req, res) => {
 // @access  Private/Chef
 const getOrderById = asyncHandler(async (req, res) => {
   const order = await Order.findById(req.params.id)
-    .populate('user', 'firstName lastName');
+    .select(KITCHEN_FIELDS).populate('user', 'firstName lastName');
 
   if (order) {
     res.json(order);
@@ -43,7 +46,7 @@ const getReadyOrders = asyncHandler(async (req, res) => {
   const orders = await Order.find({
     status: 'READY_FOR_DELIVERY'
   })
-  .populate('user', 'firstName lastName')
+  .select(KITCHEN_FIELDS).populate('user', 'firstName lastName')
   .sort({ updatedAt: -1 });
 
   res.json(orders);

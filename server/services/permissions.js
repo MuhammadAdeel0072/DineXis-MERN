@@ -2,7 +2,7 @@
 // table is the whole answer to "who can do that?".
 const ROLE_PERMISSIONS = {
   manager: [
-    'orders.view', 'orders.manage', 'orders.cancel', 'menu.availability', 'stock.manage',
+    'orders.view', 'orders.manage', 'orders.cancel', 'menu.manage', 'menu.availability', 'stock.manage',
     'payments.view', 'payments.verify', 'payments.refund', 'reports.sales',
     'pos.use', 'shifts.manage', 'riders.assign', 'riders.settle', 'staff.invite', 'audit.view',
   ],
@@ -19,4 +19,9 @@ const can = (user, permission) => user?.role === 'admin'
 
 const permissionsOf = (user) => (user?.role === 'admin' ? ['*'] : ROLE_PERMISSIONS[user?.role] || []);
 
-module.exports = { can, permissionsOf, ROLE_PERMISSIONS };
+// Whom a manager may add or invite: only roles below their own.
+const BELOW_MANAGER = ['Chef', 'Rider', 'Cashier', 'Waiter'];
+const mayInvite = (user, staffRole) => user?.role === 'admin'
+  || (can(user, 'staff.invite') && BELOW_MANAGER.includes(staffRole));
+
+module.exports = { mayInvite, can, permissionsOf, ROLE_PERMISSIONS };

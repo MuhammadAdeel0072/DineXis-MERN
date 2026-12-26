@@ -1,5 +1,7 @@
 const BusinessSettings = require('../models/BusinessSettings');
 const { httpError } = require('./httpError');
+const { runInTransaction } = require('./transaction');
+const { recordAudit } = require('./auditService');
 
 const DEFAULTS = {
   deliveryFee: 5, freeDeliveryAbove: 50, taxRatePercent: 0, pickupEnabled: true,
@@ -45,9 +47,15 @@ const readChanges = (body) => {
   return changes;
 };
 
-const updateSettings = async (body) => {
+const updateSettings = async (body, actor) => {
   const changes = readChanges(body || {});
-  await BusinessSettings.updateOne({ _id: 'business' }, { $set: changes }, { upsert: true, runValidators: true });
+  await runInTransaction(async () => {
+    const before = await getSettings();
+    const changed = Object.keys(changes).filter((key) => changes[key] !== before[key]);
+    await BusinessSettings.updateOne({ _id: 'business' }, { $set: changes }, { upsert: true, runValidators: true });
+    if (!changed.length) return;
+    await recordAudit(actor, 'settings.changed', `Changed ${changed.map((key) => `${key} from ${before[key]} to ${changes[key]}`).join(', ')}`, { entity: 'settings', entityId: 'business' });
+  });
   return changes;
 };
 

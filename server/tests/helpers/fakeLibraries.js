@@ -22,7 +22,7 @@ class Schema {
   path(name) { return (this.paths[name] ??= {}); }
   pre(event, fn) { this.hooks.push({ event, fn }); }
 }
-Schema.Types = { ObjectId: 'ObjectId' };
+Schema.Types = { ObjectId: 'ObjectId', Mixed: 'Mixed' };
 
 const isField = (spec) => typeof spec !== 'object' || Array.isArray(spec) || spec.type !== undefined;
 
@@ -106,6 +106,7 @@ const model = (name, schema) => {
       const row = stored ? structuredClone(input) : applySchema(schema.definition, input);
       Object.assign(this, row);
       // Each query returns its own copy, so only save() changes the database.
+      Object.defineProperty(this, 'isNew', { value: !stored, writable: true });
       Object.defineProperty(this, 'loaded', { value: stored ? structuredClone(row) : {}, writable: true });
     }
     isModified(key) {
@@ -136,6 +137,7 @@ const model = (name, schema) => {
       }
       Object.assign(this, clean);
       this.loaded = structuredClone({ ...clean });
+      this.isNew = false;
       return this;
     }
     static find(filter = {}) { return new Query(Model, filter, false); }

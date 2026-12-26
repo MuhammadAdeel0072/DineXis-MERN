@@ -175,16 +175,26 @@ const updateOrderToPaid = asyncHandler(async (req, res) => {
   res.json(order);
 });
 
+// Managers run orders; a cashier only hands over what is collected in person.
+const mayMove = (req, order, to) => {
+  if (to === 'CANCELLED') return mayDo(req, 'orders.cancel');
+  return mayDo(req, 'orders.manage') || (mayDo(req, 'orders.handover') && to === 'DELIVERED' && !isDelivery(order));
+};
+
 // @desc    Update order status
 // @route   PUT /api/orders/:id/status
 // @access  Private/Staff
 const updateOrderStatus = asyncHandler(async (req, res) => {
   const status = normalizeStatus(req.body.status);
   if (!status) throw httpError(400, 'Invalid order status');
+  if (status === 'CANCELLED') return cancelOrder(req, res); // needs its permission and a reason
 
   const { order, changed } = await transitionOrder(req.params.id, status, {
     actor: req.user,
     reason: cleanText(req.body.reason, 300),
+    guard: (loaded) => {
+      if (!mayMove(req, loaded, status)) throw httpError(403, 'Your role does not allow this step');
+    },
     via: status === 'READY_FOR_DELIVERY' ? ['PREPARING'] : [],
     prepare: async (loaded) => {
       if (status !== 'DELIVERED' || loaded.isPaid || !isCash(loaded)) return;
@@ -208,7 +218,7 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
 // @access  Private: the customer before the restaurant starts, or an admin
 const cancelOrder = asyncHandler(async (req, res) => {
   const reason = cleanText(req.body.reason, 300);
-  const staff = isOnDutyAs(req, 'admin');
+  const staff = mayDo(req, 'orders.cancel');
   if (staff && reason.length < 3) throw httpError(400, 'Please give a reason for cancelling');
 
   const { order } = await transitionOrder(req.params.id, 'CANCELLED', {
@@ -282,7 +292,7 @@ const readOrderFilter = (query) => {
 const getOrders = asyncHandler(async (req, res) => {
   const filter = readOrderFilter(req.query);
   const list = Order.find(filter).populate('user', 'firstName lastName').populate('rider', 'firstName lastName').sort({ createdAt: -1, _id: -1 });
-  const withNext = (orders) => orders.map((order) => ({ ...order, nextStatuses: nextStatuses(order) }));
+  const withNext = (orders) => orders.map((order) => ({ ...order, nextStatuses: nextStatuses(order).filter((to) => mayMove(req, order, to)) }));
 
   if (req.query.page === undefined && req.query.limit === undefined) {
     return res.json(withNext(await list.lean()));

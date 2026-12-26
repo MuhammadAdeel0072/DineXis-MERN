@@ -13,7 +13,7 @@ const userSchema = new mongoose.Schema({
     avatar: { type: String },
     role: {
         type: String,
-        enum: ['customer', 'admin', 'chef', 'rider'],
+        enum: ['customer', 'admin', 'manager', 'cashier', 'chef', 'rider'],
         default: 'customer'
     },
     // Rider specific fields

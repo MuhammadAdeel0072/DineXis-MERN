@@ -4,6 +4,9 @@ const OTP = require('../models/OTP');
 const { emitEvent, disconnectUser } = require('../services/socketService');
 const { sendOTPEmail } = require('../services/emailService');
 const crypto = require('crypto');
+const { mayInvite } = require('../services/permissions');
+const { recordAudit } = require('../services/auditService');
+const { runInTransaction } = require('../services/transaction');
 const {
   changeStaffAccess, loginRoleFor, findStaffRecord, resolveAccess, revokeTokens, hasAnotherAdmin,
 } = require('../services/accountAccess');
@@ -12,6 +15,16 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
 const notFound = () => Object.assign(new Error('Staff member not found'), { status: 404 });
+
+const refuse = (message) => Object.assign(new Error(message), { status: 403 });
+
+// Salaries and ratings are for the owner only.
+const forViewer = (req, staff) => {
+  const data = staff.toObject ? staff.toObject() : staff;
+  if (req.user.role === 'admin') return data;
+  const { salary, performance, ...rest } = data;
+  return rest;
+};
 
 const sendError = (res, error) => {
   if (error.status) return res.status(error.status).json({ message: error.message });
@@ -112,8 +125,17 @@ const getAllStaff = async (req, res) => {
       .skip(skip)
       .limit(limit);
 
+    // Whether each person can sign in: 'active', 'invited' or 'none'.
+    const logins = await User.find({ email: { $in: staff.map((s) => s.email) } })
+      .select('email role isActive isOnboarded staffInvitePending').lean();
+    const loginOf = ({ email, status: work }) => {
+      const user = logins.find((u) => u.email === email);
+      if (user?.staffInvitePending) return 'invited';
+      const works = user && user.role !== 'customer' && user.isActive !== false && user.isOnboarded !== false && work !== 'Inactive';
+      return works ? 'active' : 'none';
+    };
     res.json({
-      staff,
+      staff: staff.map((s) => ({ ...forViewer(req, s), login: loginOf(s) })),
       page,
       pages: Math.ceil(total / limit),
       total
@@ -242,13 +264,17 @@ const getStaffStats = async (req, res) => {
 // @access  Private/Admin
 const createStaff = async (req, res) => {
   try {
-    const { name, email, phone, role, salary, status, joiningDate, shifts } = req.body;
+    const { name, email, phone, role, joiningDate, shifts } = req.body;
+    const isAdmin = req.user.role === 'admin';
+    const salary = isAdmin ? req.body.salary : undefined;
+    const status = isAdmin ? req.body.status : 'Active';
 
     if (typeof name !== 'string' || !name.trim()
         || typeof email !== 'string' || !EMAIL_PATTERN.test(email)
         || typeof role !== 'string' || !role.trim()) {
       return res.status(400).json({ message: 'Name, a valid email and role are required' });
     }
+    if (!mayInvite(req.user, role)) throw refuse('Only the owner can add someone with this role');
     const cleanEmail = email.toLowerCase();
     const loginRole = loginRoleFor(role);
 
@@ -271,6 +297,7 @@ const createStaff = async (req, res) => {
       if (record && !record.isDeleted) {
         throw badRequest('A staff member with this email already exists');
       }
+      if (record && !isAdmin) throw refuse('This person was removed before. Only the owner can bring them back.');
 
       const user = await User.findOne({ email: cleanEmail });
       const hasStaffLogin = Boolean(user && user.role !== 'customer');
@@ -321,6 +348,7 @@ const createStaff = async (req, res) => {
         await draft.save();
       }
 
+      await recordAudit(req.user, 'staff.added', `${record ? 'Brought back' : 'Added'} ${name} (${cleanEmail}) as ${role}`, { entity: 'staff', entityId: staffMember._id });
       return { staffMember, requiresOnboarding, disconnect: hasStaffLogin && !loginWorks && user._id };
     }, req.user);
 
@@ -337,7 +365,38 @@ const createStaff = async (req, res) => {
     } else if (loginRole) {
       message = 'Existing account linked successfully. Staff can login normally.';
     }
-    res.status(201).json({ success: true, message, staff: staffMember, requiresOnboarding });
+    res.status(201).json({ success: true, message, staff: forViewer(req, staffMember), requiresOnboarding });
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+// @desc    Send (or send again) the invitation to set up a login
+// @route   POST /api/staff/:id/invite
+// @access  Private: an admin, or a manager for roles below their own
+const inviteStaff = async (req, res) => {
+  try {
+    const staff = await changeStaffAccess(async () => {
+      const staff = await Staff.findOne({ _id: req.params.id, isDeleted: { $ne: true } });
+      if (!staff) throw notFound();
+      if (!mayInvite(req.user, staff.role)) throw refuse('Only the owner can invite someone with this role');
+      const loginRole = loginRoleFor(staff.role);
+      if (!loginRole) throw badRequest(`A ${staff.role} does not sign in`);
+      if (staff.status === 'Inactive') throw badRequest('This person is inactive');
+      const user = await User.findOne({ email: staff.email });
+      if (user && user.role !== 'customer' && (await resolveAccess(user)).allowed) {
+        throw badRequest('This person can already sign in');
+      }
+      await prepareInvitation({ user, name: staff.name, email: staff.email, phone: staff.phone, loginRole });
+      await recordAudit(req.user, 'staff.invited', `Invited ${staff.name} (${staff.email}) as ${staff.role}`, { entity: 'staff', entityId: staff._id });
+      return staff;
+    }, req.user);
+    const emailSent = Boolean(await sendInvitation(staff.email));
+    emitEvent('admin', 'staffUpdate', { type: 'invited', staffId: staff._id });
+    res.json({
+      emailSent,
+      message: emailSent ? 'Invitation sent.' : 'The invitation is ready, but the email could not be sent. Please try again.',
+    });
   } catch (error) {
     sendError(res, error);
   }
@@ -395,7 +454,9 @@ const updateStaff = async (req, res) => {
       }
 
       // A new address, or a first login role, must be accepted from the mailbox.
-      const gainsLogin = roleChanged && !loginRoleFor(old.role)
+      // Managers and cashiers recorded before they could sign in have none yet.
+      const neverInvited = !hasStaffLogin && !user?.staffInvitePending;
+      const gainsLogin = roleChanged && (!loginRoleFor(old.role) || neverInvited)
         && !(hasStaffLogin && user.isActive !== false);
       const needsInvitation = Boolean(loginRole) && (emailChanged || gainsLogin);
 
@@ -424,6 +485,10 @@ const updateStaff = async (req, res) => {
       }
 
       await staff.save();
+      const changes = ['email', 'role', 'status'].filter((key) => staff[key] !== old[key]).map((key) => `${key} from ${old[key]} to ${staff[key]}`);
+      if (changes.length) {
+        await recordAudit(req.user, 'staff.updated', `Changed ${staff.name}: ${changes.join(', ')}`, { entity: 'staff', entityId: staff._id });
+      }
       return {
         staff,
         old,
@@ -473,6 +538,7 @@ const deleteStaff = async (req, res) => {
         await user.save();
         await OTP.deleteMany({ email: staff.email });
       }
+      await recordAudit(req.user, 'staff.removed', `Removed ${staff.name} (${staff.email}, ${staff.role})`, { entity: 'staff', entityId: staff._id });
       return { staff, disconnect: hasStaffLogin && user._id };
     }, req.user);
     if (disconnect) disconnectUser(disconnect);
@@ -593,25 +659,29 @@ const getAttendance = async (req, res) => {
 // PUT /staff/:id/salary — Update salary
 const updateSalary = async (req, res) => {
   try {
-    const staff = await Staff.findOne({ _id: req.params.id, isDeleted: { $ne: true } });
-    if (!staff) return res.status(404).json({ message: 'Staff member not found' });
-
     const { base, bonus, deductions, isPaid } = req.body;
-    if (base !== undefined) staff.salary.base = base;
-    if (bonus !== undefined) staff.salary.bonus = bonus;
-    if (deductions !== undefined) staff.salary.deductions = deductions;
-    if (isPaid !== undefined) {
-      staff.salary.isPaid = isPaid;
-      if (isPaid) staff.salary.paidDate = new Date();
-    }
+    const staff = await runInTransaction(async () => {
+      const staff = await Staff.findOne({ _id: req.params.id, isDeleted: { $ne: true } });
+      if (!staff) throw notFound();
+      if (base !== undefined) staff.salary.base = base;
+      if (bonus !== undefined) staff.salary.bonus = bonus;
+      if (deductions !== undefined) staff.salary.deductions = deductions;
+      if (isPaid !== undefined) {
+        staff.salary.isPaid = isPaid;
+        if (isPaid) staff.salary.paidDate = new Date();
+      }
 
-    await staff.save();
+      await staff.save();
+      await recordAudit(req.user, 'staff.salary', `Changed the salary details of ${staff.name}`, {
+        entity: 'staff', entityId: staff._id, details: { base, bonus, deductions, isPaid },
+      });
+      return staff;
+    });
     emitEvent('admin', 'staffUpdate', { type: 'salaryUpdated', staff });
 
     res.json(staff);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    sendError(res, error);
   }
 };
 
@@ -666,5 +736,6 @@ module.exports = {
   getAttendance,
   updateSalary,
   updateShifts,
-  updatePerformance
+  updatePerformance,
+  inviteStaff
 };

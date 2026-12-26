@@ -99,6 +99,7 @@ const recommendationRoutes = require('./routes/recommendationRoutes');
 const scheduleRoutes = require('./routes/scheduleRoutes');
 const settingsRoutes = require('./routes/settingsRoutes');
 const inventoryRoutes = require('./routes/inventoryRoutes');
+const auditRoutes = require('./routes/auditRoutes');
 
 // Diagnostic: Verify all routes are correctly loaded
 console.log('--- Initializing Dynamic Route Protocols ---');
@@ -149,6 +150,7 @@ app.use('/api/recommendations', recommendationRoutes);
 app.use('/api/schedule', scheduleRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/inventory', inventoryRoutes);
+app.use('/api/audit', auditRoutes);
 
 // ======================
 // 🏠 ROOT ROUTE

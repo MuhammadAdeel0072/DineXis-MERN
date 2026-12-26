@@ -5,8 +5,8 @@ const Staff = require('../models/Staff');
 const AccessLock = require('../models/AccessLock');
 const { runInTransaction } = require('./transaction');
 
-// Waiter, Manager and Cashier are staff records without a login.
-const LOGIN_ROLES = ['chef', 'rider', 'admin'];
+// Waiter is a staff record without a login.
+const LOGIN_ROLES = ['chef', 'rider', 'cashier', 'manager', 'admin'];
 const loginRoleFor = (staffRole) => {
   const role = typeof staffRole === 'string' ? staffRole.toLowerCase() : '';
   return LOGIN_ROLES.includes(role) ? role : null;

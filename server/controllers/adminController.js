@@ -6,6 +6,7 @@ const Reservation = require('../models/Reservation');
 const Staff = require('../models/Staff');
 const { changeStaffAccess, revokeTokens, hasAnotherAdmin } = require('../services/accountAccess');
 const { disconnectUser } = require('../services/socketService');
+const { recordAudit } = require('../services/auditService');
 const { salesFigures } = require('../services/salesService');
 const { getSettings } = require('../services/settingsService');
 const { businessDate, dayStart } = require('../services/businessDay');
@@ -98,7 +99,7 @@ const getAllUsers = asyncHandler(async (req, res) => {
 // @access  Private/Admin
 const updateUserRole = asyncHandler(async (req, res) => {
   const { role } = req.body;
-  if (!['customer', 'admin', 'chef', 'rider'].includes(role)) {
+  if (!['customer', 'admin', 'manager', 'cashier', 'chef', 'rider'].includes(role)) {
     res.status(400);
     throw new Error('Invalid role');
   }
@@ -120,10 +121,12 @@ const updateUserRole = asyncHandler(async (req, res) => {
         throw new Error('The last active administrator cannot be changed');
       }
       if (user.role !== role) {
+        const before = user.role;
         user.role = role;
         user.staffInvitePending = false;
         revokeTokens(user);
         await user.save();
+        await recordAudit(req.user, 'access.role', `Changed the role of ${user.email} from ${before} to ${role}`, { entity: 'user', entityId: user._id });
 
         // Keep the staff record in step with the login.
         const staff = role === 'customer' ? null : await Staff.findOne({ email: user.email });

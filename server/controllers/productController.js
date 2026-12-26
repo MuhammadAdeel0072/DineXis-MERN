@@ -3,6 +3,8 @@ const Product = require('../models/Product');
 const { emitEvent } = require('../services/socketService');
 const { getCachedMenu, setCachedMenu, clearMenuCache } = require('../services/cacheService');
 const { httpError } = require('../services/httpError');
+const { runInTransaction } = require('../services/transaction');
+const { recordAudit } = require('../services/auditService');
 
 const OPTIONAL_FIELDS = [
   'isSpecial', 'isVegetarian', 'spicyLevel', 'dietaryInfo', 'tags', 'preparationTime', 'lowStockThreshold', 'isBestSeller',
@@ -165,25 +167,33 @@ const updateProduct = asyncHandler(async (req, res) => {
     throw new Error('Price must be a non-negative number');
   }
 
-  const product = await Product.findById(req.params.id);
-  if (!product) throw httpError(404, 'Product not found');
+  const updatedProduct = await runInTransaction(async () => {
+    const product = await Product.findById(req.params.id);
+    if (!product) throw httpError(404, 'Product not found');
+    const prices = () => [product.price, ...product.variants.map((v) => `${v.name} ${v.price}`)].join(', ');
+    const before = prices();
 
-  // Only what was sent changes.
-  for (const field of ['name', 'description', 'image', 'category']) {
-    if (req.body[field]) product[field] = req.body[field];
-  }
-  // Stock is counted on the stock screen, where each change is recorded.
-  for (const field of [...OPTIONAL_FIELDS, 'price']) {
-    if (req.body[field] !== undefined) product[field] = req.body[field];
-  }
-  if (hasVariants === false) {
-    product.variants = [];
-  } else if (Array.isArray(variants)) {
-    product.variants = variants;
-  }
-  product.hasVariants = product.variants.length > 0;
+    // Only what was sent changes.
+    for (const field of ['name', 'description', 'image', 'category']) {
+      if (req.body[field]) product[field] = req.body[field];
+    }
+    // Stock is counted on the stock screen, where each change is recorded.
+    for (const field of [...OPTIONAL_FIELDS, 'price']) {
+      if (req.body[field] !== undefined) product[field] = req.body[field];
+    }
+    if (hasVariants === false) {
+      product.variants = [];
+    } else if (Array.isArray(variants)) {
+      product.variants = variants;
+    }
+    product.hasVariants = product.variants.length > 0;
 
-  const updatedProduct = await product.save();
+    await product.save();
+    if (prices() !== before) {
+      await recordAudit(req.user, 'menu.price', `Changed the price of ${product.name} from ${before} to ${prices()}`, { entity: 'product', entityId: product._id });
+    }
+    return product;
+  });
   announceMenuChange(updatedProduct);
   res.json(updatedProduct);
 });

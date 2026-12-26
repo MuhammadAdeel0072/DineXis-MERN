@@ -153,7 +153,7 @@ const STATUS_EVENTS = {
 
 /** Tell every screen that shows this order. Call after the change is saved. */
 const announceUpdate = (order) => {
-  for (const room of ['kitchen', 'admin', 'rider']) emitEvent(room, 'orderUpdate', order);
+  emitEvent(null, 'orderUpdate', order);
   if (order.user) emitEvent(String(order.user._id || order.user), 'orderUpdate', order);
 };
 const announceStatus = (order) => {

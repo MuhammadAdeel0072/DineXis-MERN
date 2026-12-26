@@ -57,7 +57,7 @@ const assertTransfer = (order) => {
 };
 const assertNotOwn = (order, actor) => {
   if (order.user && String(order.user) === String(actor._id)) {
-    throw httpError(403, 'Someone else must check the payment of your own order');
+    throw httpError(403, 'Someone else must handle the payment of your own order');
   }
 };
 
@@ -146,6 +146,7 @@ const paymentOfPaidOrder = async (order) => (await livePayment(order)) || newPay
 });
 
 const refund = async (order, { actor, amount, reason, method, shift }) => {
+  assertNotOwn(order, actor);
   if (!order.isPaid) throw httpError(409, 'Nothing has been paid for this order');
   const payment = await paymentOfPaidOrder(order);
   const left = payment.amount - payment.refundedAmount;

@@ -32,18 +32,18 @@ export const AuthProvider = ({ children }) => {
     const login = async (email, password) => {
         try {
             const { data } = await api.post('/auth/login', { email, password });
-            if (data.role !== 'admin') {
-                toast.error('Access Denied: Admin Authorization Required');
-                return;
+            if (!['admin', 'manager', 'cashier'].includes(data.role)) {
+                throw Object.assign(new Error('Wrong app'), {
+                    response: { data: { message: 'This app is for the owner, managers and cashiers.' } },
+                });
             }
             localStorage.setItem('dinexis_token', data.token);
             localStorage.setItem('dinexis_user', JSON.stringify(data));
             setUser(data);
             socket.disconnect(); socket.connect(); // re-authenticate socket with new token
-            toast.success('Admin Session Initialized');
         } catch (error) {
-            toast.error(error.response?.data?.message || 'Login failed');
-            throw error;
+            console.error('Sign in failed:', error.message);
+            throw error; // the sign-in page shows why
         }
     };
 
@@ -52,7 +52,7 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem('dinexis_user');
         setUser(null);
         socket.disconnect(); socket.connect(); // drop privileged socket rooms
-        toast.success('Admin Session Terminated');
+        toast.success('Signed out');
     };
 
     useEffect(() => {

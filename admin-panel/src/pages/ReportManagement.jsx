@@ -12,6 +12,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import api, { socket } from '../services/api';
 import toast from 'react-hot-toast';
+import { useAuth } from '../context/AuthContext';
 
 const containerVariants = {
     hidden: { opacity: 0 },
@@ -23,6 +24,7 @@ const itemVariants = {
 };
 
 const ReportManagement = () => {
+    const { can } = useAuth();
     const [reportType, setReportType] = useState('sales');
     const [dateRange, setDateRange] = useState({
         startDate: new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().split('T')[0],
@@ -120,7 +122,7 @@ const ReportManagement = () => {
         { id: 'staff', name: 'Staff', icon: Users },
         { id: 'finance', name: 'Financial', icon: DollarSign },
         { id: 'daily', name: 'Daily Closing', icon: FileText },
-    ];
+    ].filter((tab) => tab.id === 'sales' || can('owner')); // expenses and staff figures are the owner's
 
     const renderContent = () => {
         if (loading && !reportData) return (

@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog, CalendarCheck, Settings, Boxes } from 'lucide-react';
+import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog, CalendarCheck, Settings, Boxes, History } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { motion } from 'framer-motion';
 import { BrandLogo } from './BrandingUtils';
+import { mayOpen } from '../utils/pageAccess';
 
 const Sidebar = ({ isOpen, onClose }) => {
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
-  const { logout } = useAuth();
+  const { logout, can } = useAuth();
   const { pathname } = useLocation();
 
   useEffect(() => {
@@ -33,8 +34,9 @@ const Sidebar = ({ isOpen, onClose }) => {
     { title: 'Users', path: '/users', icon: Users },
     { title: 'Meal Plans', path: '/subscriptions', icon: CalendarCheck },
     { title: 'Reports', path: '/reports', icon: FileText },
+    { title: 'Activity', path: '/activity', icon: History },
     { title: 'Settings', path: '/settings', icon: Settings },
-  ];
+  ].filter((item) => mayOpen(can, item.path));
 
   const isCurrent = (path) => (path === '/' ? pathname === '/' : pathname.startsWith(path));
 

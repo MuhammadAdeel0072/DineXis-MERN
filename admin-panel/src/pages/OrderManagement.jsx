@@ -3,6 +3,7 @@ import api, { socket } from '../services/api';
 import toast from 'react-hot-toast';
 import { Clock, Truck, PackageCheck, ChefHat, AlertCircle, Search } from 'lucide-react';
 import Dialog from '../components/Dialog';
+import { useAuth } from '../context/AuthContext';
 import Pager from '../components/Pager';
 import OrderDetails from '../components/OrderDetails';
 import { statusLabel, statusBadge, orderName, orderType, customerName, rupees, errorText } from '../utils/orderText';
@@ -28,6 +29,7 @@ const actionLabel = (order, to) => {
 };
 
 const OrderManagement = () => {
+  const { can } = useAuth();
   const [data, setData] = useState({ orders: [], page: 1, pages: 1, total: 0, counts: {} });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -230,7 +232,7 @@ const OrderManagement = () => {
         </Pager>
       </div>
 
-      {openOrder && <Dialog wide title={`Order ${orderName(openOrder)}`} onClose={() => setOpenId(null)}><OrderDetails order={openOrder} onPriority={(priority) => setPriority(openOrder, priority)} /></Dialog>}
+      {openOrder && <Dialog wide title={`Order ${orderName(openOrder)}`} onClose={() => setOpenId(null)}><OrderDetails order={openOrder} onPriority={can('orders.manage') ? (priority) => setPriority(openOrder, priority) : undefined} /></Dialog>}
 
       {cancelling && (
         <Dialog title={`Cancel ${orderName(cancelling)}?`} onClose={() => setCancelling(null)}>

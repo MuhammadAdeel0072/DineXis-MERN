@@ -79,12 +79,16 @@ const authorize = (...roles) => {
 
 // Permission-based access (see services/permissions.js). 403, so a member of
 // staff who opens the wrong screen is not signed out by it.
-const requirePermission = (permission) => (req, res, next) => {
-  if (!can(req.user, permission)) {
-    res.status(403);
-    throw new Error('Your role does not allow this');
-  }
-  requireOnDuty(req, res, next);
+const requirePermission = (permission) => {
+  const guard = (req, res, next) => {
+    if (!can(req.user, permission)) {
+      res.status(403);
+      throw new Error('Your role does not allow this');
+    }
+    requireOnDuty(req, res, next);
+  };
+  guard.operational = true;
+  return guard;
 };
 const mayDo = (req, permission) => !req.staffOnLeave && can(req.user, permission);
 

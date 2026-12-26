@@ -12,15 +12,26 @@ const {
   getAttendance,
   updateSalary,
   updateShifts,
-  updatePerformance
+  updatePerformance,
+  inviteStaff
 } = require('../controllers/staffController');
 const { protect } = require('../middleware/authMiddleware');
-const { onlyAdmin, accountAdmin } = require('../middleware/adminMiddleware');
+const { onlyAdmin, accountAdmin, adminOr } = require('../middleware/adminMiddleware');
 
 // All routes require admin authentication. Managing staff accounts stays
 // available to an admin on leave; attendance, salary, shifts and performance
 // are operational (onlyAdmin).
-router.use(protect, accountAdmin);
+router.use(protect);
+
+// Managers may list, add and invite people below them (see permissions.js);
+// an admin on leave keeps access to accounts.
+const mayAddStaff = (req, res, next) => (req.user.role === 'admin' ? next() : adminOr('staff.invite')(req, res, next));
+router.route('/')
+  .get(mayAddStaff, getAllStaff)
+  .post(mayAddStaff, createStaff);
+router.post('/:id/invite', mayAddStaff, inviteStaff);
+
+router.use(accountAdmin);
 
 // Dashboard stats (must be before /:id routes)
 router.get('/dashboard/stats', getStaffStats);
@@ -28,11 +39,7 @@ router.get('/dashboard/stats', getStaffStats);
 // Bulk attendance
 router.post('/attendance/bulk', onlyAdmin, bulkMarkAttendance);
 
-// CRUD
-router.route('/')
-  .get(getAllStaff)
-  .post(createStaff);
-
+// One person
 router.route('/:id')
   .get(getStaffById)
   .put(updateStaff)

@@ -7,7 +7,6 @@ const {
   User, Staff, request, login, latestCode, reset, mounts, mail, disconnected,
 } = require('./helpers/testApp');
 const jwt = require('jsonwebtoken'); // the stand-in, through the test loader
-const { onlyAdmin } = require('../middleware/adminMiddleware');
 const Product = require('../models/Product');
 const Order = require('../models/Order');
 const realSockets = require('../services/socketService.js');
@@ -300,8 +299,8 @@ describe('On Leave', () => {
     for (const [url, { layers }] of Object.entries(mounts)) {
       let routerGuarded = false;
       for (const { method, path, handlers } of layers) {
-        if (!method) { routerGuarded ||= handlers.includes(onlyAdmin); continue; }
-        if (!routerGuarded && !handlers.includes(onlyAdmin)) continue;
+        if (!method) { routerGuarded ||= handlers.some((h) => h.operational); continue; }
+        if (!routerGuarded && !handlers.some((h) => h.operational)) continue;
         assert.equal((await send(method, url, path, token)).status, 403, `${method} ${url}${path}`);
         checked += 1;
       }

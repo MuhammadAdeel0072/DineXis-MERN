@@ -13,7 +13,7 @@ const readSettings = asyncHandler(async (req, res) => {
 // @route   PUT /api/settings
 // @access  Private/Admin
 const changeSettings = asyncHandler(async (req, res) => {
-  await updateSettings(req.body);
+  await updateSettings(req.body, req.user);
   emitEvent(null, 'adminAction', { type: 'settingsUpdate' });
   res.json(await getSettings());
 });

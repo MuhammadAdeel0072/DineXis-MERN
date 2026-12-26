@@ -1,4 +1,5 @@
 const asyncHandler = require('express-async-handler');
+const { permissionsOf } = require('../services/permissions');
 const crypto = require('crypto');
 
 // Cryptographically secure 6-digit OTP (Math.random is predictable).
@@ -176,6 +177,8 @@ const verifyOTP = asyncHandler(async (req, res) => {
     phone: user.phone,
     email: user.email,
     role: user.role,
+
+    permissions: permissionsOf(user),
     avatar: user.avatar,
     favorites: user.favorites,
     addresses: user.addresses,
@@ -253,6 +256,8 @@ const registerUser = asyncHandler(async (req, res, next) => {
         email: user.email,
         phone: user.phone,
         role: user.role,
+
+        permissions: permissionsOf(user),
         favorites: user.favorites,
         addresses: user.addresses,
         loyaltyPoints: user.loyaltyPoints,
@@ -328,6 +333,8 @@ isPasswordValid = await bcrypt.compare(password, user.password);
       phone: user.phone,
       phoneNumber: user.phoneNumber,
       role: user.role,
+
+      permissions: permissionsOf(user),
       avatar: user.avatar,
       favorites: user.favorites,
       addresses: user.addresses,
@@ -349,7 +356,7 @@ const getUserProfile = asyncHandler(async (req, res, next) => {
   const user = await User.findById(req.user._id).select('-password -resetPasswordOTP -resetPasswordExpires -resetPasswordAttempts').lean();
 
   if (user) {
-    res.json(user);
+    res.json({ ...user, permissions: permissionsOf(user) });
   } else {
     res.status(404);
     throw new Error('User not found');
@@ -743,6 +750,8 @@ const setupStaffPassword = asyncHandler(async (req, res) => {
     lastName: user.lastName,
     email: user.email,
     role: user.role,
+
+    permissions: permissionsOf(user),
     token
   });
 });

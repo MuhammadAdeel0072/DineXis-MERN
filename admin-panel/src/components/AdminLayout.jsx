@@ -5,10 +5,14 @@ import NotificationTray from './NotificationTray';
 import { socket } from '../services/api';
 import { useEffect, useRef, useState } from 'react';
 import { Menu as MenuIcon } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 const AdminLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const toggleRef = useRef(null);
+  const { user } = useAuth();
+  const name = [user?.firstName, user?.lastName].filter(Boolean).join(' ') || user?.email || '';
+  const role = { admin: 'Owner', manager: 'Manager', cashier: 'Cashier' }[user?.role] || '';
 
   useEffect(() => {
     socket.emit('joinAdmin');
@@ -54,15 +58,15 @@ const AdminLayout = () => {
           <div className="h-8 w-px bg-white/10 hidden min-[400px]:block" aria-hidden="true" />
           <div className="flex items-center gap-3">
             <div className="text-right hidden sm:block">
-              <p className="text-[10px] font-black uppercase tracking-widest text-gold leading-none pb-1">Operational Mode</p>
-              <p className="text-xs font-bold text-soft-white/60">Executive Admin</p>
+              <p className="text-[10px] font-black uppercase tracking-widest text-gold leading-none pb-1">{role}</p>
+              <p className="text-xs font-bold text-soft-white/60">{name}</p>
             </div>
             <div
               className="w-10 h-10 shrink-0 rounded-full border-2 border-gold/30 bg-gold/10 flex items-center justify-center font-serif italic font-bold text-gold"
               role="img"
-              aria-label="Signed in as Executive Admin"
+              aria-label={`Signed in as ${name}`}
             >
-              AK
+              {name.charAt(0).toUpperCase()}
             </div>
           </div>
         </div>

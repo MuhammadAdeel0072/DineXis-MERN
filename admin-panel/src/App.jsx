@@ -15,6 +15,8 @@ import MealSchedule from './pages/MealSchedule';
 import SubscriptionManagement from './pages/SubscriptionManagement';
 import Settings from './pages/Settings';
 import Stock from './pages/Stock';
+import Activity from './pages/Activity';
+import { mayOpen } from './utils/pageAccess';
 import Login from './pages/Login';
 import StaffSetup from './pages/StaffSetup';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -34,6 +36,12 @@ const ProtectedRoute = ({ children }) => {
   return children;
 };
 
+// Managers and cashiers start at orders; the dashboard shows the owner's figures.
+const Page = ({ path, children }) => {
+  const { can } = useAuth();
+  return mayOpen(can, path) ? children : <Navigate to="/orders" replace />;
+};
+
 function App() {
   return (
     <ErrorBoundary>
@@ -49,19 +57,20 @@ function App() {
                 <AdminLayout />
               </ProtectedRoute>
             }>
-              <Route index element={<Dashboard />} />
-              <Route path="/menu" element={<MenuManagement />} />
-              <Route path="/deals" element={<DealManagement />} />
-              <Route path="/orders" element={<OrderManagement />} />
-              <Route path="/schedule" element={<MealSchedule />} />
-              <Route path="/reservations" element={<ReservationManagement />} />
-              <Route path="/payments" element={<PaymentManagement />} />
-              <Route path="/staff" element={<StaffManagement />} />
-              <Route path="/users" element={<UserManagement />} />
-              <Route path="/reports" element={<ReportManagement />} />
-              <Route path="/stock" element={<Stock />} />
-              <Route path="/settings" element={<Settings />} />
-              <Route path="/subscriptions" element={<SubscriptionManagement />} />
+              <Route index element={<Page path="/"><Dashboard /></Page>} />
+              <Route path="/menu" element={<Page path="/menu"><MenuManagement /></Page>} />
+              <Route path="/deals" element={<Page path="/deals"><DealManagement /></Page>} />
+              <Route path="/orders" element={<Page path="/orders"><OrderManagement /></Page>} />
+              <Route path="/schedule" element={<Page path="/schedule"><MealSchedule /></Page>} />
+              <Route path="/reservations" element={<Page path="/reservations"><ReservationManagement /></Page>} />
+              <Route path="/payments" element={<Page path="/payments"><PaymentManagement /></Page>} />
+              <Route path="/staff" element={<Page path="/staff"><StaffManagement /></Page>} />
+              <Route path="/users" element={<Page path="/users"><UserManagement /></Page>} />
+              <Route path="/reports" element={<Page path="/reports"><ReportManagement /></Page>} />
+              <Route path="/stock" element={<Page path="/stock"><Stock /></Page>} />
+              <Route path="/activity" element={<Page path="/activity"><Activity /></Page>} />
+              <Route path="/settings" element={<Page path="/settings"><Settings /></Page>} />
+              <Route path="/subscriptions" element={<Page path="/subscriptions"><SubscriptionManagement /></Page>} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" />} />

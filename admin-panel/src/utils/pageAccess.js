@@ -1,0 +1,13 @@
+// The permission each page needs. Pages not listed are for the owner only.
+// The server checks every request again.
+export const PAGE_PERMISSION = {
+  '/orders': 'orders.view',
+  '/payments': 'payments.view',
+  '/menu': 'menu.manage',
+  '/stock': 'stock.manage',
+  '/staff': 'staff.invite',
+  '/reports': 'reports.sales',
+  '/activity': 'audit.view',
+};
+
+export const mayOpen = (can, path) => can(PAGE_PERMISSION[path] || 'owner');

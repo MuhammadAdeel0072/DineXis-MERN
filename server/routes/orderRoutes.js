@@ -14,12 +14,12 @@ const {
   reorderItems
 } = require('../controllers/orderController');
 const { protect, requirePermission } = require('../middleware/authMiddleware');
-const { admin } = require('../middleware/adminMiddleware');
+const { admin, adminOr } = require('../middleware/adminMiddleware');
 const { isChef } = require('../middleware/chefMiddleware');
 
 router.route('/')
   .post(protect, addOrderItems)
-  .get(protect, admin, getOrders);
+  .get(protect, adminOr('orders.view'), getOrders);
 
 // Reorder routes (MUST be before /:id catch-all)
 router.route('/user-history')
@@ -43,7 +43,7 @@ router.route('/:id/pay')
   .put(protect, admin, updateOrderToPaid);
 
 router.route('/:id/status')
-  .put(protect, admin, updateOrderStatus);
+  .put(protect, adminOr('orders.view'), updateOrderStatus);
 
 // Customers may cancel their own order before the restaurant starts it.
 router.route('/:id/cancel')

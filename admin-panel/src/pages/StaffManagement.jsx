@@ -2,6 +2,7 @@ import React, { useState, useEffect, useId } from 'react';
 import api, { socket } from '../services/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
+import { useAuth } from '../context/AuthContext';
 import {
   Users, UserPlus, ClipboardList, DollarSign, TrendingUp, Clock, BarChart3,
   Search, Filter, ChevronLeft, ChevronRight, Edit3, Trash2, Eye, X,
@@ -22,6 +23,8 @@ const STATUSES = ['Active', 'Inactive', 'On Leave'];
 const SHIFTS = ['Morning', 'Evening', 'Night', 'Off'];
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const ATTENDANCE_STATUSES = ['Present', 'Absent', 'Late'];
+
+const LOGIN_TEXT = { active: 'Can sign in', invited: 'Invited', none: 'No sign-in' };
 
 const TABS = [
   { id: 'dashboard', label: 'Analytics', icon: BarChart3 },
@@ -48,7 +51,9 @@ const itemVariants = {
 // MAIN COMPONENT
 // ═══════════════════════════════════════════
 const StaffManagement = () => {
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const { can } = useAuth();
+  const isOwner = can('owner');
+  const [activeTab, setActiveTab] = useState(isOwner ? 'dashboard' : 'list');
   const [staffList, setStaffList] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -96,6 +101,7 @@ const StaffManagement = () => {
 
   // ── Fetch dashboard stats ──
   const fetchStats = async () => {
+    if (!isOwner) return;
     try {
       const { data } = await api.get('/staff/dashboard/stats');
       setStats(data);
@@ -130,6 +136,22 @@ const StaffManagement = () => {
       socket.off('staffStatusChange', handleUpdate);
     };
   }, []);
+
+  // ── Send or resend a sign-in invitation ──
+  const handleInvite = async (member) => {
+    if (actionBusy) return;
+    setActionBusy(true);
+    try {
+      const { data } = await api.post(`/staff/${member._id}/invite`);
+      if (data.emailSent) toast.success(`Invitation sent to ${member.email}`);
+      else toast.error(data.message);
+      fetchStaff();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'The invitation could not be sent');
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
   // ── Delete handler ──
   const handleDelete = async () => {
@@ -198,7 +220,7 @@ const StaffManagement = () => {
       )}
 
       <motion.div variants={itemVariants} role="tablist" aria-label="Staff management sections" className="flex flex-wrap gap-2">
-        {TABS.map(tab => (
+        {TABS.filter(tab => isOwner || ['list', 'add'].includes(tab.id)).map(tab => (
           <button
             key={tab.id}
             type="button"
@@ -236,10 +258,10 @@ const StaffManagement = () => {
               onView={s => { setSelectedStaff(s); setShowModal('view'); }}
               onEdit={s => { setSelectedStaff(s); setEditForm({ name: s.name, email: s.email, phone: s.phone, role: s.role, status: s.status }); setShowModal('edit'); }}
               onDelete={s => { setSelectedStaff(s); setShowModal('delete'); }}
-              fetchAllStaff={fetchAllStaff}
+              fetchAllStaff={fetchAllStaff} isOwner={isOwner} onInvite={handleInvite} busy={actionBusy}
             />
           )}
-          {activeTab === 'add' && <AddStaffTab onSuccess={() => { fetchStaff(); fetchStats(); setActiveTab('list'); }} />}
+          {activeTab === 'add' && <AddStaffTab isOwner={isOwner} onSuccess={() => { fetchStaff(); fetchStats(); setActiveTab('list'); }} />}
           {activeTab === 'attendance' && <AttendanceTab fetchAllStaff={fetchAllStaff} />}
           {activeTab === 'salaries' && <SalariesTab fetchAllStaff={fetchAllStaff} />}
           {activeTab === 'performance' && <PerformanceTab fetchAllStaff={fetchAllStaff} />}
@@ -285,9 +307,9 @@ const StaffManagement = () => {
                     <InfoRow icon={Briefcase} label="Role" value={selectedStaff.role} />
                     <InfoRow icon={Mail} label="Email" value={selectedStaff.email} />
                     <InfoRow icon={Phone} label="Phone" value={selectedStaff.phone} />
-                    <InfoRow icon={DollarSign} label="Base Salary" value={`Rs. ${selectedStaff.salary?.base?.toLocaleString()}`} />
+                    {isOwner && <InfoRow icon={DollarSign} label="Base Salary" value={`Rs. ${selectedStaff.salary?.base?.toLocaleString()}`} />}
                     <InfoRow icon={Calendar} label="Joined" value={new Date(selectedStaff.joiningDate).toLocaleDateString('en-PK', { year: 'numeric', month: 'long', day: 'numeric' })} />
-                    <InfoRow icon={Star} label="Rating" value={`${selectedStaff.performance?.rating || 0} / 5`} />
+                    {isOwner && <InfoRow icon={Star} label="Rating" value={`${selectedStaff.performance?.rating || 0} / 5`} />}
                   </div>
                 </>
               )}
@@ -499,7 +521,7 @@ const DashboardTab = ({ stats }) => {
 // ═══════════════════════════════════════════
 // TAB 2: STAFF LIST
 // ═══════════════════════════════════════════
-const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, statusFilter, setStatusFilter, page, setPage, totalPages, limit, setLimit, totalRecords, onView, onEdit, onDelete, fetchAllStaff }) => {
+const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, statusFilter, setStatusFilter, page, setPage, totalPages, limit, setLimit, totalRecords, onView, onEdit, onDelete, fetchAllStaff, isOwner, onInvite, busy }) => {
   const [exporting, setExporting] = useState(false);
 
   const handleExport = async (type) => {
@@ -522,13 +544,13 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
         filename: `Staff_List_${new Date().toISOString().split('T')[0]}`,
         title: 'Staff Directory Report',
         subtitle: `Filtered by: Role(${roleFilter}), Status(${statusFilter}), Search("${search || 'None'}")`,
-        columns: ['Name', 'Email', 'Role', 'Status', 'Salary', 'Joined'],
+        columns: ['Name', 'Email', 'Role', 'Status', ...(isOwner ? ['Salary'] : []), 'Joined'],
         data: filtered.map(s => [
           s.name,
           s.email,
           s.role,
           s.status,
-          `Rs. ${s.salary?.base?.toLocaleString()}`,
+          ...(isOwner ? [`Rs. ${s.salary?.base?.toLocaleString()}`] : []),
           new Date(s.joiningDate).toLocaleDateString()
         ])
       });
@@ -542,7 +564,7 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
           Phone: s.phone,
           Role: s.role,
           Status: s.status,
-          Salary: s.salary?.base,
+          ...(isOwner && { Salary: s.salary?.base }),
           Joined: new Date(s.joiningDate).toLocaleDateString()
         }))
       });
@@ -623,7 +645,7 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
                 <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold rounded-tl-2xl">Name</th>
                 <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Role</th>
                 <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Status</th>
-                <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Salary</th>
+                <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">{isOwner ? 'Salary' : 'Sign-in'}</th>
                 <th className="text-right py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold rounded-tr-2xl">Actions</th>
               </tr>
             </thead>
@@ -646,12 +668,15 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
                     </td>
                     <td className="py-4 px-4 sm:px-5 text-soft-white/70 break-words">{s.role}</td>
                     <td className="py-4 px-5"><StatusBadge status={s.status} /></td>
-                    <td className="py-4 px-4 sm:px-5 text-soft-white/70 font-semibold whitespace-nowrap">Rs. {s.salary?.base?.toLocaleString()}</td>
+                    <td className="py-4 px-4 sm:px-5 text-soft-white/70 font-semibold whitespace-nowrap">{isOwner ? `Rs. ${s.salary?.base?.toLocaleString()}` : LOGIN_TEXT[s.login]}</td>
                     <td className="py-4 px-5">
                       <div className="flex items-center justify-end gap-1">
+                        {s.login !== 'active' && s.role !== 'Waiter' && s.status !== 'Inactive' && (isOwner || !['Manager', 'Admin'].includes(s.role)) && (
+                          <button type="button" disabled={busy} onClick={() => onInvite(s)} className="dx-btn-ghost text-xs whitespace-nowrap">{s.login === 'invited' ? 'Invite again' : 'Invite'}</button>
+                        )}
                         <button type="button" onClick={() => onView(s)} aria-label={`View profile of ${s.name}`} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg transition-colors" title="View Profile"><Eye className="w-4 h-4 text-soft-white/40 hover:text-gold" aria-hidden="true" /></button>
-                        <button type="button" onClick={() => onEdit(s)} aria-label={`Edit ${s.name}`} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg transition-colors" title="Edit"><Edit3 className="w-4 h-4 text-soft-white/40 hover:text-info" aria-hidden="true" /></button>
-                        <button type="button" onClick={() => onDelete(s)} aria-label={`Remove ${s.name}`} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg transition-colors" title="Remove"><Trash2 className="w-4 h-4 text-soft-white/40 hover:text-crimson" aria-hidden="true" /></button>
+                        {isOwner && <button type="button" onClick={() => onEdit(s)} aria-label={`Edit ${s.name}`} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg transition-colors" title="Edit"><Edit3 className="w-4 h-4 text-soft-white/40 hover:text-info" aria-hidden="true" /></button>}
+                        {isOwner && <button type="button" onClick={() => onDelete(s)} aria-label={`Remove ${s.name}`} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg transition-colors" title="Remove"><Trash2 className="w-4 h-4 text-soft-white/40 hover:text-crimson" aria-hidden="true" /></button>}
                       </div>
                     </td>
                   </tr>
@@ -740,7 +765,7 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
 // ═══════════════════════════════════════════
 // TAB 3: ADD STAFF
 // ═══════════════════════════════════════════
-const AddStaffTab = ({ onSuccess }) => {
+const AddStaffTab = ({ onSuccess, isOwner }) => {
   const [form, setForm] = useState({ name: '', email: '', phone: '', role: '', salary: '', shift: '', joiningDate: '', status: 'Active' });
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -752,7 +777,7 @@ const AddStaffTab = ({ onSuccess }) => {
     else if (!/\S+@\S+\.\S+/.test(form.email)) e.email = 'Invalid email format';
     if (!form.phone.trim()) e.phone = 'Phone is required';
     if (!form.role) e.role = 'Please select a role';
-    if (!form.salary || isNaN(form.salary) || Number(form.salary) <= 0) e.salary = 'Enter a valid salary amount';
+    if (isOwner && (!form.salary || isNaN(form.salary) || Number(form.salary) <= 0)) e.salary = 'Enter a valid salary amount';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -766,16 +791,16 @@ const AddStaffTab = ({ onSuccess }) => {
         email: form.email.trim(),
         phone: form.phone.trim(),
         role: form.role,
-        salary: Number(form.salary),
+        ...(isOwner && { salary: Number(form.salary) }),
         status: form.status,
         joiningDate: form.joiningDate || new Date().toISOString(),
         shifts: form.shift ? DAYS.map(d => ({ day: d, shift: form.shift })) : []
       });
       
       if (data.requiresOnboarding) {
-        toast.success('Staff created. OTP sent to their phone/email for setup.', { duration: 6000, icon: '📩' });
+        toast(data.message, { duration: 6000 });
       } else {
-        toast.success('Existing account linked successfully!', { icon: '🔗' });
+        toast.success(data.message);
       }
       onSuccess();
     } catch (err) {
@@ -785,7 +810,7 @@ const AddStaffTab = ({ onSuccess }) => {
     }
   };
 
-  const isValid = form.name && form.email && form.phone && form.role && form.salary;
+  const isValid = form.name && form.email && form.phone && form.role && (form.salary || !isOwner);
 
   return (
     <motion.div variants={containerVariants} initial="hidden" animate="visible" className="max-w-xl mx-auto">
@@ -809,10 +834,10 @@ const AddStaffTab = ({ onSuccess }) => {
         <div className="mb-6">
           <p className="text-[10px] font-bold uppercase tracking-widest text-soft-white/30 mb-4">Employment Details</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <SelectField label="Role" value={form.role} onChange={v => setForm(p => ({ ...p, role: v }))} options={ROLES} error={errors.role} icon={Briefcase} />
-            <FormField label="Monthly Salary (Rs.)" value={form.salary} onChange={v => setForm(p => ({ ...p, salary: v }))} placeholder="e.g. 25000" type="number" error={errors.salary} />
+            <SelectField label="Role" value={form.role} onChange={v => setForm(p => ({ ...p, role: v }))} options={isOwner ? ROLES : ROLES.filter(r => !['Manager', 'Admin'].includes(r))} error={errors.role} icon={Briefcase} />
+            {isOwner && <FormField label="Monthly Salary (Rs.)" value={form.salary} onChange={v => setForm(p => ({ ...p, salary: v }))} placeholder="e.g. 25000" type="number" error={errors.salary} />}
             <SelectField label="Default Shift" value={form.shift} onChange={v => setForm(p => ({ ...p, shift: v }))} options={SHIFTS.filter(s => s !== 'Off')} icon={Clock} />
-            <SelectField label="Status" value={form.status} onChange={v => setForm(p => ({ ...p, status: v }))} options={STATUSES} icon={Activity} />
+            {isOwner && <SelectField label="Status" value={form.status} onChange={v => setForm(p => ({ ...p, status: v }))} options={STATUSES} icon={Activity} />}
           </div>
         </div>
 
