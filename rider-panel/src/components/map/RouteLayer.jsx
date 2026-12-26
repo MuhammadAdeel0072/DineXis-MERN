@@ -1,4 +1,3 @@
-import React from 'react';
 import { Polyline } from 'react-leaflet';
 
 const RouteLayer = ({ coordinates }) => {

@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import api, { socket } from '../services/api';
-import { ShoppingBag, DollarSign, Users, TrendingUp, Calendar, Pause, AlertCircle } from 'lucide-react';
+import { ShoppingBag, DollarSign, Users, Calendar, Pause, AlertCircle } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { BrandLogo } from '../components/BrandingUtils';
 

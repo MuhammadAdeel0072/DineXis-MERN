@@ -5,7 +5,7 @@ import NotificationTray from './NotificationTray';
 import { socket } from '../services/api';
 import { useEffect, useRef, useState } from 'react';
 import { Menu as MenuIcon } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 
 const AdminLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);

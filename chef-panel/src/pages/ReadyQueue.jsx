@@ -1,6 +1,6 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { useOrderContext } from "../context/OrderContext";
+import { useOrderContext } from "../hooks/useOrderContext";
 import { dispatchOrder } from "../services/api";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -8,7 +8,8 @@ import {
     ChefHat,
     AlertCircle
 } from "lucide-react";
-import OrderCard, { orderTypeLabel } from "../components/OrderCard";
+import OrderCard from "../components/OrderCard";
+import { orderTypeLabel } from "../utils/orderType";
 import ConfirmDialog from "../components/ConfirmDialog";
 
 const ReadyQueue = () => {

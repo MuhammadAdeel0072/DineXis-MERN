@@ -1,10 +1,9 @@
-import { useContext } from 'react';
-import { RiderContext } from '../context/RiderContext';
+import { createContext, useContext } from 'react';
+
+export const RiderContext = createContext();
 
 export const useRider = () => {
     const context = useContext(RiderContext);
-    if (context === undefined) {
-        throw new Error('useRider must be used within a RiderProvider');
-    }
+    if (!context) throw new Error('useRider must be used within a RiderProvider');
     return context;
 };

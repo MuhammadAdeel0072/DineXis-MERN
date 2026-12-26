@@ -1,4 +1,5 @@
-import React, { createContext, useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { RiderContext } from '../hooks/useRider';
 import { 
     getMyOrders, 
     getRiderStats, 
@@ -16,8 +17,6 @@ import {
 import socket, { joinRiders } from '../services/socket';
 import { useAuth } from '../hooks/useAuth';
 import toast from 'react-hot-toast';
-
-export const RiderContext = createContext();
 
 // --- Optimization Helpers ---
 const calculateDistance = (lat1, lon1, lat2, lon2) => {
@@ -96,7 +95,6 @@ const GEO_OPTIONS_WATCH = {
 
 export const RiderProvider = ({ children }) => {
     const { user } = useAuth();
-    const [availableOrders, setAvailableOrders] = useState([]);
     const [nearbyOrders, setNearbyOrders] = useState([]);
     const [myOrders, setMyOrders] = useState([]);
     const [stats, setStats] = useState(null);
@@ -338,7 +336,7 @@ export const RiderProvider = ({ children }) => {
     };
 
     const value = {
-        availableOrders: nearbyOrders.length > 0 ? nearbyOrders : availableOrders,
+        availableOrders: nearbyOrders,
         myOrders,
         stats,
         loading,

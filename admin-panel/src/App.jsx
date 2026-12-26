@@ -1,4 +1,3 @@
-import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import ErrorBoundary from './components/ErrorBoundary';
 import AdminLayout from './components/AdminLayout';
@@ -22,7 +21,8 @@ import Riders from './pages/Riders';
 import { mayOpen } from './utils/pageAccess';
 import Login from './pages/Login';
 import StaffSetup from './pages/StaffSetup';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider } from './context/AuthContext';
+import { useAuth } from './hooks/useAuth';
 import { Toaster } from 'react-hot-toast';
 
 const ProtectedRoute = ({ children }) => {

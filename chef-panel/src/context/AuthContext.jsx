@@ -1,9 +1,8 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
+import { AuthContext } from '../hooks/useAuth';
 import api from '../services/api';
 import socket from '../services/socket';
 import toast from 'react-hot-toast';
-
-const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(() => {
@@ -56,12 +55,8 @@ export const AuthProvider = ({ children }) => {
     };
 
     useEffect(() => {
-        const token = localStorage.getItem('dinexis_token');
-        if (token) {
-            fetchProfile();
-        } else {
-            setIsLoaded(true);
-        }
+        // Without a token there is nothing to load, and isLoaded is already true.
+        if (localStorage.getItem('dinexis_token')) fetchProfile();
     }, []);
 
     return (
@@ -71,4 +66,3 @@ export const AuthProvider = ({ children }) => {
     );
 };
 
-export const useAuth = () => useContext(AuthContext);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import api, { socket } from '../services/api';
 import toast from 'react-hot-toast';
 import {

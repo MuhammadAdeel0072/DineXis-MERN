@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useCart } from '../context/CartContext';
+import { useState } from 'react';
+import { useCart } from '../hooks/useCart';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Trash2, Plus, Minus, ArrowLeft, ShoppingBag, CheckCircle } from 'lucide-react';

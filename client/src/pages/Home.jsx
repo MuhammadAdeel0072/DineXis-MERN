@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, Coffee, Utensils, Pizza, Cake, RotateCcw, Loader2 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { ArrowRight, Pizza, RotateCcw, Loader2 } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
 import { getUserOrderHistory } from '../services/orderService';
 import useReorder from '../hooks/useReorder';
 import { useState, useEffect } from 'react';

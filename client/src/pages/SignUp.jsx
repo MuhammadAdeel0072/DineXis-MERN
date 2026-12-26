@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Loader2, ArrowRight, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 
 /**
  * NOTE: this page is not currently linked from the router (customers sign

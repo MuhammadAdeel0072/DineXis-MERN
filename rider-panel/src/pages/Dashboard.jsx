@@ -1,11 +1,9 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
     LayoutDashboard,
     ShoppingBag,
-    CheckCircle,
     AlertCircle,
     Zap,
-    PlusCircle,
     Target,
     Trophy
 } from 'lucide-react';

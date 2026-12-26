@@ -3,7 +3,7 @@ import api, { socket } from '../services/api';
 import toast from 'react-hot-toast';
 import { Clock, Truck, PackageCheck, ChefHat, AlertCircle, Search } from 'lucide-react';
 import Dialog from '../components/Dialog';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import Pager from '../components/Pager';
 import OrderDetails from '../components/OrderDetails';
 import { RiderDialog, FailureDialog } from '../components/DeliveryDialogs';

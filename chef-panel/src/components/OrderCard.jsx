@@ -9,14 +9,8 @@ import {
 import { updateItemStatus } from '../services/api';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { useOrderContext } from '../context/OrderContext';
-
-// Orders from before order types existed say "dine-in" but were deliveries.
-export const orderTypeLabel = (order) => {
-    if (order.orderType === 'pickup') return 'Pickup';
-    if (order.orderType === 'dine-in' && order.source === 'counter') return order.tableLabel ? `Table ${order.tableLabel}` : 'Dine-in';
-    return 'Delivery';
-};
+import { useOrderContext } from '../hooks/useOrderContext';
+import { orderTypeLabel } from '../utils/orderType';
 
 const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdating, children }) => {
     const [elapsed, setElapsed] = useState(0);

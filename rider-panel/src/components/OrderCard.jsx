@@ -1,9 +1,7 @@
-import React from 'react';
 import {
     User,
     MapPin,
     Navigation,
-    ChevronRight,
     CheckCircle2,
     Truck,
     PackageCheck,

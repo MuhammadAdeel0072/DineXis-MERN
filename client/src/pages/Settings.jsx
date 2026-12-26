@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import { User, Camera, X, AlertTriangle, Shield, Zap, Wallet, Loader2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import apiClient from '../services/apiClient';

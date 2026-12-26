@@ -1,8 +1,7 @@
-import React, { createContext, useReducer, useContext, useEffect } from 'react';
-import { useProfile } from './AuthContext';
+import { useReducer, useEffect } from 'react';
+import { CartContext } from '../hooks/useCart';
+import { useProfile } from '../hooks/useAuth';
 import apiClient from '../services/apiClient';
-
-const CartContext = createContext();
 
 const cartReducer = (state, action) => {
   switch (action.type) {
@@ -12,7 +11,7 @@ const cartReducer = (state, action) => {
         cartItems: action.payload,
         loading: false
       };
-    case 'ADD_TO_CART':
+    case 'ADD_TO_CART': {
       const item = action.payload;
       const existItem = state.cartItems.find((x) => 
         x.product === item.product && 
@@ -33,6 +32,7 @@ const cartReducer = (state, action) => {
           cartItems: [...state.cartItems, item],
         };
       }
+    }
     case 'REMOVE_FROM_CART':
       return {
         ...state,
@@ -111,4 +111,3 @@ export const CartProvider = ({ children }) => {
   );
 };
 
-export const useCart = () => useContext(CartContext);

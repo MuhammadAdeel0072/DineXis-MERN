@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { User, Phone, Mail, Shield, LogOut, Camera, Lock, CheckCircle, Edit2, Check, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';

@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useCart } from '../context/CartContext';
-import { useAuth } from '../context/AuthContext';
+import { useState, useEffect, useRef } from 'react';
+import { useCart } from '../hooks/useCart';
+import { useAuth } from '../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
 import { createOrder } from '../services/orderService';
 import { getPaymentConfig } from '../services/paymentService';

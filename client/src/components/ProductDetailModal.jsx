@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { X, ShoppingCart, Plus, Minus, Check } from 'lucide-react';
-import { useCart } from '../context/CartContext';
+import { useCart } from '../hooks/useCart';
 import toast from 'react-hot-toast';
 import { isSoldOut } from '../utils/soldOut';
 

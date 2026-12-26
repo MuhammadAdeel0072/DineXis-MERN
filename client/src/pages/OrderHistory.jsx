@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { getMyOrders } from '../services/orderService';
 import { Link } from 'react-router-dom';
 import { ShoppingBag, Clock, ChevronRight, Package, RotateCcw, Loader2 } from 'lucide-react';
-import { useSocket } from '../context/SocketContext';
+import { useSocket } from '../hooks/useSocket';
 import OrderDetailModal from '../components/OrderDetailModal';
 import { statusLabel } from '../utils/statusLabel';
 import useReorder from '../hooks/useReorder';

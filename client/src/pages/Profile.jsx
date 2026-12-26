@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import {
     User, MapPin, Bell, Shield, LogOut, Camera, CheckCircle, ChevronRight,
     Loader2, Save, Trash2, Lock, X, Calendar, Clock, ShoppingBag, Plus,

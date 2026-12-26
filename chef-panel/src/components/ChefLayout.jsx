@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Outlet, NavLink } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import { Menu as MenuIcon, Clock, LayoutDashboard, Utensils, CheckCircle, Bell, Settings } from "lucide-react";
-import { useAlertContext } from "../context/AlertContext";
+import { useAlertContext } from "../hooks/useAlertContext";
 import { joinKitchen } from "../services/socket";
 import NotificationTray from "./NotificationTray";
 import ThemeToggle from "./ThemeToggle";

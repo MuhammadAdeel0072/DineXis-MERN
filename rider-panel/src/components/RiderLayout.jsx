@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Outlet, NavLink } from 'react-router-dom';
 import {
     LayoutDashboard,
@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useTranslation } from 'react-i18next';
-import { BrandLogo, typographyClasses } from './BrandingUtils';
+import { BrandLogo } from './BrandingUtils';
+import { typographyClasses } from '../utils/typographyClasses';
 import ThemeToggle from './ThemeToggle';
 
 const RiderLayout = () => {

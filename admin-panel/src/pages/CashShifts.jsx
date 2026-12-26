@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import api from '../services/api';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import Dialog from '../components/Dialog';
 import Pager from '../components/Pager';
 import { errorText, orderName, rupees } from '../utils/orderText';

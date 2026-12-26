@@ -1,9 +1,8 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { useProfile } from './AuthContext';
+import { useEffect, useState } from 'react';
+import { SocketContext } from '../hooks/useSocket';
+import { useProfile } from '../hooks/useAuth';
 import socket, { connectSocket, disconnectSocket, subscribeToOrderUpdates, unsubscribeFromOrderUpdates, subscribeToAdminActions, unsubscribeFromAdminActions } from '../services/socketService';
 import toast from 'react-hot-toast';
-
-const SocketContext = createContext();
 
 export const SocketProvider = ({ children }) => {
   const { profile, isSignedIn } = useProfile();
@@ -61,4 +60,3 @@ export const SocketProvider = ({ children }) => {
   );
 };
 
-export const useSocket = () => useContext(SocketContext);

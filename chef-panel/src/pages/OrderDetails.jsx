@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import api from "../services/api";
-import { orderTypeLabel } from "../components/OrderCard";
+import { orderTypeLabel } from "../utils/orderType";
 import { ArrowLeft, Clock, User, CreditCard, AlertTriangle, RefreshCw } from "lucide-react";
 
 // Server order statuses (server/models/Order.js) in plain kitchen language.

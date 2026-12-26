@@ -1,4 +1,3 @@
-import React from 'react';
 
 /**
  * Shared admin button. Keeps its label visible while loading (with a

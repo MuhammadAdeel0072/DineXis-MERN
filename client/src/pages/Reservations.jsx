@@ -1,12 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { createReservation, getMyReservations } from '../services/reservationService';
 import { getPaymentConfig } from '../services/paymentService';
-import { Calendar, Clock, Users, Phone, CheckCircle, Loader2, AlertCircle, Smartphone, Landmark, ExternalLink, HelpCircle, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Calendar, Clock, Users, Phone, CheckCircle, Loader2, AlertCircle, Landmark, ChevronRight, ChevronLeft } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useSocket } from '../context/SocketContext';
-
-const PAYMENT_ACCOUNT = import.meta.env.VITE_PAYMENT_ACCOUNT || '0312-3456789';
+import { useSocket } from '../hooks/useSocket';
 
 const Reservations = () => {
     const [reservations, setReservations] = useState([]);

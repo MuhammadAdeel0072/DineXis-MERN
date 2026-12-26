@@ -1,11 +1,10 @@
-import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import socket, { joinKitchen } from "../services/socket";
 import api from "../services/api";
-import { useAuth } from "./AuthContext";
-import { useAlertContext } from "./AlertContext";
+import { useAuth } from "../hooks/useAuth";
+import { useAlertContext } from "../hooks/useAlertContext";
+import { OrderContext } from "../hooks/useOrderContext";
 import soundService from "../services/soundService";
-
-const OrderContext = createContext();
 
 const REFRESH_MS = 10000; // live updates may be unavailable, so always ask too
 const RING_MS = 5000;
@@ -30,14 +29,6 @@ const readSettings = () => {
     } catch {
         return { sound: true, notifications: true };
     }
-};
-
-export const useOrderContext = () => {
-    const context = useContext(OrderContext);
-    if (!context) {
-        throw new Error("useOrderContext must be used within an OrderProvider");
-    }
-    return context;
 };
 
 export const OrderProvider = ({ children }) => {

@@ -11,7 +11,8 @@ import Login from "./pages/Login";
 import StaffSetup from "./pages/StaffSetup";
 
 import { AlertProvider } from "./context/AlertContext";
-import { AuthProvider, useAuth } from "./context/AuthContext";
+import { AuthProvider } from "./context/AuthContext";
+import { useAuth } from "./hooks/useAuth";
 import { OrderProvider } from "./context/OrderContext";
 import { Toaster } from "react-hot-toast";
 

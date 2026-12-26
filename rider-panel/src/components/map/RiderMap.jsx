@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import { useEffect, useState, useRef, useMemo } from 'react';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { AlertTriangle, MapPin, RefreshCw } from 'lucide-react';
@@ -54,12 +54,12 @@ const MapResizer = () => {
 };
 
 const RiderMap = ({ order, riderLoc, allOrders = [] }) => {
-    const [route, setRoute] = useState(null);
-    const [routeFailed, setRouteFailed] = useState(false);
+    const [found, setFound] = useState(null); // the last route that loaded
+    const [failedKey, setFailedKey] = useState(null);
+    const [routeRetry, setRouteRetry] = useState(0);
     const [tilesFailed, setTilesFailed] = useState(false);
     const [tileRetry, setTileRetry] = useState(0);
     const [centerTrigger, setCenterTrigger] = useState(0);
-    const lastRecalcLoc = useRef(null);
 
     // The order being viewed may not be in myOrders yet (e.g. ready queue);
     // include it so its destination is not missing from the map.
@@ -72,48 +72,39 @@ const RiderMap = ({ order, riderLoc, allOrders = [] }) => {
         return active;
     }, [allOrders, order]);
 
-    const getRoutePoints = useCallback(() => {
-        if (!riderLoc) return [];
-        const points = [{ lat: riderLoc.lat, lng: riderLoc.lng }];
-        const needsPickup = activeOrders.some((o) => o.status === 'ACCEPTED');
-        if (needsPickup) points.push(RESTAURANT_LOC);
-        activeOrders.forEach((o) => {
-            if (o.shippingAddress?.lat && o.shippingAddress?.lng) {
-                points.push({ lat: o.shippingAddress.lat, lng: o.shippingAddress.lng });
-            }
+    // The route starts from where the rider was when it was last worked out. It
+    // is asked for again after moving about 200 metres, not at every GPS reading.
+    const [origin, setOrigin] = useState(riderLoc);
+    const moved = riderLoc && (!origin || Math.hypot(riderLoc.lat - origin.lat, riderLoc.lng - origin.lng) > 0.002);
+    if (moved) setOrigin(riderLoc);
+
+    const points = useMemo(() => {
+        if (!origin) return [];
+        const stops = activeOrders.map((o) => o.shippingAddress).filter((a) => a?.lat && a?.lng);
+        return [
+            { lat: origin.lat, lng: origin.lng },
+            ...(activeOrders.some((o) => o.status === 'ACCEPTED') ? [RESTAURANT_LOC] : []),
+            ...stops.map(({ lat, lng }) => ({ lat, lng })),
+        ];
+    }, [origin, activeOrders]);
+    // Orders are reloaded often: ask again only when the stops really changed.
+    const stopsKey = points.length < 2 ? '' : JSON.stringify(points);
+
+    useEffect(() => {
+        if (!stopsKey) return undefined;
+        let current = true;
+        fetchRoadRoute(JSON.parse(stopsKey)).then((roadData) => {
+            if (!current) return;
+            if (roadData) setFound(roadData);
+            setFailedKey(roadData ? null : stopsKey);
         });
-        return points;
-    }, [riderLoc, activeOrders]);
+        return () => { current = false; };
+    }, [stopsKey, routeRetry]);
 
-    const updateRoute = useCallback(async () => {
-        const points = getRoutePoints();
-        if (points.length < 2) {
-            setRoute(null);
-            setRouteFailed(false);
-            return;
-        }
-        const roadData = await fetchRoadRoute(points);
-        if (roadData) {
-            setRoute(roadData);
-            setRouteFailed(false);
-            lastRecalcLoc.current = riderLoc;
-        } else {
-            setRouteFailed(true);
-        }
-    }, [getRoutePoints, riderLoc]);
-
-    useEffect(() => {
-        updateRoute();
-    }, [updateRoute]);
-
-    useEffect(() => {
-        if (!riderLoc || !lastRecalcLoc.current) return;
-        const distMoved = Math.sqrt(
-            Math.pow(riderLoc.lat - lastRecalcLoc.current.lat, 2) +
-            Math.pow(riderLoc.lng - lastRecalcLoc.current.lng, 2)
-        );
-        if (distMoved > 0.002) updateRoute();
-    }, [riderLoc, updateRoute]);
+    // While a new route loads the last one stays; without stops there is none.
+    const route = stopsKey ? found : null;
+    const routeFailed = Boolean(stopsKey) && failedKey === stopsKey;
+    const updateRoute = () => { if (riderLoc) setOrigin(riderLoc); setRouteRetry((n) => n + 1); };
 
     const nextStopOrder = activeOrders[0] || order;
     const nextStop = nextStopOrder?.status === 'ACCEPTED'

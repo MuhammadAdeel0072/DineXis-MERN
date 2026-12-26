@@ -1,14 +1,38 @@
-import React, { useState, useEffect, useId } from 'react';
+import { useState, useEffect, useId, useCallback } from 'react';
 import api, { socket } from '../services/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import {
-  Users, UserPlus, ClipboardList, DollarSign, TrendingUp, Clock, BarChart3,
-  Search, Filter, ChevronLeft, ChevronRight, Edit3, Trash2, Eye, X,
-  Check, AlertCircle, Calendar, Star, Award, Briefcase, Phone, Mail,
-  CheckCircle, XCircle, AlertTriangle, Save, RefreshCw, Activity, Download,
-  FileText, FileSpreadsheet, ChevronDown
+    Users,
+    UserPlus,
+    ClipboardList,
+    DollarSign,
+    TrendingUp,
+    Clock,
+    BarChart3,
+    Search,
+    Filter,
+    Edit3,
+    Trash2,
+    Eye,
+    X,
+    Check,
+    AlertCircle,
+    Calendar,
+    Star,
+    Briefcase,
+    Phone,
+    Mail,
+    CheckCircle,
+    XCircle,
+    AlertTriangle,
+    Save,
+    RefreshCw,
+    Activity,
+    Download,
+    FileText,
+    ChevronDown
 } from 'lucide-react';
 import {
   PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend
@@ -22,7 +46,6 @@ const ROLES = ['Chef', 'Rider', 'Waiter', 'Manager', 'Cashier', 'Admin'];
 const STATUSES = ['Active', 'Inactive', 'On Leave'];
 const SHIFTS = ['Morning', 'Evening', 'Night', 'Off'];
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const ATTENDANCE_STATUSES = ['Present', 'Absent', 'Late'];
 
 const LOGIN_TEXT = { active: 'Can sign in', invited: 'Invited', none: 'No sign-in' };
 
@@ -71,7 +94,7 @@ const StaffManagement = () => {
   const [editForm, setEditForm] = useState({});
 
   // ── Fetch staff list ──
-  const fetchStaff = async () => {
+  const fetchStaff = useCallback(async () => {
     try {
       const params = new URLSearchParams({ page, limit });
       if (search) params.append('search', search);
@@ -86,10 +109,10 @@ const StaffManagement = () => {
       setLoadError('Could not load staff. Check your connection and retry.');
       toast.error('Failed to load staff');
     }
-  };
+  }, [page, limit, search, roleFilter, statusFilter]);
 
   // ── Fetch all staff without pagination (for attendance/salary/shifts/performance) ──
-  const fetchAllStaff = async () => {
+  const fetchAllStaff = useCallback(async () => {
     try {
       const { data } = await api.get('/staff?limit=500');
       return data.staff || [];
@@ -97,10 +120,10 @@ const StaffManagement = () => {
       toast.error('Failed to load staff');
       return [];
     }
-  };
+  }, []);
 
   // ── Fetch dashboard stats ──
-  const fetchStats = async () => {
+  const fetchStats = useCallback(async () => {
     if (!isOwner) return;
     try {
       const { data } = await api.get('/staff/dashboard/stats');
@@ -108,18 +131,11 @@ const StaffManagement = () => {
     } catch {
       console.error('Failed to load stats');
     }
-  };
+  }, [isOwner]);
 
-  useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      await Promise.all([fetchStaff(), fetchStats()]);
-      setLoading(false);
-    };
-    load();
-  }, []);
-
-  useEffect(() => { fetchStaff(); }, [page, search, roleFilter, statusFilter, limit]);
+  // Both run once at the start; the list also when a filter or page changes.
+  useEffect(() => { fetchStats(); }, [fetchStats]);
+  useEffect(() => { fetchStaff().finally(() => setLoading(false)); }, [fetchStaff]);
 
   // ── Socket listeners ──
   useEffect(() => {
@@ -135,7 +151,7 @@ const StaffManagement = () => {
       socket.off('staffAttendanceUpdate', handleUpdate);
       socket.off('staffStatusChange', handleUpdate);
     };
-  }, []);
+  }, [fetchStaff, fetchStats]);
 
   // ── Send or resend a sign-in invitation ──
   const handleInvite = async (member) => {
@@ -899,7 +915,7 @@ const AttendanceTab = ({ fetchAllStaff }) => {
       setLoading(false);
     };
     load();
-  }, [selectedDate]);
+  }, [selectedDate, fetchAllStaff]);
 
   const handleMark = (staffId, status) => {
     if (isLocked) return; // Prevent changes on locked dates
@@ -1197,7 +1213,7 @@ const SalariesTab = ({ fetchAllStaff }) => {
       setLoading(false);
     };
     load();
-  }, []);
+  }, [fetchAllStaff]);
 
   const handleMarkPaid = async (staffId) => {
     try {
@@ -1379,7 +1395,7 @@ const PerformanceTab = ({ fetchAllStaff }) => {
       setLoading(false);
     };
     load();
-  }, []);
+  }, [fetchAllStaff]);
 
   if (loading) return <div className="flex justify-center py-20"><div className="w-8 h-8 border-3 border-gold border-t-transparent rounded-full animate-spin" /></div>;
 
@@ -1485,7 +1501,7 @@ const ShiftsTab = ({ fetchAllStaff }) => {
       setLoading(false);
     };
     load();
-  }, []);
+  }, [fetchAllStaff]);
 
   const handleShiftChange = (staffId, day, shift) => {
     setShiftMap(prev => ({

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import apiClient from './apiClient';
 
 /** Delivery fee, tax and pickup settings, decided by the restaurant. */
@@ -6,19 +6,19 @@ export const useBusinessSettings = () => {
   const [settings, setSettings] = useState(null);
   const [failed, setFailed] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      const { data } = await apiClient.get('/settings');
-      setSettings(data);
-      setFailed(false);
-    } catch (error) {
-      console.error('Failed to load settings', error);
-      setFailed(true);
-    }
-  }, []);
+  const [attempt, setAttempt] = useState(0);
 
-  useEffect(() => { load(); }, [load]);
-  return { settings, failed, reload: load };
+  useEffect(() => {
+    let current = true;
+    apiClient.get('/settings')
+      .then(({ data }) => { if (current) { setSettings(data); setFailed(false); } })
+      .catch((error) => {
+        console.error('Failed to load settings', error);
+        if (current) setFailed(true);
+      });
+    return () => { current = false; };
+  }, [attempt]);
+  return { settings, failed, reload: () => setAttempt((n) => n + 1) };
 };
 
 /** The same sum the server does. The server's total is the one charged. */

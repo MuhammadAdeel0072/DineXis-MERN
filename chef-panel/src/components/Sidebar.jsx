@@ -10,9 +10,10 @@ import {
   Ban,
   Settings
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import { motion } from 'framer-motion';
-import { BrandLogo, typographyClasses } from './BrandingUtils';
+import { BrandLogo } from './BrandingUtils';
+import { typographyClasses } from '../utils/typographyClasses';
 
 const Sidebar = ({ isOpen, onClose }) => {
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);

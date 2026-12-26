@@ -1,10 +1,10 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
-import { Calendar, Clock, ArrowLeft, Plus, Minus, Check, ChevronRight, Loader2, Package, ShoppingCart, Trash2, Edit3, X, Zap, CalendarDays } from 'lucide-react';
+import { ArrowLeft, Plus, Minus, Check, Loader2, Package, ShoppingCart, Edit3, X, CalendarDays } from 'lucide-react';
 import apiClient from '../services/apiClient';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 
 const PlanEditor = () => {
   const { user } = useAuth();

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { AlertCircle } from 'lucide-react';
 import api, { socket } from '../services/api';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import Dialog from '../components/Dialog';
 import Pager from '../components/Pager';
 import PaymentAccounts from '../components/PaymentAccounts';

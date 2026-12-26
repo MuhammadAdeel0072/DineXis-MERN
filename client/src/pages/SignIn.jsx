@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { Mail, Loader2, ArrowRight, Shield, ChevronLeft, RefreshCw } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import { motion, AnimatePresence } from 'framer-motion';
 
 
@@ -96,47 +96,10 @@ const SignIn = () => {
         }
     };
 
-    // Handle OTP digit input with auto-focus
-    const handleOtpChange = useCallback((index, value) => {
-        // Only allow single digit
-        const digit = value.replace(/\D/g, '').slice(-1);
-        const newDigits = [...otpDigits];
-        newDigits[index] = digit;
-        setOtpDigits(newDigits);
-
-        // Auto-focus next input
-        if (digit && index < 5) {
-            otpRefs.current[index + 1]?.focus();
-        }
-    }, [otpDigits]);
-
-    // Handle backspace on OTP inputs
-    const handleOtpKeyDown = useCallback((index, e) => {
-        if (e.key === 'Backspace' && !otpDigits[index] && index > 0) {
-            otpRefs.current[index - 1]?.focus();
-        }
-    }, [otpDigits]);
-
-    // Handle OTP paste
-    const handleOtpPaste = useCallback((e) => {
-        const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-        if (pasted.length > 0) {
-            e.preventDefault();
-            const newDigits = [...otpDigits];
-            for (let i = 0; i < 6; i++) {
-                newDigits[i] = pasted[i] || '';
-            }
-            setOtpDigits(newDigits);
-            const focusIndex = Math.min(pasted.length, 5);
-            otpRefs.current[focusIndex]?.focus();
-        }
-    }, [otpDigits]);
-
     // Verify OTP handler
-    const handleVerifyOTP = async (e) => {
-        e?.preventDefault();
+    const verifyDigits = async (digits) => {
         if (submittingRef.current) return;
-        const otp = otpDigits.join('');
+        const otp = digits.join('');
         if (otp.length !== 6) {
             toast.error('Please enter the complete 6-digit code');
             return;
@@ -155,14 +118,50 @@ const SignIn = () => {
         }
     };
 
-    // Auto-submit when all 6 digits entered
-    useEffect(() => {
-        if (otpDigits.every(d => d !== '') && step === 'otp') {
-            handleVerifyOTP();
+    const handleVerifyOTP = (e) => {
+        e?.preventDefault();
+        return verifyDigits(otpDigits);
+    };
+    // The last digit sends the code, whether typed or pasted.
+    const submitWhenComplete = (digits) => { if (digits.every((d) => d !== '')) verifyDigits(digits); };
+
+    // Handle OTP digit input with auto-focus
+    const handleOtpChange = (index, value) => {
+        // Only allow single digit
+        const digit = value.replace(/\D/g, '').slice(-1);
+        const newDigits = [...otpDigits];
+        newDigits[index] = digit;
+        setOtpDigits(newDigits);
+
+        // Auto-focus next input
+        if (digit && index < 5) {
+            otpRefs.current[index + 1]?.focus();
         }
-    }, [otpDigits, step]);
+        if (digit) submitWhenComplete(newDigits);
+    };
 
+    // Handle backspace on OTP inputs
+    const handleOtpKeyDown = useCallback((index, e) => {
+        if (e.key === 'Backspace' && !otpDigits[index] && index > 0) {
+            otpRefs.current[index - 1]?.focus();
+        }
+    }, [otpDigits]);
 
+    // Handle OTP paste
+    const handleOtpPaste = (e) => {
+        const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+        if (pasted.length > 0) {
+            e.preventDefault();
+            const newDigits = [...otpDigits];
+            for (let i = 0; i < 6; i++) {
+                newDigits[i] = pasted[i] || '';
+            }
+            setOtpDigits(newDigits);
+            const focusIndex = Math.min(pasted.length, 5);
+            otpRefs.current[focusIndex]?.focus();
+            submitWhenComplete(newDigits);
+        }
+    };
 
     return (
         <div className="min-h-dvh flex items-center justify-center px-4 py-8 sm:p-4 bg-charcoal">

@@ -1,4 +1,4 @@
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import { Shield as AuthIcon, Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 

@@ -1,14 +1,13 @@
-import React, { useState, useMemo } from 'react';
-import { 
-    CheckCircle2, 
-    ShoppingBag, 
-    Navigation, 
+import { useState, useMemo } from 'react';
+import {
+    CheckCircle2,
+    ShoppingBag,
+    Navigation,
     Route as RouteIcon,
     Zap,
     Map as MapIcon,
     LayoutList,
     MapPin,
-    ExternalLink,
     Compass
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
