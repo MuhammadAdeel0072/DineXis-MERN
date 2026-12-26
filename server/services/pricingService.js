@@ -4,7 +4,7 @@
 // same rules the storefront displays:
 //   - unit price = variant price when a variant is selected, else product
 //     price (client ProductDetail/ProductDetailModal/Menu behaviour);
-//   - first active deal matching the product, or its category when the deal
+//   - first running deal matching the product, or its category when the deal
 //     has no product, discounts the unit price (percentage wins over flat
 //     amount, clamped at 0, rounded to whole rupees as the cart does);
 //   - tax and the delivery fee come from the business settings.
@@ -14,7 +14,8 @@
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
 const Deal = require('../models/Deal');
-const { DEFAULTS } = require('./settingsService');
+const { DEFAULTS, getSettings } = require('./settingsService');
+const { dealState } = require('./dealRules');
 
 const badRequest = (message) => {
   const error = new Error(message);
@@ -85,7 +86,9 @@ const validateQty = (qty) => {
  */
 const priceOrderItems = async (orderItems) => {
   const productsById = await loadProducts(orderItems);
-  const deals = await Deal.find({ isActive: true }).lean();
+  const settings = await getSettings();
+  const now = new Date();
+  const deals = (await Deal.find({ isActive: true }).lean()).filter((deal) => dealState(deal, now, settings) === 'live');
 
   let itemsPrice = 0;
   const items = orderItems.map((item) => {

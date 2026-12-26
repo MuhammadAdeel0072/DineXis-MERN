@@ -1,8 +1,20 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import api, { socket } from '../services/api';
 import { Plus, Edit, Trash2, Search, X, Tag, Save, RefreshCw } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
+
+const STATES = {
+  live: ['Running', 'dx-badge dx-badge-success'],
+  scheduled: ['Not started', 'dx-badge dx-badge-info'],
+  ended: ['Ended', 'dx-badge dx-badge-error'],
+  off: ['Switched off', 'dx-badge'],
+};
+const dealDates = (deal) => {
+  const day = (value) => new Date(value).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+  if (!deal.startDate && !deal.endDate) return 'No dates';
+  return `${deal.startDate ? day(deal.startDate) : 'Always'} to ${deal.endDate ? day(deal.endDate) : 'no end date'}`;
+};
 
 const emptyForm = () => ({
   title: '',
@@ -331,9 +343,8 @@ const DealManagement = () => {
                       {deal.discountPercentage > 0 ? `${deal.discountPercentage}% off` : `Rs. ${deal.discountAmount} off`}
                     </td>
                     <td className="px-4 sm:px-6 py-4 sm:py-6 text-center">
-                      <span className={deal.isActive ? 'dx-badge dx-badge-success' : 'dx-badge'}>
-                        {deal.isActive ? 'Active' : 'Inactive'}
-                      </span>
+                      <span className={(STATES[deal.state] || STATES.off)[1]}>{(STATES[deal.state] || STATES.off)[0]}</span>
+                      <p className="text-xs text-muted mt-2">{dealDates(deal)}</p>
                     </td>
                     <td className="px-4 sm:px-6 py-4 sm:py-6 text-right">
                       <div className="flex justify-end gap-2">
