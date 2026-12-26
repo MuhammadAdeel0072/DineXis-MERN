@@ -876,9 +876,12 @@ const AddStaffTab = ({ onSuccess, isOwner }) => {
 // ═══════════════════════════════════════════
 // TAB 4: ATTENDANCE
 // ═══════════════════════════════════════════
+// The day a record is for: the nearest midnight UTC, as on the server.
+const attendanceDay = (date) => new Date(new Date(date).getTime() + 12 * 3600 * 1000).toISOString().slice(0, 10);
+
 const AttendanceTab = ({ fetchAllStaff }) => {
   const [staff, setStaff] = useState([]);
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(''); // the restaurant's day, once known
   const [attendanceMap, setAttendanceMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -887,6 +890,13 @@ const AttendanceTab = ({ fetchAllStaff }) => {
   const [showValidationBanner, setShowValidationBanner] = useState(false);
 
   useEffect(() => {
+    api.get('/settings')
+      .then(({ data }) => setSelectedDate((date) => date || data.businessDate))
+      .catch(() => { toast.error('Could not load today\'s date. Please choose a date.'); setLoading(false); });
+  }, []);
+
+  useEffect(() => {
+    if (!selectedDate) return;
     const load = async () => {
       setLoading(true);
       setValidationErrors([]);
@@ -896,17 +906,9 @@ const AttendanceTab = ({ fetchAllStaff }) => {
 
       // Build attendance map for selected date
       const map = {};
-      const dateStart = new Date(selectedDate);
-      dateStart.setHours(0, 0, 0, 0);
-      const dateEnd = new Date(selectedDate);
-      dateEnd.setHours(23, 59, 59, 999);
-
       let hasExistingRecords = false;
       allStaff.forEach(s => {
-        const record = s.attendance?.find(a => {
-          const d = new Date(a.date);
-          return d >= dateStart && d <= dateEnd;
-        });
+        const record = s.attendance?.find(a => attendanceDay(a.date) === selectedDate);
         map[s._id] = record?.status || '';
         if (record?.status) hasExistingRecords = true;
       });

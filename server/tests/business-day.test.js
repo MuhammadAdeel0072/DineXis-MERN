@@ -56,4 +56,52 @@ describe('Business settings', { skip: real ? false : skipNote }, () => {
     const day = businessDate(start, { timezone: 'Asia/Karachi', businessDayStartHour: 0 });
     assert.equal((await ok(as(place.admin, 'GET', `/api/reports/sales?date=${day}`))).totalSales, orders[1].totalPrice);
   });
+
+  describe('attendance', () => {
+    const Staff = require('../models/Staff');
+    const HOUR = 3600 * 1000;
+    let member;
+    beforeEach(async () => {
+      const { email } = await require('../models/User').findById(place.chef.id);
+      await Staff.deleteMany({});
+      member = await Staff.create({ name: 'Cook', email, phone: '03001234567', role: 'Chef', status: 'Active' });
+    });
+    const mark = (date) => as(place.admin, 'POST', '/api/staff/attendance/bulk', { date, records: [{ staffId: member._id, status: 'Present' }] });
+    const reported = async (day) => (await ok(as(place.admin, 'GET', `/api/reports/staff?startDate=${day}&endDate=${day}`)))
+      .find((s) => s.id === String(place.chef.id)).attendance.Present;
+
+    test('today is the restaurant\'s day, not the server\'s', async () => {
+      // These two are 25 hours apart, so one always has another date than the server.
+      const local = businessDate(new Date(), { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, businessDayStartHour: 0 });
+      const settings = ['Pacific/Kiritimati', 'Pacific/Pago_Pago'].map((timezone) => ({ timezone, businessDayStartHour: 0 }))
+        .find((s) => businessDate(new Date(), s) !== local);
+      await require('../models/BusinessSettings').updateOne({}, { $set: settings }, { upsert: true });
+      const today = businessDate(new Date(), settings);
+      await ok(mark(today));
+      const stats = await ok(as(place.admin, 'GET', '/api/staff/dashboard/stats'));
+      assert.equal(stats.presentToday, 1);
+      assert.equal(stats.attendanceOverview.length, 7);
+      assert.equal(stats.attendanceOverview.at(-1).present, 1);
+      assert.equal(stats.attendanceOverview.at(-1).day, new Date(today).toUTCString().slice(0, 3));
+    });
+
+    test('a report counts it on its own day when the day starts late', async () => {
+      await save({ timezone: 'Asia/Karachi', businessDayStartHour: 12 });
+      await ok(mark('2026-12-10'));
+      assert.deepEqual([await reported('2026-12-09'), await reported('2026-12-10'), await reported('2026-12-11')], [0, 1, 0]);
+    });
+
+    test('records saved by a server in Pakistan or in UTC keep their day and stay locked', async () => {
+      for (const saved of [Date.parse('2026-12-10T00:00:00Z'), Date.parse('2026-12-10T00:00:00Z') - 5 * HOUR]) {
+        await Staff.updateOne({ _id: member._id }, { $set: { attendance: [{ date: new Date(saved), status: 'Present' }] } });
+        assert.deepEqual([await reported('2026-12-09'), await reported('2026-12-10')], [0, 1]);
+        assert.equal(await status(mark('2026-12-10')), 400);
+      }
+    });
+
+    test('a date that is not a date is refused', async () => {
+      assert.equal(await status(mark('soon')), 400);
+      assert.equal(await status(as(place.admin, 'POST', `/api/staff/${member._id}/attendance`, { status: 'Present' })), 400);
+    });
+  });
 });

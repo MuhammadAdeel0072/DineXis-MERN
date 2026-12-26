@@ -7,7 +7,7 @@ const Staff = require('../models/Staff');
 const { generatePDFReport, generateExcelReport } = require('../services/reportService');
 const { salesFigures } = require('../services/salesService');
 const { getSettings } = require('../services/settingsService');
-const { businessDate, dayStart, dayRange } = require('../services/businessDay');
+const { businessDate, dayStart, dayRange, attendanceDay } = require('../services/businessDay');
 const { httpError } = require('../services/httpError');
 
 const FINANCE_NOTE = 'This is sales less recorded expenses, not profit. Salaries, food costs and other bills count only if they were entered as expenses.';
@@ -22,8 +22,8 @@ const readRange = async ({ startDate, endDate, date }) => {
   };
   if (date) return dayRange(day(date), day(date), settings);
   if (startDate && endDate) return dayRange(day(startDate), day(endDate), settings);
-  if (startDate) return { start: dayStart(day(startDate), settings) };
-  if (endDate) return { end: dayRange(day(endDate), day(endDate), settings).end };
+  if (startDate) return { start: dayStart(day(startDate), settings), from: day(startDate) };
+  if (endDate) return { end: dayRange(day(endDate), day(endDate), settings).end, to: day(endDate) };
   return null;
 };
 const inRange = (field, range) => (range
@@ -82,7 +82,8 @@ const staffReport = async (range) => {
     const handled = orders.filter((o) => String(o.rider) === id || String(o.chef) === id);
     const attendance = { Present: 0, Absent: 0, Late: 0, total: 0 };
     for (const { date, status } of records.find((s) => s.email === member.email)?.attendance || []) {
-      if ((range?.start && date < range.start) || (range?.end && date >= range.end)) continue;
+      const day = attendanceDay(date);
+      if ((range?.from && day < range.from) || (range?.to && day > range.to)) continue;
       attendance[status] += 1;
       attendance.total += 1;
     }

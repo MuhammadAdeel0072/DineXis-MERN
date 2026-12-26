@@ -7,6 +7,8 @@ const crypto = require('crypto');
 const { mayInvite } = require('../services/permissions');
 const { recordAudit } = require('../services/auditService');
 const { runInTransaction } = require('../services/transaction');
+const { getSettings } = require('../services/settingsService');
+const { businessDate, attendanceDay, attendanceDate } = require('../services/businessDay');
 const {
   changeStaffAccess, loginRoleFor, findStaffRecord, resolveAccess, revokeTokens, hasAnotherAdmin,
 } = require('../services/accountAccess');
@@ -155,31 +157,21 @@ const getStaffStats = async (req, res) => {
     const activeStaff = await Staff.countDocuments({ isDeleted: { $ne: true }, status: 'Active' });
     const onLeave = await Staff.countDocuments({ isDeleted: { $ne: true }, status: 'On Leave' });
     
-    // Calculate attendance for today
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayEnd = new Date();
-    todayEnd.setHours(23, 59, 59, 999);
-
-    const presentToday = await Staff.countDocuments({
-      isDeleted: { $ne: true },
-      attendance: {
-        $elemMatch: {
-          date: { $gte: todayStart, $lte: todayEnd },
-          status: 'Present'
-        }
+    // Attendance of the last 7 business days, oldest first
+    const today = attendanceDate(businessDate(new Date(), await getSettings()));
+    const week = new Map([6, 5, 4, 3, 2, 1, 0].map((ago) => {
+      const date = new Date(today.getTime() - ago * 24 * 3600 * 1000);
+      return [attendanceDay(date), { day: date.toUTCString().slice(0, 3), present: 0, late: 0, absent: 0 }];
+    }));
+    const marked = await Staff.find({ isDeleted: { $ne: true } }).select('attendance').lean();
+    for (const { attendance = [] } of marked) {
+      for (const { date, status } of attendance) {
+        const day = week.get(attendanceDay(date));
+        if (day) day[status.toLowerCase()] += 1;
       }
-    });
-
-    const absentToday = await Staff.countDocuments({
-      isDeleted: { $ne: true },
-      attendance: {
-        $elemMatch: {
-          date: { $gte: todayStart, $lte: todayEnd },
-          status: 'Absent'
-        }
-      }
-    });
+    }
+    const attendanceOverview = [...week.values()];
+    const { present: presentToday, absent: absentToday } = attendanceOverview.at(-1);
 
     const pendingSalaries = await Staff.countDocuments({
       isDeleted: { $ne: true },
@@ -191,56 +183,6 @@ const getStaffStats = async (req, res) => {
       { $match: { isDeleted: { $ne: true } } },
       { $group: { _id: '$role', count: { $sum: 1 } } }
     ]);
-
-    // 5. Attendance Overview (Last 7 Days)
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
-    sevenDaysAgo.setHours(0, 0, 0, 0);
-
-    const attendanceRecords = await Staff.aggregate([
-      { $match: { isDeleted: { $ne: true } } },
-      { $unwind: '$attendance' },
-      { $match: { 'attendance.date': { $gte: sevenDaysAgo } } },
-      {
-        $group: {
-          _id: {
-            day: { $dayOfWeek: '$attendance.date' },
-            date: { $dateToString: { format: '%Y-%m-%d', date: '$attendance.date' } },
-            status: '$attendance.status'
-          },
-          count: { $sum: 1 }
-        }
-      }
-    ]);
-
-    // Format attendance overview for Recharts
-    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const attendanceOverviewMap = {};
-
-    // Initialize last 7 days
-    for (let i = 0; i < 7; i++) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().split('T')[0];
-      attendanceOverviewMap[dateStr] = {
-        day: days[d.getDay()],
-        present: 0,
-        late: 0,
-        absent: 0
-      };
-    }
-
-    attendanceRecords.forEach(rec => {
-      const dateStr = rec._id.date;
-      if (attendanceOverviewMap[dateStr]) {
-        const status = rec._id.status.toLowerCase();
-        if (status === 'present') attendanceOverviewMap[dateStr].present = rec.count;
-        if (status === 'late') attendanceOverviewMap[dateStr].late = rec.count;
-        if (status === 'absent') attendanceOverviewMap[dateStr].absent = rec.count;
-      }
-    });
-
-    const attendanceOverview = Object.values(attendanceOverviewMap).reverse();
 
     res.json({
       totalStaff,
@@ -558,20 +500,15 @@ const markAttendance = async (req, res) => {
     const staff = await Staff.findOne({ _id: req.params.id, isDeleted: { $ne: true } });
     if (!staff) return res.status(404).json({ message: 'Staff member not found' });
 
-    const attendanceDate = new Date(date);
-    attendanceDate.setHours(0, 0, 0, 0);
+    const markedDate = attendanceDate(date);
 
     // Check if attendance already marked for this date
-    const existingIdx = staff.attendance.findIndex(a => {
-      const aDate = new Date(a.date);
-      aDate.setHours(0, 0, 0, 0);
-      return aDate.getTime() === attendanceDate.getTime();
-    });
+    const existingIdx = staff.attendance.findIndex((a) => attendanceDay(a.date) === attendanceDay(markedDate));
 
     if (existingIdx >= 0) {
       staff.attendance[existingIdx].status = status;
     } else {
-      staff.attendance.push({ date: attendanceDate, status });
+      staff.attendance.push({ date: markedDate, status });
     }
 
     await staff.save();
@@ -579,8 +516,7 @@ const markAttendance = async (req, res) => {
 
     res.json(staff);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    sendError(res, error);
   }
 };
 
@@ -591,22 +527,13 @@ const bulkMarkAttendance = async (req, res) => {
     if (!Array.isArray(records)) {
       return res.status(400).json({ message: 'records must be an array' });
     }
-    const attendanceDate = new Date(date);
-    attendanceDate.setHours(0, 0, 0, 0);
-    const attendanceDateEnd = new Date(date);
-    attendanceDateEnd.setHours(23, 59, 59, 999);
+    const markedDate = attendanceDate(date);
 
     // Get all active staff
     const activeStaff = await Staff.find({ isDeleted: { $ne: true }, status: 'Active' });
 
     // Check if attendance for this date is already saved (locked)
-    const alreadySaved = activeStaff.some(s =>
-      s.attendance.some(a => {
-        const aDate = new Date(a.date);
-        aDate.setHours(0, 0, 0, 0);
-        return aDate.getTime() === attendanceDate.getTime();
-      })
-    );
+    const alreadySaved = activeStaff.some((s) => s.attendance.some((a) => attendanceDay(a.date) === attendanceDay(markedDate)));
     if (alreadySaved) {
       return res.status(400).json({
         message: 'Attendance for this date has already been saved and cannot be modified.',
@@ -630,7 +557,7 @@ const bulkMarkAttendance = async (req, res) => {
       const staff = await Staff.findOne({ _id: record.staffId, isDeleted: { $ne: true } });
       if (!staff) continue;
 
-      staff.attendance.push({ date: attendanceDate, status: record.status });
+      staff.attendance.push({ date: markedDate, status: record.status });
       await staff.save();
       results.push({ staffId: staff._id, name: staff.name, status: record.status });
     }
@@ -639,8 +566,7 @@ const bulkMarkAttendance = async (req, res) => {
 
     res.json({ message: 'Attendance marked successfully', results });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error' });
+    sendError(res, error);
   }
 };
 

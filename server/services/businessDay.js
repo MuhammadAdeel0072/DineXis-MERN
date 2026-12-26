@@ -31,7 +31,19 @@ const nextDay = (day) => new Date(Date.parse(`${day}T00:00:00Z`) + 24 * HOUR).to
 /** From the start of one business day up to, not including, `end`. */
 const dayRange = (from, to, settings) => {
   if (to < from) throw httpError(400, 'The end date must not be before the start date');
-  return { start: dayStart(from, settings), end: dayStart(nextDay(to), settings) };
+  return { start: dayStart(from, settings), end: dayStart(nextDay(to), settings), from, to };
 };
 
-module.exports = { businessDate, dayStart, dayRange };
+/**
+ * Attendance belongs to a day, not a moment. It is saved as midnight UTC of
+ * that day; older records hold midnight of the server's own time zone, so the
+ * nearest midnight UTC is the day that was meant.
+ */
+const attendanceDay = (date) => new Date(date.getTime() + 12 * HOUR).toISOString().slice(0, 10);
+const attendanceDate = (day) => {
+  const date = new Date(/^\d{4}-\d{2}-\d{2}/.test(day) ? `${String(day).slice(0, 10)}T00:00:00Z` : NaN);
+  if (Number.isNaN(date.getTime())) throw httpError(400, 'Dates must look like 2026-01-31');
+  return date;
+};
+
+module.exports = { businessDate, dayStart, dayRange, attendanceDay, attendanceDate };

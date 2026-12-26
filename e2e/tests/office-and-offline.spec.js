@@ -41,6 +41,28 @@ test('settings mark the figures nobody has decided', async ({ place }) => {
   expect((await place.db('BusinessSettings').findOne().lean()).deliveryFee).toBe(120);
 });
 
+test('attendance opens on the restaurant\'s day and locks once saved', async ({ place }) => {
+  const settings = ['Pacific/Kiritimati', 'Pacific/Pago_Pago'].map((timezone) => ({ timezone, businessDayStartHour: 0 }));
+  const { businessDate } = require('../../server/services/businessDay');
+  const now = new Date();
+  const other = settings.find((s) => businessDate(now, s) !== now.toISOString().slice(0, 10));
+  await place.db('BusinessSettings').updateOne({}, { $set: other }, { upsert: true });
+  await place.db('Staff').deleteMany({});
+  await place.db('Staff').create({ name: 'Test Waiter', email: 'waiter@example.com', phone: '03001234567', role: 'Waiter', status: 'Active' });
+  const admin = await place.signIn('admin');
+  const open = async () => {
+    await admin.goto('/admin/staff');
+    await admin.getByRole('button', { name: 'Attendance' }).or(admin.getByRole('tab', { name: 'Attendance' })).first().click();
+  };
+  await open();
+  await expect(admin.locator('input[type=date]')).toHaveValue(businessDate(new Date(), other));
+  await admin.getByRole('row', { name: /Test Waiter/ }).getByRole('button', { name: /Present/ }).click();
+  await admin.getByRole('button', { name: 'Save Attendance' }).click();
+  await expect(admin.getByText('Attendance Locked')).toBeVisible();
+  await open(); // read back from the server
+  await expect(admin.getByText('Attendance Locked')).toBeVisible();
+});
+
 const PAGES = {
   admin: ['', 'menu', 'deals', 'orders', 'schedule', 'reservations', 'payments', 'staff', 'users', 'reports', 'stock', 'counter', 'shifts', 'riders', 'activity', 'settings', 'subscriptions'],
   chef: ['', 'orders', 'ready', 'availability', 'alerts', 'settings'],
