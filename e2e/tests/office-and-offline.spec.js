@@ -34,10 +34,11 @@ test('past reservations move to an archive that staff can still read', async ({ 
 test('settings mark the figures nobody has decided', async ({ place }) => {
   const admin = await place.signIn('admin');
   await admin.goto('/admin/settings');
-  await expect(admin.getByText('(not decided yet)')).toHaveCount(4);
+  await expect(admin.getByText('(not decided yet)')).toHaveCount(6);
   await admin.getByLabel(/Delivery fee/i).fill('120');
   await admin.getByRole('button', { name: /save/i }).click();
-  await expect(admin.getByText('(not decided yet)')).toHaveCount(0);
+  await expect(admin.getByText('(not decided yet)')).toHaveCount(1); // the tax, which has a table of its own
+  await expect(admin.getByRole('heading', { name: /^Tax/ })).toContainText('(not decided yet)');
   expect((await place.db('BusinessSettings').findOne().lean()).deliveryFee).toBe(120);
 });
 

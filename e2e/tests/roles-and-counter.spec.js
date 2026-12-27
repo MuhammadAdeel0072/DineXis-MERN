@@ -68,7 +68,7 @@ test.describe('Counter and cash shifts', () => {
     await expect(cashier.getByText('Give back Rs. 500')).toBeVisible();
     await cashier.getByRole('button', { name: 'Record payment' }).click();
     const receipt = cashier.waitForEvent('popup');
-    await cashier.getByRole('button', { name: 'Open receipt' }).click();
+    await cashier.getByRole('button', { name: 'Open receipt', exact: true }).click();
     await (await receipt).close();
     await cashier.getByRole('button', { name: 'Next order' }).click();
     const order = await place.lastOrder();
