@@ -32,8 +32,12 @@ const paymentSchema = new mongoose.Schema({
     refundedAmount: { type: Number, default: 0 },
     refunds: [{
         amount: { type: Number, required: true },
+        tax: { type: Number }, // the part of amount that is tax
         reason: { type: String, required: true },
         method: { type: String, enum: ['cash', 'transfer'], required: true },
+        account: { type: String, enum: ['EasyPaisa', 'JazzCash', 'Bank'] }, // that a transfer left
+        reference: { type: String },
+        requestKey: { type: String }, // one per attempt, so a double tap refunds once
         shift: { type: mongoose.Schema.Types.ObjectId, ref: 'CashShift' },
         at: { type: Date, required: true },
         by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }

@@ -10,6 +10,7 @@ const { recordAudit } = require('../services/auditService');
 const { salesFigures } = require('../services/salesService');
 const { getSettings } = require('../services/settingsService');
 const { businessDate, dayStart } = require('../services/businessDay');
+const { rangeOf } = require('../services/dayService');
 
 // @desc    Get dashboard statistics
 // @route   GET /api/admin/stats
@@ -28,9 +29,10 @@ const getAdminStats = asyncHandler(async (req, res) => {
 
   const totalRevenue = (await salesFigures()).net;
   const settings = await getSettings();
-  const today = dayStart(businessDate(new Date(), settings), settings);
+  const day = businessDate(new Date(), settings);
+  const today = dayStart(day, settings);
   const ordersToday = await Order.countDocuments({ createdAt: { $gte: today }, status: { $ne: 'CANCELLED' } });
-  const salesToday = (await salesFigures({ start: today })).net;
+  const salesToday = (await salesFigures(await rangeOf(day, day, settings))).net;
 
   // Get order statistics
   const orderStatsResult = await Order.aggregate([

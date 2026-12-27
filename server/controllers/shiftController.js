@@ -11,6 +11,7 @@ const { recordAudit } = require('../services/auditService');
 const { sameId, cleanText } = require('../services/orderService');
 const { httpError } = require('../services/httpError');
 const { readAmount, round } = require('../services/money');
+const { moneyTime } = require('../services/numberService');
 
 const readReason = (value) => {
   const reason = cleanText(value, 300);
@@ -24,7 +25,10 @@ const mine = (req) => ({ cashier: req.user._id });
 const openShift = asyncHandler(async (req, res) => {
   const openingFloat = readAmount(req.body.openingFloat, 'Count the cash in the drawer and enter it', { zero: true });
   try {
-    const shift = await CashShift.create({ ...mine(req), openingFloat, openedAt: new Date() });
+    const shift = await runInTransaction(async () => {
+      const [opened] = await CashShift.create([{ ...mine(req), openingFloat, openedAt: await moneyTime() }]);
+      return opened;
+    });
     res.status(201).json(shift);
   } catch (error) {
     if (error.code === 11000) throw httpError(409, 'You already have an open cash shift');
@@ -60,22 +64,45 @@ const addMovement = asyncHandler(async (req, res) => {
   res.status(201).json({ movements: shift.movements });
 });
 
+const countDrawer = async (open, { countedCash, actor }) => {
+  const { totals, expectedCash } = await drawerTotals(open);
+  const difference = round(countedCash - expectedCash);
+  Object.assign(open, {
+    countedCash, expectedCash, difference, totals, closedAt: new Date(), status: difference === 0 ? 'closed' : 'review',
+  });
+  await open.save();
+  await recordAudit(actor, 'shift.closed', `Closed ${open.closedBy ? 'someone else\'s' : 'a'} cash shift: counted Rs ${countedCash}, expected Rs ${expectedCash}`, {
+    entity: 'shift', entityId: open._id, details: { difference },
+  });
+};
+
 // @desc    Close my shift with the cash I counted. The count is final.
 // @route   POST /api/shifts/current/close {countedCash}
 const closeShift = asyncHandler(async (req, res) => {
   const countedCash = readAmount(req.body.countedCash, 'Count the cash in the drawer and enter it', { zero: true });
   const shift = await runInTransaction(async () => {
     const open = await useOwnShift(req.user);
-    const { totals, expectedCash } = await drawerTotals(open);
-    const difference = round(countedCash - expectedCash);
-    Object.assign(open, {
-      countedCash, expectedCash, difference, totals, closedAt: new Date(), status: difference === 0 ? 'closed' : 'review',
-    });
-    await open.save();
-    await recordAudit(req.user, 'shift.closed', `Closed a cash shift: counted Rs ${countedCash}, expected Rs ${expectedCash}`, {
-      entity: 'shift', entityId: open._id, details: { difference },
-    });
+    await countDrawer(open, { countedCash, actor: req.user });
     return open;
+  });
+  res.json(shift);
+});
+
+// @desc    Count the drawer of someone who left without closing it
+// @route   POST /api/shifts/:id/close {countedCash, reason}
+const closeForSomeone = asyncHandler(async (req, res) => {
+  const countedCash = readAmount(req.body.countedCash, 'Count the cash in the drawer and enter it', { zero: true });
+  const reason = readReason(req.body.reason);
+  if (!mongoose.isValidObjectId(req.params.id)) throw httpError(404, 'Cash shift not found');
+  const shift = await runInTransaction(async () => {
+    const found = await CashShift.findById(req.params.id);
+    if (!found) throw httpError(404, 'Cash shift not found');
+    if (sameId(found.cashier, req.user._id)) throw httpError(409, 'This is your own shift. Close it with your own count.');
+    if (found.status !== 'open') throw httpError(409, 'This shift is already closed');
+    found.entries += 1;
+    Object.assign(found, { closedBy: req.user._id, reason });
+    await countDrawer(found, { countedCash, actor: req.user });
+    return found;
   });
   res.json(shift);
 });
@@ -99,6 +126,7 @@ const approveShift = asyncHandler(async (req, res) => {
     const found = await CashShift.findById(req.params.id);
     if (!found) throw httpError(404, 'Cash shift not found');
     if (sameId(found.cashier, req.user._id)) throw httpError(403, 'Someone else must approve your own cash difference');
+    if (sameId(found.closedBy, req.user._id)) throw httpError(403, 'You counted this drawer. Someone else must approve the difference.');
     if (found.status !== 'review') throw httpError(409, 'This shift does not need approval');
     if (!found.reason) throw httpError(409, 'The cashier has not explained the difference yet');
     Object.assign(found, { status: 'closed', approvedBy: req.user._id, approvedAt: new Date(), approvalNote: note || undefined });
@@ -127,7 +155,7 @@ const listShifts = asyncHandler(async (req, res) => {
   const filter = mayDo(req, 'shifts.manage') ? {} : mine(req);
   if (['open', 'review', 'closed'].includes(req.query.status)) filter.status = req.query.status;
   const shifts = await CashShift.find(filter).sort({ openedAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit)
-    .populate('cashier approvedBy', 'firstName lastName').lean();
+    .populate('cashier approvedBy closedBy', 'firstName lastName').lean();
   const total = await CashShift.countDocuments(filter);
   res.json({
     shifts: await Promise.all(shifts.map((shift) => withTotals(req, shift))), page, pages: Math.max(1, Math.ceil(total / limit)), total,
@@ -139,7 +167,7 @@ const listShifts = asyncHandler(async (req, res) => {
 const getShift = asyncHandler(async (req, res) => {
   const filter = mayDo(req, 'shifts.manage') ? {} : mine(req);
   const shift = mongoose.isValidObjectId(req.params.id) && await CashShift.findOne({ _id: req.params.id, ...filter })
-    .populate('cashier approvedBy', 'firstName lastName').lean();
+    .populate('cashier approvedBy closedBy', 'firstName lastName').lean();
   if (!shift) throw httpError(404, 'Cash shift not found');
   const payments = await Payment.find({ $or: [{ shift: shift._id }, { 'refunds.shift': shift._id }] })
     .sort({ _id: 1 }).populate('order', 'orderNumber receiptNumber').select('order method amount paidAt shift refunds').lean();
@@ -153,4 +181,4 @@ const getShift = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { openShift, getCurrent, addMovement, closeShift, explainDifference, approveShift, listShifts, getShift };
+module.exports = { openShift, getCurrent, addMovement, closeShift, closeForSomeone, explainDifference, approveShift, listShifts, getShift };

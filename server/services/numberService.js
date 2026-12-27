@@ -17,4 +17,19 @@ const nextNumber = async (series) => {
   }
 };
 
-module.exports = { nextNumber };
+/**
+ * The time to write on a payment, refund, expense or closing. Call it inside
+ * the transaction: everyone who does so changes the same record, so they happen
+ * one after the other and each gets a later time than the last. A closing then
+ * sees all money from before its own time, and none can be added behind it.
+ */
+const moneyTime = async () => {
+  const next = () => Counter.findOneAndUpdate(
+    { _id: 'money' },
+    [{ $set: { value: { $max: [{ $add: [{ $ifNull: ['$value', 0] }, 1] }, Date.now()] } } }],
+    { upsert: true, returnDocument: 'after', updatePipeline: true }
+  );
+  return new Date((await next()).value);
+};
+
+module.exports = { nextNumber, moneyTime };

@@ -162,5 +162,5 @@ const approveSettlement = (id, { actor, note }) => runInTransaction(async () => 
 });
 
 module.exports = {
-  setRider, addressForRider, assignRider, failDelivery, cashHeldBy, listRiders, settleRider, approveSettlement,
+  HELD, setRider, addressForRider, assignRider, failDelivery, cashHeldBy, listRiders, settleRider, approveSettlement,
 };

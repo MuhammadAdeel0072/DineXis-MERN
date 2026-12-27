@@ -26,12 +26,12 @@ const dayStart = (day, settings) => {
   return new Date(wall - offsetAt(new Date(guess), settings.timezone));
 };
 
-const nextDay = (day) => new Date(Date.parse(`${day}T00:00:00Z`) + 24 * HOUR).toISOString().slice(0, 10);
+const addDays = (day, days) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 24 * HOUR).toISOString().slice(0, 10);
 
 /** From the start of one business day up to, not including, `end`. */
 const dayRange = (from, to, settings) => {
   if (to < from) throw httpError(400, 'The end date must not be before the start date');
-  return { start: dayStart(from, settings), end: dayStart(nextDay(to), settings), from, to };
+  return { start: dayStart(from, settings), end: dayStart(addDays(to, 1), settings), from, to };
 };
 
 /**
@@ -46,4 +46,4 @@ const attendanceDate = (day) => {
   return date;
 };
 
-module.exports = { businessDate, dayStart, dayRange, attendanceDay, attendanceDate };
+module.exports = { businessDate, dayStart, dayRange, addDays, attendanceDay, attendanceDate };

@@ -1,0 +1,122 @@
+// Profit, from recorded sales, recorded expenses and the dish costs the owner
+// entered. Nothing is estimated: what is not known is reported as not known.
+const mongoose = require('mongoose');
+const Order = require('../models/Order');
+const Product = require('../models/Product');
+const DishCost = require('../models/DishCost');
+const Subscription = require('../models/Subscription');
+const { moneyMoved, summarise } = require('./salesService');
+const { expenseFigures } = require('./expenseService');
+const { runInTransaction } = require('./transaction');
+const { recordAudit } = require('./auditService');
+const { moneyTime } = require('./numberService');
+const { NOT_STARTED } = require('./orderRules');
+const { httpError } = require('./httpError');
+const { round } = require('./money');
+
+const USUAL = ['Ingredients', 'Salary', 'Utilities', 'Rent'];
+const sizeKey = (variantName) => String(variantName || '').trim().toLowerCase();
+const keyOf = (product, variantName) => `${product}|${sizeKey(variantName)}`;
+
+const loadCosts = async (filter = {}) => {
+  const byDish = new Map(); // oldest first
+  for (const entry of await DishCost.find(filter).sort({ from: 1, _id: 1 }).lean()) {
+    const key = keyOf(entry.product, entry.variantName);
+    byDish.set(key, [...(byDish.get(key) || []), entry]);
+  }
+  return {
+    /** What the dish cost at that moment, or null when nobody had said. */
+    at: (product, variantName, when) => byDish.get(keyOf(product, variantName))?.findLast((c) => c.from <= when)?.cost ?? null,
+    now: (product, variantName) => byDish.get(keyOf(product, variantName))?.at(-1)?.cost ?? null,
+  };
+};
+
+const cancelledUncooked = (order) => order.status === 'CANCELLED' && NOT_STARTED.includes(order.statusHistory?.at(-2)?.status);
+
+/** Sales and cost of each dish. A refund takes its share from every dish. */
+const dishFigures = async ({ paid, refunds }, range) => {
+  // Money for a dish that was cancelled before cooking bought no food.
+  const when = { ...(range?.start && { $gte: range.start }), ...(range?.end && { $lt: range.end }) };
+  const stopped = (await Order.find({ status: 'CANCELLED', isPaid: true, isSubscriptionOrder: { $ne: true }, cancelledAt: range ? when : { $exists: true } })
+    .select('orderItems status statusHistory paidAt createdAt cancelledAt').lean()).filter(cancelledUncooked);
+  const ids = [...paid, ...refunds].map((m) => m.order);
+  const orders = new Map((await Order.find({ _id: { $in: ids } }).select('orderItems totalPrice taxPrice').lean()).map((o) => [String(o._id), o]));
+  const costs = await loadCosts();
+  const rows = new Map();
+  const line = (item, soldAt, share, { qty = 0, cost = 0 }) => {
+    const key = keyOf(item.product, item.variantName);
+    if (!rows.has(key)) rows.set(key, { name: item.name, variantName: item.variantName, qty: 0, sales: 0, costedSales: 0, cost: 0 });
+    const row = rows.get(key);
+    const unit = costs.at(item.product, item.variantName, soldAt);
+    const sales = item.price * item.qty * share;
+    row.qty += item.qty * qty;
+    row.sales += sales;
+    if (unit === null) return;
+    row.costedSales += sales;
+    row.cost += unit * item.qty * cost;
+  };
+  const paidAt = new Map(paid.map((p) => [String(p.order), p.at]));
+  for (const { order, at } of paid) for (const item of orders.get(String(order))?.orderItems || []) line(item, at, 1, { qty: 1, cost: 1 });
+  for (const back of refunds) {
+    const order = orders.get(String(back.order));
+    const beforeTax = order ? order.totalPrice - (order.taxPrice || 0) : 0;
+    if (!beforeTax) continue;
+    const soldAt = paidAt.get(String(back.order)) || back.paidAt;
+    for (const item of order.orderItems) line(item, soldAt, -(back.amount - back.tax) / beforeTax, {});
+  }
+  for (const order of stopped) for (const item of order.orderItems) line(item, order.paidAt || order.createdAt, 0, { qty: -1, cost: -1 });
+
+  const list = [...rows.values()].map((row) => {
+    const known = Math.abs(row.costedSales) > 0.004 || Math.abs(row.cost) > 0.004;
+    return {
+      name: row.name, variantName: row.variantName, qty: row.qty, sales: round(row.sales), costedSales: round(row.costedSales),
+      cost: known ? round(row.cost) : null, margin: known ? round(row.costedSales - row.cost) : null,
+    };
+  }).sort((a, b) => b.sales - a.sales);
+  const total = (pick) => round([...rows.values()].reduce((sum, row) => sum + pick(row), 0));
+  const [costedSales, cost] = [total((r) => r.costedSales), total((r) => r.cost)];
+  return { rows: list, costedSales, uncostedSales: total((r) => r.sales - r.costedSales), cost, margin: round(costedSales - cost) };
+};
+
+const profitReport = async (range) => {
+  const moved = await moneyMoved(range);
+  const sales = summarise(moved);
+  const expenses = await expenseFigures(range);
+  return {
+    statement: {
+      sales: sales.net,
+      received: sales.received, tax: sales.tax, refunds: sales.refunds,
+      expenses: expenses.total,
+      byCategory: expenses.byCategory,
+      result: round(sales.net - expenses.total),
+      missing: USUAL.filter((category) => !(category in expenses.byCategory)),
+      mealPlansLeftOut: Boolean(await Subscription.exists({ paymentStatus: 'PAID' })),
+    },
+    dishes: await dishFigures(moved, range),
+  };
+};
+
+const listDishCosts = async () => {
+  const products = await Product.find({}).select('name category price hasVariants variants').sort({ name: 1 }).lean();
+  const costs = await loadCosts();
+  return products.flatMap((p) => (p.hasVariants && p.variants?.length
+    ? p.variants.map((v) => ({ product: p._id, name: p.name, variantName: v.name, category: p.category, price: v.price, cost: costs.now(p._id, v.name) }))
+    : [{ product: p._id, name: p.name, category: p.category, price: p.price, cost: costs.now(p._id) }]));
+};
+
+const setDishCost = (productId, { cost, variantName, actor }) => runInTransaction(async () => {
+  const from = await moneyTime();
+  const product = mongoose.isValidObjectId(productId) && await Product.findById(productId).lean();
+  if (!product) throw httpError(404, 'Dish not found');
+  let size;
+  if (product.hasVariants && product.variants?.length) {
+    size = product.variants.find((v) => sizeKey(v.name) === sizeKey(variantName))?.name;
+    if (!size) throw httpError(400, 'Choose the size this cost is for');
+  }
+  const dish = size ? `${product.name} (${size})` : product.name;
+  const [saved] = await DishCost.create([{ product: product._id, variantName: size, cost, from, by: actor._id }]);
+  await recordAudit(actor, 'menu.cost', cost === null ? `Removed the cost of "${dish}"` : `Set the cost of "${dish}" to Rs ${cost}`, { entity: 'product', entityId: product._id });
+  return saved;
+});
+
+module.exports = { profitReport, listDishCosts, setDishCost };

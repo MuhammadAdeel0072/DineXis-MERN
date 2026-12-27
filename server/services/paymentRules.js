@@ -23,6 +23,23 @@ const paymentKind = (order) => {
 
 const referenceKey = (reference) => (reference || '').toUpperCase().replace(/[^A-Z0-9]/g, '') || undefined;
 
+const NOT_CASH = { $not: /^\s*(cod|cash)/i };
+// Orders that wait for someone to look at their payment.
+const ORDER_QUEUES = {
+  // Transfers nobody has checked, including orders from before payments were
+  // recorded and cancelled orders whose customer may already have paid.
+  pending: {
+    isPaid: false,
+    paymentMethod: NOT_CASH,
+    isSubscriptionOrder: { $ne: true },
+    paymentStatus: { $in: ['pending', null] },
+    $or: [{ status: { $ne: 'CANCELLED' } }, { paymentStatus: 'pending' }],
+  },
+  refund_due: {
+    isPaid: true, status: 'CANCELLED', isSubscriptionOrder: { $ne: true }, paymentStatus: { $ne: 'refunded' },
+  },
+};
+
 /** Refuse to hand food over before it is paid for. */
 const assertPaidBefore = (order, to) => {
   if (order.isPaid || !(order.totalPrice > 0)) return;
@@ -33,4 +50,4 @@ const assertPaidBefore = (order, to) => {
   }
 };
 
-module.exports = { TRANSFERS, readPaymentMethod, isCash, paymentKind, referenceKey, assertPaidBefore };
+module.exports = { TRANSFERS, ORDER_QUEUES, readPaymentMethod, isCash, paymentKind, referenceKey, assertPaidBefore };

@@ -11,7 +11,7 @@ const { recordAudit } = require('../services/auditService');
 const { httpError } = require('../services/httpError');
 const { drawerForRefund } = require('../services/shiftService');
 const { readAmount } = require('../services/money');
-const { paymentKind } = require('../services/paymentRules');
+const { paymentKind, ORDER_QUEUES, TRANSFERS } = require('../services/paymentRules');
 
 // @desc    Get payment configuration
 // @route   GET /api/payments/config
@@ -52,22 +52,6 @@ const orderRow = (order) => ({
   customer: order.shippingAddress?.fullName || [order.user?.firstName, order.user?.lastName].filter(Boolean).join(' ') || 'Guest',
   phone: order.shippingAddress?.phoneNumber,
 });
-
-const NOT_CASH = { $not: /^\s*(cod|cash)/i };
-const ORDER_QUEUES = {
-  // Transfers nobody has checked, including orders from before payments were
-  // recorded and cancelled orders whose customer may already have paid.
-  pending: {
-    isPaid: false,
-    paymentMethod: NOT_CASH,
-    isSubscriptionOrder: { $ne: true },
-    paymentStatus: { $in: ['pending', null] },
-    $or: [{ status: { $ne: 'CANCELLED' } }, { paymentStatus: 'pending' }],
-  },
-  refund_due: {
-    isPaid: true, status: 'CANCELLED', isSubscriptionOrder: { $ne: true }, paymentStatus: { $ne: 'refunded' },
-  },
-};
 
 // @desc    Payments, or orders waiting for a check or a refund
 // @route   GET /api/payments?status=pending|refund_due|verified|rejected|refunded
@@ -125,15 +109,19 @@ const changeToCash = onOrder({ run: switchToCash });
 // @route   POST /api/payments/orders/:orderId/refund
 const refundPayment = onOrder({
   // Cash comes out of an open drawer: the one named, or the person's own.
-  run: async (order, { shiftId, ...input }) => refund(order, {
-    ...input, shift: input.method === 'cash' ? await drawerForRefund(input.actor, shiftId) : undefined,
+  run: (order, { shiftId, ...input }) => refund(order, {
+    ...input, drawer: input.method === 'cash' ? () => drawerForRefund(input.actor, shiftId) : undefined,
   }),
   read: (req) => {
-    const { method, shiftId } = req.body;
+    const { method, shiftId, account } = req.body;
     const amount = readAmount(req.body.amount, 'Enter the amount to refund');
     if (shiftId !== undefined && !mongoose.isValidObjectId(shiftId)) throw httpError(400, 'Unknown cash shift');
     if (!['cash', 'transfer'].includes(method)) throw httpError(400, 'Refund by cash or transfer');
-    return { amount, method, shiftId, reason: readReason(req) };
+    if (method === 'transfer' && account !== undefined && !TRANSFERS.includes(account)) throw httpError(400, 'Choose EasyPaisa, JazzCash or Bank');
+    const requestId = cleanText(req.body.requestId, 100);
+    return {
+      amount, method, shiftId, account, reason: readReason(req), reference: cleanText(req.body.reference, 200), requestKey: requestId ? `${req.user._id}:${requestId}` : undefined,
+    };
   },
 });
 // @desc    A customer sends the reference of their transfer (again)

@@ -15,9 +15,11 @@ const cashShiftSchema = new mongoose.Schema({
         amount: { type: Number, required: true },
         reason: { type: String, required: true },
         at: { type: Date, required: true },
-        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        expense: { type: mongoose.Schema.Types.ObjectId, ref: 'Expense' }
     }],
     closedAt: { type: Date },
+    closedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // only when someone else counted
     countedCash: { type: Number },
     expectedCash: { type: Number },
     difference: { type: Number }, // counted less expected

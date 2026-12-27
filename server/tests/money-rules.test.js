@@ -65,7 +65,7 @@ describe('Payment rules', () => {
 
 describe('Role permissions', () => {
   test('only managers and the owner touch refunds, cancelling and approvals', () => {
-    for (const permission of ['payments.refund', 'orders.cancel', 'shifts.manage', 'riders.assign', 'audit.view']) {
+    for (const permission of ['payments.refund', 'orders.cancel', 'shifts.manage', 'riders.assign', 'audit.view', 'expenses.manage', 'finance.view', 'day.close']) {
       const allowed = ['admin', 'manager', 'cashier', 'chef', 'rider', 'customer'].filter((role) => can({ role }, permission));
       assert.deepEqual(allowed, ['admin', 'manager'], permission);
     }

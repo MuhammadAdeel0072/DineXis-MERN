@@ -165,5 +165,6 @@ const orderSchema = new mongoose.Schema({
 orderSchema.index({ status: 1 });
 orderSchema.index({ user: 1 });
 orderSchema.index({ createdAt: -1 });
+orderSchema.index({ isPaid: 1, paymentStatus: 1, paidAt: 1 });
 
 module.exports = mongoose.model('Order', orderSchema);

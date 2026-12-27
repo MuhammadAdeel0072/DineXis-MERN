@@ -112,4 +112,30 @@ const sendOTPEmail = async (email, otp) => {
   }
 };
 
-module.exports = { sendOTPEmail };
+const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** The closed day in short, for the owner's phone. True when it was sent. */
+const sendClosingEmail = async (email, closing) => {
+  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) return false;
+  const { summaryRows } = require('./closingReport');
+  const line = (label, value) => `<tr><td style="padding:6px 16px 6px 0;color:#555">${escapeHtml(label)}</td><td style="padding:6px 0;text-align:right"><strong>${escapeHtml(value)}</strong></td></tr>`;
+  try {
+    await createTransporter().sendMail({
+      from: `"DineXis" <${process.env.EMAIL_FROM || process.env.EMAIL_USER}>`,
+      to: email,
+      subject: `Day closed: ${closing.day}`,
+      html: `<div style="font-family:Arial,sans-serif;color:#222;max-width:480px">
+        <h2 style="margin:0 0 4px">${escapeHtml(closing.day)}</h2>
+        <p style="margin:0 0 16px;color:#555">Closed by ${escapeHtml(closing.closedByName)}</p>
+        <table style="width:100%;border-collapse:collapse">${summaryRows(closing).map(([, label, value]) => line(label, value)).join('')}</table>
+        ${closing.leftOpen.length ? `<h3>Left open</h3><ul>${closing.leftOpen.map((c) => `<li>${escapeHtml(`${c.label} (${c.count}): ${c.reason}`)}</li>`).join('')}</ul>` : '<p>Nothing was left open.</p>'}
+      </div>`,
+    });
+    return true;
+  } catch (error) {
+    console.error('Closing email failed:', error.message);
+    return false;
+  }
+};
+
+module.exports = { sendOTPEmail, sendClosingEmail };

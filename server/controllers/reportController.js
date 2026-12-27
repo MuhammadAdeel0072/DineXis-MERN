@@ -2,28 +2,31 @@ const asyncHandler = require('express-async-handler');
 const Order = require('../models/Order');
 const User = require('../models/User');
 const Product = require('../models/Product');
-const Expense = require('../models/Expense');
 const Staff = require('../models/Staff');
 const { generatePDFReport, generateExcelReport } = require('../services/reportService');
 const { salesFigures } = require('../services/salesService');
+const { expenseFigures } = require('../services/expenseService');
+const { startOf, endOf, rangeOf } = require('../services/dayService');
+const { round } = require('../services/money');
 const { getSettings } = require('../services/settingsService');
-const { businessDate, dayStart, dayRange, attendanceDay } = require('../services/businessDay');
+const { businessDate, attendanceDay } = require('../services/businessDay');
 const { httpError } = require('../services/httpError');
 
 const FINANCE_NOTE = 'This is sales less recorded expenses, not profit. Salaries, food costs and other bills count only if they were entered as expenses.';
 const rupees = (amount) => `Rs. ${Number(amount || 0).toLocaleString('en-US')}`;
 
-// Business days, in the restaurant's time zone. No dates means all time.
+// Business days, in the restaurant's time zone, with the limits closed days
+// were closed at. No dates means all time.
 const readRange = async ({ startDate, endDate, date }) => {
   const settings = await getSettings();
   const day = (value) => {
     if (typeof value !== 'string') throw httpError(400, 'Dates must look like 2026-01-31');
     return value.slice(0, 10);
   };
-  if (date) return dayRange(day(date), day(date), settings);
-  if (startDate && endDate) return dayRange(day(startDate), day(endDate), settings);
-  if (startDate) return { start: dayStart(day(startDate), settings), from: day(startDate) };
-  if (endDate) return { end: dayRange(day(endDate), day(endDate), settings).end, to: day(endDate) };
+  if (date) return rangeOf(day(date), day(date), settings);
+  if (startDate && endDate) return rangeOf(day(startDate), day(endDate), settings);
+  if (startDate) return { start: await startOf(day(startDate), settings), from: day(startDate) };
+  if (endDate) return { end: await endOf(day(endDate), settings), to: day(endDate) };
   return null;
 };
 const inRange = (field, range) => (range
@@ -127,19 +130,16 @@ const getInventoryReport = asyncHandler(async (req, res) => {
 });
 
 const financeReport = async (range) => {
-  const [figures, expenses] = await Promise.all([
-    salesFigures(range), Expense.find(inRange('date', range)).sort('-date').lean(),
-  ]);
-  const totalExpenses = expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
-  return { figures, expenses, totalExpenses, balance: figures.net - totalExpenses };
+  const [figures, spent] = await Promise.all([salesFigures(range), expenseFigures(range)]);
+  return {
+    figures, expenses: spent.entries, totalExpenses: spent.total, expenseBreakdown: spent.byCategory, balance: round(figures.net - spent.total),
+  };
 };
 
 // @desc    Get Financial Report
 // @route   GET /api/reports/finance
 const getFinancialReport = asyncHandler(async (req, res) => {
-  const { figures, expenses, totalExpenses, balance } = await financeReport(await readRange(req.query));
-  const expenseBreakdown = {};
-  for (const e of expenses) expenseBreakdown[e.category] = (expenseBreakdown[e.category] || 0) + Number(e.amount || 0);
+  const { figures, expenses, totalExpenses, expenseBreakdown, balance } = await financeReport(await readRange(req.query));
   res.json({
     totalIncome: figures.net,
     refunds: figures.refunds,
@@ -248,6 +248,7 @@ const exportReport = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+  readRange,
   getSalesReport,
   getStaffReport,
   getInventoryReport,

@@ -5,9 +5,10 @@ const Payment = require('../models/Payment');
 const Transaction = require('../models/Transaction');
 const { recordAudit } = require('./auditService');
 const { httpError } = require('./httpError');
-const { nextNumber } = require('./numberService');
+const { nextNumber, moneyTime } = require('./numberService');
 const { round } = require('./money');
 const { isCash, paymentKind, referenceKey, TRANSFERS } = require('./paymentRules');
+const { refundTax } = require('./salesService');
 
 const name = (order) => `#${order.orderNumber}`;
 const livePayment = (order) => Payment.findOne({ order: order._id, live: true });
@@ -73,7 +74,7 @@ const verifyTransfer = async (order, { actor, reference }) => {
   if (reference) payment.reference = reference;
   if (payment.reference) order.paymentReference = payment.reference;
   Object.assign(payment, {
-    status: 'verified', referenceKey: referenceKey(payment.reference), paidAt: new Date(), verifiedBy: actor._id,
+    status: 'verified', referenceKey: referenceKey(payment.reference), paidAt: await moneyTime(), verifiedBy: actor._id,
   });
   await saveUnique(payment);
   await markPaid(order, payment, actor);
@@ -135,7 +136,7 @@ const recordCash = async (order, { actor, collectedBy = actor._id, shift, tender
   if (!isCash(order)) throw httpError(409, 'This order is not paid in cash');
   if (tendered !== undefined && tendered < order.totalPrice) throw httpError(400, 'The cash given is less than the total');
   const payment = newPayment(order, {
-    status: 'verified', paidAt: new Date(), collectedBy, shift,
+    status: 'verified', paidAt: await moneyTime(), collectedBy, shift,
     ...(tendered !== undefined && { tendered, change: round(tendered - order.totalPrice) }),
   });
   await payment.save();
@@ -149,14 +150,30 @@ const paymentOfPaidOrder = async (order) => (await livePayment(order)) || newPay
   status: 'verified', reference: order.paymentReference, paidAt: order.paidAt || order.createdAt,
 });
 
-const refund = async (order, { actor, amount, reason, method, shift }) => {
+// The last part takes what is left, so the parts add up to the tax that was paid.
+const taxInRefund = (payment, amount, left) => {
+  const given = payment.refunds.reduce((sum, back) => sum + refundTax(payment, back), 0);
+  if (amount === left) return round((payment.tax || 0) - given);
+  return round((payment.tax || 0) * (amount / payment.amount));
+};
+
+/**
+ * Give money back. `drawer()` finds the cash shift it is paid from. Sending
+ * the same `requestKey` again changes nothing.
+ */
+const refund = async (order, { actor, amount, reason, method, account, reference, requestKey, drawer }) => {
   assertNotOwn(order, actor);
   if (!order.isPaid) throw httpError(409, 'Nothing has been paid for this order');
   const payment = await paymentOfPaidOrder(order);
-  const left = payment.amount - payment.refundedAmount;
+  if (requestKey && payment.refunds.some((back) => back.requestKey === requestKey)) return;
+  const left = round(payment.amount - payment.refundedAmount);
   if (amount > left) throw httpError(409, left > 0 ? `Only Rs ${left} can still be refunded` : 'This order was already refunded in full');
-  payment.refunds.push({ amount, reason, method, shift, at: new Date(), by: actor._id });
-  payment.refundedAmount += amount;
+  const from = method === 'transfer' ? account || (TRANSFERS.includes(payment.method) ? payment.method : null) : undefined;
+  if (from === null) throw httpError(400, 'Choose the account the money was sent from');
+  payment.refunds.push({
+    amount, tax: taxInRefund(payment, amount, left), reason, method, account: from, reference: reference || undefined, requestKey, shift: await drawer?.(), at: await moneyTime(), by: actor._id,
+  });
+  payment.refundedAmount = round(payment.refundedAmount + amount);
   if (payment.refundedAmount === payment.amount) payment.status = 'refunded';
   await payment.save();
   order.refundedAmount = payment.refundedAmount;
@@ -166,7 +183,7 @@ const refund = async (order, { actor, amount, reason, method, shift }) => {
     order: order._id, paymentMethod: method, performedBy: actor._id,
   });
   await recordAudit(actor, 'payment.refunded', `Refunded Rs ${amount} for order ${name(order)}: ${reason}`, {
-    entity: 'order', entityId: order._id, details: { amount, method },
+    entity: 'order', entityId: order._id, details: { amount, method, account: from },
   });
 };
 
