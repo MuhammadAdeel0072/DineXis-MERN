@@ -6,6 +6,8 @@ const StockMovement = require('../models/StockMovement');
 const { emitEvent } = require('./socketService');
 const { clearMenuCache } = require('./cacheService');
 const { httpError } = require('./httpError');
+const { useIngredients, returnIngredients } = require('./recipeService');
+const { announceLow } = require('./ingredientService');
 
 const recordMovement = (product, type, quantity, change, extra) => StockMovement.create({
   product: product._id, productName: product.name, type, quantity, change, balanceAfter: product.countInStock, ...extra,
@@ -28,7 +30,7 @@ const quantities = (orderItems) => {
 };
 
 /**
- * Take the dishes of an order, or only `items` of it: a later round, named by
+ * Take the dishes of an order and what their recipes use, or only `items` of it: a later round, named by
  * `batch`. Each counted dish is marked, so it can be put back. allowShort: the
  * food was promised earlier.
  */
@@ -46,6 +48,7 @@ const takeStock = async (order, { actor, allowShort, items = order.orderItems, b
     await recordMovement(product, 'sale', qty, -qty, { order: order._id, batch, by: actor?._id });
     for (const item of items) if (String(item.product) === productId) item.stockTaken = true;
   }
+  await useIngredients(order, items, { actor, batch });
 };
 
 const putBack = async (productId, qty, note) => {
@@ -72,6 +75,7 @@ const releaseStock = async (order, { actor, cooked, reason, items = order.orderI
   const wasted = (item) => cooked && item.status !== 'pending';
   for (const [productId, qty] of quantities(taken.filter((item) => !wasted(item)))) await putBack(productId, qty, note);
   for (const [productId, qty] of quantities(taken.filter(wasted))) await recordWaste(productId, qty, note);
+  await returnIngredients(order, items, { actor, batch, reason, wasted });
 };
 
 /** received: arrived. waste: thrown away. count: this many are really there. */
@@ -109,6 +113,7 @@ const isLow = (product) => product.trackStock && product.countInStock <= (produc
 
 /** Tell the screens about new counts. Call after the change is saved. */
 const announceStock = async (productIds) => {
+  announceLow(); // what the dishes are made of
   try {
     const products = await Product.find({ _id: { $in: productIds }, trackStock: true }).lean();
     if (!products.length) return;

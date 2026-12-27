@@ -16,6 +16,7 @@ const expenseSchema = new mongoose.Schema({
     paidFrom: { type: String, enum: PAID_FROM },
     shift: { type: mongoose.Schema.Types.ObjectId, ref: 'CashShift' },
     supplier: { type: String, trim: true },
+    supplierRecord: { type: mongoose.Schema.Types.ObjectId, ref: 'Supplier' }, // a payment to one of our suppliers
     reference: { type: String, trim: true }, // bill or transfer number
     description: { type: String, trim: true },
     addedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -34,6 +35,7 @@ const expenseSchema = new mongoose.Schema({
 
 expenseSchema.index({ date: -1 });
 expenseSchema.index({ voidCountsAt: 1 });
+expenseSchema.index({ supplierRecord: 1 }, { sparse: true });
 
 module.exports = mongoose.model('Expense', expenseSchema);
 module.exports.EXPENSE_CATEGORIES = EXPENSE_CATEGORIES;

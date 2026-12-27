@@ -2,7 +2,7 @@ const asyncHandler = require('express-async-handler');
 const AuditLog = require('../models/AuditLog');
 const { cleanText } = require('../services/orderService');
 
-const AREAS = ['payment', 'staff', 'access', 'settings', 'menu', 'order', 'shift', 'rider', 'reservation', 'expense', 'account', 'day', 'table'];
+const AREAS = ['payment', 'staff', 'access', 'settings', 'menu', 'order', 'shift', 'rider', 'reservation', 'expense', 'account', 'day', 'table', 'stock', 'purchase'];
 const OWNER_ONLY = ['staff.salary', 'expense.salary', 'menu.cost'];
 
 // @desc    What staff did to money, access and settings, newest first

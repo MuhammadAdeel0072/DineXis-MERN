@@ -9,6 +9,7 @@ const { cleanText } = require('../services/orderService');
 const { readGroups } = require('../services/menuRules');
 const { withServed } = require('../services/menuService');
 const Menu = require('../models/Menu');
+const Recipe = require('../models/Recipe');
 
 const OPTIONAL_FIELDS = [
   'isSpecial', 'isVegetarian', 'spicyLevel', 'dietaryInfo', 'tags', 'preparationTime', 'lowStockThreshold', 'isBestSeller',
@@ -233,6 +234,7 @@ const deleteProduct = asyncHandler(async (req, res) => {
   if (product) {
     await Product.deleteOne({ _id: product._id });
     await Menu.updateMany({ products: product._id }, { $pull: { products: product._id } });
+    await Recipe.deleteOne({ product: product._id });
 
     clearMenuCache();
     emitEvent(null, 'productUpdated', { _id: product._id, deleted: true });

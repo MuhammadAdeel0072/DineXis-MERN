@@ -1,5 +1,5 @@
-// Profit, from recorded sales, recorded expenses and the dish costs the owner
-// entered. Nothing is estimated: what is not known is reported as not known.
+// Profit, from recorded sales, recorded expenses, and what dishes cost: the
+// owner's own figure, or else what the recipe took at the prices then. Nothing is estimated: what is not known is reported as not known.
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const Payment = require('../models/Payment');
@@ -14,6 +14,8 @@ const { moneyTime } = require('./numberService');
 const { NOT_STARTED } = require('./orderRules');
 const { httpError } = require('./httpError');
 const { round } = require('./money');
+const { recipeCosts, loadUses } = require('./recipeService');
+const { owedToSuppliers } = require('./supplierService');
 
 const USUAL = ['Ingredients', 'Salary', 'Utilities', 'Rent'];
 const sizeKey = (variantName) => String(variantName || '').trim().toLowerCase();
@@ -44,12 +46,13 @@ const dishFigures = async ({ paid, refunds }, range) => {
   const ids = [...paid, ...refunds].map((m) => m.order);
   const orders = new Map((await Order.find({ _id: { $in: ids } }).select('orderItems totalPrice taxPrice').lean()).map((o) => [String(o._id), o]));
   const costs = await loadCosts();
+  const uses = await loadUses([...orders.values(), ...stopped].flatMap((o) => o.orderItems));
   const rows = new Map();
   const line = (item, soldAt, share, { qty = 0, cost = 0 }) => {
     const key = keyOf(item.product, item.variantName);
     if (!rows.has(key)) rows.set(key, { name: item.name, variantName: item.variantName, qty: 0, sales: 0, costedSales: 0, cost: 0 });
     const row = rows.get(key);
-    const unit = costs.at(item.product, item.variantName, soldAt);
+    const unit = costs.at(item.product, item.variantName, soldAt) ?? uses.get(String(item.ingredientUse))?.foodCost ?? null;
     const sales = item.price * item.qty * share;
     row.qty += item.qty * qty;
     row.sales += sales;
@@ -104,6 +107,7 @@ const profitReport = async (range) => {
       byCategory: expenses.byCategory,
       result: round(sales.net - expenses.total),
       missing: USUAL.filter((category) => !(category in expenses.byCategory)),
+      owedToSuppliers: await owedToSuppliers(), // now, whatever the period
       mealPlansLeftOut: Boolean(await Subscription.exists({ paymentStatus: 'PAID' })),
     },
     dishes: await dishFigures(moved, range),
@@ -112,10 +116,10 @@ const profitReport = async (range) => {
 
 const listDishCosts = async () => {
   const products = await Product.find({}).select('name category price hasVariants variants').sort({ name: 1 }).lean();
-  const costs = await loadCosts();
+  const [costs, fromRecipe] = [await loadCosts(), await recipeCosts()];
   return products.flatMap((p) => (p.hasVariants && p.variants?.length
-    ? p.variants.map((v) => ({ product: p._id, name: p.name, variantName: v.name, category: p.category, price: v.price, cost: costs.now(p._id, v.name) }))
-    : [{ product: p._id, name: p.name, category: p.category, price: p.price, cost: costs.now(p._id) }]));
+    ? p.variants.map((v) => ({ product: p._id, name: p.name, variantName: v.name, category: p.category, price: v.price, cost: costs.now(p._id, v.name), recipeCost: fromRecipe(p._id, v.name) }))
+    : [{ product: p._id, name: p.name, category: p.category, price: p.price, cost: costs.now(p._id), recipeCost: fromRecipe(p._id) }]));
 };
 
 const setDishCost = (productId, { cost, variantName, actor }) => runInTransaction(async () => {

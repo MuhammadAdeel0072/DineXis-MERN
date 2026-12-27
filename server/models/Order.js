@@ -41,6 +41,7 @@ const orderSchema = new mongoose.Schema({
                 default: 'pending'
             },
             round: { type: Number, default: 1 },
+            ingredientUse: { type: mongoose.Schema.Types.ObjectId, ref: 'DishUse' }, // what one of it took
             stockTaken: { type: Boolean }, // counted dishes: to put back if cancelled
             selectedOptions: [
                 {
