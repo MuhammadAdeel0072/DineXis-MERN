@@ -107,13 +107,13 @@ const test = base.test.extend({
       await page.getByLabel('Email Address').fill(email);
       await page.getByRole('button', { name: 'Send OTP' }).click();
       await base.expect(page.getByLabel('Digit 1 of 6')).toBeVisible();
-      const code = stack.outbox.filter((m) => m.to === email).at(-1).code;
+      const code = stack.outbox.filter((m) => m.to === email && m.code).at(-1).code;
       for (let i = 0; i < 6; i += 1) await page.getByLabel(`Digit ${i + 1} of 6`).fill(code[i]);
       await base.expect(page).not.toHaveURL(/signin/);
       return page;
     };
     // Puts a dish in the basket and goes through the checkout.
-    place.buy = async (page, { dish = place.karahi, qty = 1, pickup = false, pay = 'Cash', reference, note } = {}) => {
+    place.buy = async (page, { dish = place.karahi, qty = 1, pickup = false, pay = 'Cash', reference, note, area } = {}) => {
       await page.goto(`/menu/${dish._id}`);
       for (let i = 1; i < qty; i += 1) await page.getByRole('button', { name: 'Increase quantity' }).click();
       await page.getByRole('button', { name: /Add to cart/ }).click();
@@ -121,13 +121,14 @@ const test = base.test.extend({
       if (pickup) await page.getByRole('button', { name: 'Pickup' }).click();
       await page.getByLabel('Phone Number').fill('03001112222');
       if (!pickup) await page.getByLabel('Complete Address').fill('House 7, Street 9');
+      if (area) await page.getByLabel('Delivery area').selectOption(area);
       if (note) await page.getByLabel(/Note for the restaurant/).fill(note);
       await page.getByRole('button', { name: 'Continue to Payment' }).click();
       await page.getByRole('button', { name: new RegExp(`^${pay}`) }).click();
       if (reference) await page.getByLabel('Transaction Reference').fill(reference);
       await page.getByRole('button', { name: /Review/ }).click();
       await page.getByRole('button', { name: 'Confirm Order' }).click();
-      await base.expect(page).toHaveURL(/\/orders$/);
+      await base.expect(page).toHaveURL(/\/order-success\?id=/);
       return place.lastOrder();
     };
     place.lastOrder = () => db('Order').findOne().sort({ _id: -1 }).lean();

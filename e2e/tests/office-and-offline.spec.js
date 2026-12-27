@@ -65,7 +65,7 @@ test('attendance opens on the restaurant\'s day and locks once saved', async ({ 
 });
 
 const PAGES = {
-  admin: ['', 'menu', 'deals', 'orders', 'schedule', 'reservations', 'payments', 'staff', 'users', 'reports', 'stock', 'stock?tab=recipes', 'stock?tab=buying', 'stock?tab=suppliers', 'stock?tab=waste', 'stock?tab=dishes', 'counter', 'tables', 'takeaway', 'shifts', 'riders', 'activity', 'settings', 'subscriptions'],
+  admin: ['', 'menu', 'deals', 'orders', 'schedule', 'reservations', 'payments', 'staff', 'users', 'reports', 'stock', 'stock?tab=recipes', 'stock?tab=buying', 'stock?tab=suppliers', 'stock?tab=waste', 'stock?tab=dishes', 'counter', 'tables', 'takeaway', 'shifts', 'riders', 'activity', 'settings', 'subscriptions', 'areas', 'feedback'],
   chef: ['', 'orders', 'ready', 'availability', 'stock', 'alerts', 'settings'],
   rider: ['', 'orders', 'cash', 'profile'],
 };
@@ -84,7 +84,7 @@ for (const [role, paths] of Object.entries(PAGES)) {
 }
 test('every customer page opens, also on a phone', async ({ place }) => {
   const page = await place.customer('customer', { viewport: { width: 375, height: 740 } });
-  for (const path of ['', 'menu', `menu/${place.karahi._id}`, 'cart', 'orders', 'order-history', 'help', 'reservation', 'profile', 'plans', 'plans/new', 'subscriptions', 'settings']) {
+  for (const path of ['', 'menu', `menu/${place.karahi._id}`, 'cart', 'orders', 'order-history', 'help', 'reservation', 'profile', 'plans', 'plans/new', 'subscriptions', 'settings', 'notifications', 'profile?tab=address', 'profile?tab=notifications']) {
     await page.goto(`/${path}`);
     await expect(page.getByRole('heading').first(), path).toBeVisible();
     await page.waitForLoadState('networkidle');

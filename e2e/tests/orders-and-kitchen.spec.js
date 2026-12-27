@@ -9,7 +9,7 @@ test.describe('Order lifecycle', () => {
     const order = await place.buy(customer, { note: 'Nut allergy' });
     expect(order.status).toBe('PENDING');
     expect(order.totalPrice).toBe(500); // above the free delivery limit
-    await expect(customer.getByText(order.orderNumber)).toBeVisible();
+    await expect(customer.getByRole('main').getByText(order.orderNumber)).toBeVisible();
 
     // The kitchen hears about it without reloading, and sees no address.
     await expect(chef.getByRole('heading', { name: order.orderNumber })).toBeVisible();
@@ -32,7 +32,7 @@ test.describe('Order lifecycle', () => {
     expect((await place.order(order)).isPaid).toBe(true);
 
     await customer.goto('/order-history');
-    await expect(customer.getByText(order.orderNumber)).toBeVisible();
+    await expect(customer.getByRole('main').getByText(order.orderNumber)).toBeVisible();
   });
 
   test('checkout explains wrong details and charges the delivery fee it shows', async ({ place }) => {
@@ -53,7 +53,7 @@ test.describe('Order lifecycle', () => {
     await page.getByRole('button', { name: /Review/ }).click();
     await expect(page.getByText('Rs. 35')).toBeVisible(); // 30 and the fee of 5
     await page.getByRole('button', { name: 'Confirm Order' }).click();
-    await expect(page).toHaveURL(/\/orders$/);
+    await expect(page).toHaveURL(/\/order-success\?id=/);
     expect((await place.lastOrder()).totalPrice).toBe(35);
   });
 
@@ -94,6 +94,7 @@ test.describe('Order lifecycle', () => {
   test('a customer can cancel before cooking, and staff must give a reason', async ({ place }) => {
     const customer = await place.customer();
     const first = await place.buy(customer);
+    await customer.goto('/orders');
     await customer.getByRole('button', { name: 'Cancel order' }).click();
     await customer.getByRole('button', { name: /cancel/i }).last().click();
     await expect.poll(async () => (await place.order(first)).status).toBe('CANCELLED');
