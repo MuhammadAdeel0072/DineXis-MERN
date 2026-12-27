@@ -1,30 +1,45 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useCart } from '../hooks/useCart';
 import { useAuth } from '../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
 import { createOrder } from '../services/orderService';
 import { getPaymentConfig } from '../services/paymentService';
-import { useBusinessSettings, orderTotals } from '../services/settingsService';
+import { useBusinessSettings } from '../services/settingsService';
+import { addAddress } from '../services/userService';
+import { useZones, zoneOf } from '../hooks/useZones';
+import { useQuote } from '../hooks/useQuote';
+import { checkoutId, checkoutDone } from '../utils/checkoutTry';
+import AddressPicker from '../components/AddressPicker';
+import { addressText } from '../utils/addressText';
 import { Truck, CreditCard, CheckCircle, ChevronRight, ChevronLeft, MapPin, Loader2, Smartphone, Landmark, Store } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 
-const newRequestId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
 const Checkout = () => {
   const { state, dispatch } = useCart();
   const { cartItems } = state;
-  const { user: profile } = useAuth();
+  const { user: profile, refreshProfile } = useAuth();
   const navigate = useNavigate();
 
   const [step, setStep] = useState(1);
   // What the customer typed; the saved profile fills only what they did not.
   // It loads in the background and must never replace typed text.
   const [typedAddress, setShippingAddress] = useState({});
+  const saved = profile?.addresses?.filter((a) => a._id) || [];
+  const chosenId = typedAddress.savedId || saved.find((a) => a.isDefault)?._id || 'new';
+  const chosen = saved.find((a) => a._id === chosenId);
   const shippingAddress = {
-    phoneNumber: profile?.phoneNumber || '',
-    address: profile?.address || '',
-    ...typedAddress,
+    phoneNumber: profile?.phone || profile?.phoneNumber || '',
+    address: '', keep: false, ...typedAddress,
+    savedId: chosen ? chosen._id : 'new',
+    savedArea: chosen?.area,
+    area: typedAddress.area ?? chosen?.area ?? '',
+    ...(chosen && { address: chosen.street }),
+  };
+  const changeAddress = (changes) => {
+    // The area belongs to the address: choosing another address forgets it.
+    setShippingAddress({ ...typedAddress, ...changes, ...('savedId' in changes && { area: undefined }) });
+    setDeliveryError('');
   };
 
   const [orderType, setOrderType] = useState('delivery');
@@ -36,8 +51,6 @@ const Checkout = () => {
   const [paymentRef, setPaymentRef] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
   const [deliveryError, setDeliveryError] = useState('');
-  // The same id is sent if the customer retries, so one checkout is one order.
-  const requestId = useRef(newRequestId());
 
   useEffect(() => {
     const fetchConfig = async () => {
@@ -52,7 +65,8 @@ const Checkout = () => {
   }, []);
 
   const subtotal = cartItems.reduce((acc, item) => acc + item.qty * item.price, 0);
-  const { settings, failed: settingsFailed, reload: reloadSettings } = useBusinessSettings();
+  const { settings } = useBusinessSettings();
+  const zones = useZones();
   const isPickup = orderType === 'pickup';
 
   const methods = [
@@ -63,7 +77,10 @@ const Checkout = () => {
   ].filter((m) => m.account); // only accounts the restaurant has set up
   const method = methods.find((m) => m.id === paymentMethod) || methods[0];
   const isTransfer = method.id !== 'cod';
-  const { tax, deliveryFee, total } = orderTotals(subtotal, settings, !isPickup, method.id);
+  const { quote, error: quoteError, reload: reloadQuote } = useQuote({ cartItems, orderType, area: isPickup ? undefined : shippingAddress.area, paymentMethod: method.id });
+  const total = quote?.totalPrice ?? null;
+  const pricesChanged = quote && quote.itemsPrice !== subtotal;
+  const problem = quoteError || quote?.problem;
   const accountTitle = method.id === 'Bank' ? paymentConfig?.accountTitle : '';
   const canReview = !isTransfer || paymentRef.trim().length >= 4;
 
@@ -102,25 +119,31 @@ const Checkout = () => {
           })),
         shippingAddress: {
           phoneNumber: shippingAddress.phoneNumber,
-          address: isPickup ? undefined : shippingAddress.address
+          ...(!isPickup && { address: shippingAddress.address, area: shippingAddress.area, city: chosen?.city, landmark: chosen?.landmark }),
         },
         orderType,
         specialInstructions: orderNote,
         paymentMethod: method.id,
         paymentReference: isTransfer ? paymentRef.trim() : '',
-        requestId: requestId.current,
+        requestId: checkoutId(JSON.stringify([profile?._id, orderType, cartItems.map((item) => [item.product, item.qty, item.variantName, item.selectedOptions])])),
+        expectedTotal: total,
       };
 
-      await createOrder(orderData);
+      const order = await createOrder(orderData);
       setIsSuccess(true);
+      checkoutDone();
+      if (!isPickup && !chosen && shippingAddress.keep) {
+        // The order is placed. An address that could not be saved must not look like a failed order.
+        addAddress({ street: shippingAddress.address, area: shippingAddress.area }).then(refreshProfile).catch(() => toast.error('Your address could not be saved to your profile'));
+      }
       toast.dismiss(loadingToast);
-      toast.success(isTransfer ? 'Order placed. We will check your payment.' : 'Order placed successfully 🎉');
       dispatch({ type: 'CLEAR_CART' });
-      navigate('/orders');
+      navigate(`/order-success?id=${order._id}`);
     } catch (error) {
       toast.dismiss(loadingToast);
       const errorMsg = error.response?.data?.message || error.message || 'Order placement failed ❌';
       toast.error(errorMsg);
+      if (error.response) reloadQuote(); // show what it costs now
       console.error('Order submission failure:', error);
     } finally {
       setIsSubmitting(false);
@@ -199,24 +222,12 @@ const Checkout = () => {
                         className="dx-input p-4 sm:p-5 font-bold shadow-inner"
                         placeholder="03XXXXXXXXX"
                         value={shippingAddress.phoneNumber}
-                        onChange={(e) => { setShippingAddress({ ...typedAddress, phoneNumber: e.target.value }); setDeliveryError(''); }}
+                        onChange={(e) => changeAddress({ phoneNumber: e.target.value })}
                       />
                       <p id="checkout-phone-hint" className="text-xs text-muted ml-1">11-digit mobile number, e.g. 03001234567. We call this number {isPickup ? 'when your food is ready' : 'for delivery'}.</p>
                     </div>
 
-                    {!isPickup && <div className="space-y-3">
-                      <label htmlFor="checkout-address" className="dx-label">Complete Address</label>
-                      <input
-                        id="checkout-address"
-                        type="text"
-                        autoComplete="street-address"
-                        aria-invalid={!!deliveryError}
-                        className="dx-input p-4 sm:p-5 font-bold shadow-inner"
-                        placeholder="House no, street, area, city"
-                        value={shippingAddress.address}
-                        onChange={(e) => { setShippingAddress({ ...typedAddress, address: e.target.value }); setDeliveryError(''); }}
-                      />
-                    </div>}
+                    {!isPickup && <AddressPicker saved={saved} zones={zones} value={shippingAddress} invalid={!!deliveryError} onChange={changeAddress} />}
 
                     <div className="space-y-3">
                       <label htmlFor="checkout-note" className="dx-label">Note for the restaurant (optional)</label>
@@ -241,6 +252,9 @@ const Checkout = () => {
                         setDeliveryError(isPickup ? 'A phone number is required.' : 'Phone number and address are both required.');
                         return;
                       }
+
+                      if (!isPickup && zones?.length && !zoneOf(zones, shippingAddress.area)) { setDeliveryError('Choose your delivery area.'); return; }
+                      if (!isPickup && problem) { setDeliveryError(problem); return; }
 
                       // Enhanced Phone Validation (Pakistan Standard: 03XXXXXXXXX)
                       const phoneRegex = /^03\d{9}$/;
@@ -352,7 +366,7 @@ const Checkout = () => {
                             <span>Rs. {item.price} each</span>
                           </div>
                         </div>
-                        <div className="font-black text-gold text-base sm:text-xl tracking-tighter shrink-0">Rs. {(item.qty * item.price)}</div>
+                        <div className="font-black text-gold text-base sm:text-xl tracking-tighter shrink-0">Rs. {item.qty * (quote?.items[i]?.price ?? item.price)}</div>
                         <input
                           type="text"
                           maxLength={300}
@@ -373,9 +387,9 @@ const Checkout = () => {
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-gold/60 font-black uppercase tracking-[0.2em] text-[10px] mb-2 opacity-80">{isPickup ? 'Pickup' : 'Delivery Address'}</p>
-                        <p className="text-white font-serif font-bold text-xl sm:text-2xl dx-break mb-1">{isPickup ? 'Collect at the restaurant' : shippingAddress.address}</p>
+                        <p className="text-white font-serif font-bold text-xl sm:text-2xl dx-break mb-1">{isPickup ? 'Collect at the restaurant' : addressText({ ...(chosen || { address: shippingAddress.address }), area: shippingAddress.area })}</p>
                         <p className="text-muted text-sm">Phone: {shippingAddress.phoneNumber}</p>
-                        <p className="text-muted text-sm">Payment: {method.label}{isTransfer ? ` · reference ${paymentRef.trim()}` : ''}</p>
+                        <p className="text-muted text-sm">Payment: {method.label}{isTransfer ? `, reference ${paymentRef.trim()}` : ''}</p>
                         {orderNote && <p className="text-muted text-sm dx-break">Note: {orderNote}</p>}
                       </div>
                     </div>
@@ -388,7 +402,7 @@ const Checkout = () => {
                     <button
                       type="button"
                       onClick={submitHandler}
-                      disabled={isSubmitting || !settings}
+                      disabled={isSubmitting || total === null || Boolean(problem)}
                       aria-busy={isSubmitting}
                       className="flex-[2] bg-crimson text-white font-black py-5 rounded-[2rem] flex items-center justify-center gap-4 shadow-2xl shadow-crimson/20 active:scale-95 hover:opacity-90 transition-all disabled:opacity-30 uppercase tracking-[0.2em] text-xs"
                     >
@@ -408,26 +422,27 @@ const Checkout = () => {
             <div className="space-y-6 mb-10">
               <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 text-muted font-bold uppercase tracking-wide sm:tracking-widest text-sm">
                 <span>Cart Subtotal</span>
-                <span className="text-white text-base font-black">Rs. {subtotal}</span>
+                <span className="text-white text-base font-black">Rs. {quote?.itemsPrice ?? subtotal}</span>
               </div>
               <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 text-muted font-bold uppercase tracking-wide sm:tracking-widest text-sm">
                 <span>Tax</span>
-                <span className="text-white text-base font-black">{tax === null ? '…' : `Rs. ${tax}`}</span>
+                <span className="text-white text-base font-black">{quote ? `Rs. ${quote.taxPrice}` : '…'}</span>
               </div>
               <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 text-muted font-bold uppercase tracking-wide sm:tracking-widest text-sm">
                 <span>{isPickup ? 'Pickup' : 'Delivery Fee'}</span>
-                <span className={`text-base font-black ${deliveryFee === 0 ? 'text-success' : 'text-white'}`}>
-                  {deliveryFee === null ? '…' : deliveryFee === 0 ? 'FREE' : `Rs. ${deliveryFee}`}
+                <span className={`text-base font-black ${quote?.shippingPrice === 0 ? 'text-success' : 'text-white'}`}>
+                  {!quote ? '…' : quote.shippingPrice === null ? 'Choose an area' : quote.shippingPrice === 0 ? 'FREE' : `Rs. ${quote.shippingPrice}`}
                 </span>
               </div>
             </div>
             <div className="pt-10 border-t border-white/10 flex flex-col gap-2">
               <p className="text-sm font-black uppercase tracking-[0.3em] text-gold/60 mb-2">Total Amount</p>
               <p className="text-4xl sm:text-6xl font-serif font-black text-gold tracking-tighter leading-none dx-break">{total === null ? '…' : `Rs. ${total.toFixed(0)}`}</p>
-              {settingsFailed && !settings && (
+              {pricesChanged && <p role="status" className="text-sm text-warning mt-2">Prices have changed since you filled your cart. This is the new total.</p>}
+              {problem && (quoteError || shippingAddress.area) && (
                 <div role="alert" className="dx-alert-error mt-4">
-                  <p className="flex-1">The delivery fee could not be loaded.</p>
-                  <button type="button" onClick={reloadSettings} className="dx-btn-ghost shrink-0">Retry</button>
+                  <p className="flex-1">{problem}</p>
+                  {quoteError && <button type="button" onClick={reloadQuote} className="dx-btn-ghost shrink-0">Try again</button>}
                 </div>
               )}
             </div>

@@ -15,7 +15,8 @@ const OrderDetails = ({ order, onPriority }) => (
       {order.shippingAddress?.phoneNumber && <Row label="Phone">{order.shippingAddress.phoneNumber}</Row>}
       {order.receiptNumber && <Row label="Receipt">{order.receiptNumber}</Row>}
       <Row label="Type">{orderType(order)}</Row>
-      {orderType(order) === 'Delivery' && <Row label="Address">{order.shippingAddress?.address || 'Not recorded'}</Row>}
+      {orderType(order) === 'Delivery' && <Row label="Address">{[order.shippingAddress?.address, order.shippingAddress?.landmark, order.shippingAddress?.area, order.shippingAddress?.city].filter(Boolean).join(', ') || 'Not recorded'}</Row>}
+      {order.deliveryZoneName && <Row label="Delivery zone">{order.deliveryZoneName}</Row>}
       {order.riderName && <Row label="Rider">{order.riderName}</Row>}
       {(order.deliveryFailures || []).map((f) => (
         <Row key={f._id} label={`Not delivered, ${new Date(f.at).toLocaleString()}`}>{FAILURE_REASONS[f.reason]}{f.note ? `: ${f.note}` : ''}{f.riderName ? ` (${f.riderName})` : ''}</Row>

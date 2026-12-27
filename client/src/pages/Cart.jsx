@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { useCart } from '../hooks/useCart';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Trash2, Plus, Minus, ArrowLeft, ShoppingBag, CheckCircle } from 'lucide-react';
+import { Trash2, Plus, Minus, ArrowLeft, ShoppingBag } from 'lucide-react';
 import SmartCartSuggestions from '../components/SmartCartSuggestions';
 import { useBusinessSettings, orderTotals } from '../services/settingsService';
+import { useZones } from '../hooks/useZones';
 
 const Cart = () => {
   const { state, dispatch } = useCart();
@@ -31,9 +32,13 @@ const Cart = () => {
 
   const subtotal = cartItems.reduce((acc, item) => acc + item.qty * item.price, 0);
   const { settings } = useBusinessSettings();
-  const { tax, deliveryFee, total } = orderTotals(subtotal, settings);
-  const known = total !== null;
-  const estimatedPoints = Math.floor((total ?? subtotal) * 10);
+  // With delivery areas the fee is known once the customer chooses theirs.
+  const zones = useZones();
+  const byArea = zones?.length > 0;
+  const sums = orderTotals(subtotal, settings, !byArea);
+  const { tax, total } = sums;
+  const known = total !== null && zones !== null;
+  const deliveryFee = byArea || !known ? null : sums.deliveryFee;
 
   const checkoutHandler = () => {
     if (cartItems.length === 0) return;
@@ -154,17 +159,14 @@ const Cart = () => {
                   {deliveryFee === 0 ? (
                     <span className="text-success font-black tracking-[0.2em] bg-success/10 px-3 py-1.5 rounded-full text-[10px]">FREE</span>
                   ) : (
-                    <span className="text-white">{known ? `Rs. ${deliveryFee}` : 'Shown at checkout'}</span>
+                    <span className="text-white">{deliveryFee !== null ? `Rs. ${deliveryFee}` : byArea ? 'Depends on your area' : 'Shown at checkout'}</span>
                   )}
                 </div>
                 
                 <div className="pt-8 border-t border-white/5 flex flex-col gap-4">
                    <div className="flex flex-wrap justify-between items-center gap-x-4 w-full text-3xl sm:text-4xl font-serif font-black text-white">
-                    <span>Total</span>
+                    <span>{byArea ? 'Before delivery' : 'Total'}</span>
                     <span className="text-gold">Rs. {(total ?? subtotal).toFixed(0)}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-gold/60 bg-gold/5 w-fit px-4 py-2 rounded-full mt-3 border border-gold/10">
-                    <CheckCircle className="w-4 h-4 text-gold" /> Earning {estimatedPoints} Reward Points
                   </div>
                 </div>
               </div>

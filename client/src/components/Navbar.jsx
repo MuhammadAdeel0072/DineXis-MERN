@@ -1,8 +1,9 @@
-import { ShoppingCart, Menu as MenuIcon, LogIn, User as UserIcon, ShoppingBag, Calendar, LogOut, X, AlertTriangle, Settings as SettingsIcon, ChevronRight, HelpCircle } from 'lucide-react';
+import { ShoppingCart, Menu as MenuIcon, LogIn, User as UserIcon, ShoppingBag, Calendar, LogOut, X, AlertTriangle, Settings as SettingsIcon, ChevronRight, HelpCircle, Bell } from 'lucide-react';
 import { useCart } from '../hooks/useCart';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import ThemeToggle from './ThemeToggle';
 import { useAuth } from '../hooks/useAuth';
+import { useNotices } from '../hooks/useNotices';
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -10,6 +11,7 @@ const Navbar = () => {
   const { state, dispatch } = useCart();
   const { cartItems } = state;
   const { user, isSignedIn, loading: isLoading, logout } = useAuth();
+  const { unread } = useNotices();
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -108,6 +110,12 @@ const Navbar = () => {
           {/* Right side */}
           <div className="flex items-center gap-1.5 sm:gap-3 md:gap-5 flex-shrink-0">
             <ThemeToggle />
+            {isSignedIn && (
+              <Link to="/notifications" aria-label={unread > 0 ? `Notifications, ${unread} new` : 'Notifications'} className="relative flex items-center justify-center min-w-[44px] min-h-[44px]">
+                <Bell className="w-5 h-5 md:w-6 md:h-6 text-gold" aria-hidden="true" />
+                {unread > 0 && <span className="absolute top-0.5 right-0.5 bg-crimson text-white text-[10px] min-w-4 h-4 px-1 flex items-center justify-center rounded-full font-bold">{unread > 99 ? '99+' : unread}</span>}
+              </Link>
+            )}
             {/* Cart */}
             <Link to="/cart" aria-label={totalItems > 0 ? `Cart, ${totalItems} items` : 'Cart'} className="relative flex items-center justify-center gap-2 group min-w-[44px] min-h-[44px]">
               <ShoppingCart className="w-5 h-5 md:w-6 md:h-6 text-gold group-hover:scale-110 transition-transform" />

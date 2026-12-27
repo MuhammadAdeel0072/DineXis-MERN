@@ -37,17 +37,12 @@ const Orders = () => {
   useEffect(() => {
     const fetchOrders = async () => {
       try {
-        setLoading(true);
-        setLoadError(false);
-        const data = await getMyOrders();
-        const allOrders = data.orders || data || [];
         // Finished orders are on the order history page.
-        const activeOrders = allOrders.filter(order => !['DELIVERED', 'CANCELLED'].includes(order.status));
-        setOrders(activeOrders);
+        const data = await getMyOrders({ state: 'active', limit: 50 });
+        setOrders(data.orders);
+        setLoadError(false);
       } catch (err) {
         console.error('Failed to load orders:', err);
-        toast.error('Failed to load orders');
-        setOrders([]);
         setLoadError(true);
       } finally {
         setLoading(false);

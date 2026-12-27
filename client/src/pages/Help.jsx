@@ -41,11 +41,14 @@ const Help = () => (
                 <p><Link to="/menu" className="dx-btn-primary w-full sm:w-auto">Browse the menu</Link></p>
             </FAQItem>
             <FAQItem question="How do I track my order?">
-                <p>Open your orders and choose “Track” on the order you are waiting for. You will see whether it is being prepared, ready, or out for delivery.</p>
+                <p>Open your orders and choose “Track” on the order you are waiting for. You will see every step so far, and can cancel until the kitchen starts. After delivery you can rate the order there.</p>
                 <p><Link to="/orders" className="dx-btn-ghost w-full sm:w-auto">View my orders</Link></p>
             </FAQItem>
+            <FAQItem question="What does delivery cost?">
+                <p>At checkout, choose your area. The fee, and any smallest order for that area, is shown before you confirm.</p>
+            </FAQItem>
             <FAQItem question="Can I order the same food again?">
-                <p>Yes. In your order history, choose “Reorder” on a completed order. The same items go into your cart so you can check them before paying.</p>
+                <p>Yes. In your order history, choose “Reorder” on a past order. The same items go into your cart so you can check them before paying.</p>
                 <p><Link to="/order-history" className="dx-btn-ghost w-full sm:w-auto">View order history</Link></p>
             </FAQItem>
         </Section>

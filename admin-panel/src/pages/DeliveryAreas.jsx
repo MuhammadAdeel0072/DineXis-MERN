@@ -1,0 +1,103 @@
+import { useState } from 'react';
+import api from '../services/api';
+import Dialog from '../components/Dialog';
+import { useAuth } from '../hooks/useAuth';
+import { useLoad } from '../hooks/useLoad';
+import { useSave } from '../hooks/useSave';
+import { Field, LoadError, Loading } from '../components/stock/parts';
+
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const figure = (text) => (text === '' ? null : Number(text));
+
+const ZoneForm = ({ zone, busy, onSave, onRemove }) => {
+  const [form, setForm] = useState({
+    name: zone?.name || '', areas: zone?.areas.join('\n') || '', fee: zone?.fee ?? '', minOrder: zone?.minOrder || '', freeAbove: zone?.freeAbove ?? '',
+    days: zone?.days || [], from: zone?.from || '', to: zone?.to || '',
+  });
+  const [removing, setRemoving] = useState(false);
+  const set = (change) => setForm({ ...form, ...change });
+  const input = (key, props) => <input id={`zone-${key}`} value={form[key]} onChange={(e) => set({ [key]: e.target.value })} className="dx-input" {...props} />;
+  const rupees = { type: 'number', min: 0, step: 1, inputMode: 'numeric' };
+  const submit = (event) => {
+    event.preventDefault();
+    onSave({ ...form, areas: form.areas.split('\n').map((area) => area.trim()).filter(Boolean), fee: figure(form.fee), minOrder: figure(form.minOrder) || 0, freeAbove: figure(form.freeAbove) });
+  };
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <Field id="zone-name" label="Name of the zone">{input('name', { required: true, maxLength: 60, placeholder: 'e.g. Near the restaurant', 'data-autofocus': true })}</Field>
+      <Field id="zone-areas" label="Areas, one on each line" hint="Customers choose from these names.">
+        <textarea id="zone-areas" required rows={4} value={form.areas} onChange={(e) => set({ areas: e.target.value })} className="dx-input" />
+      </Field>
+      <div className="grid sm:grid-cols-3 gap-4">
+        <Field id="zone-fee" label="Delivery fee (Rs)">{input('fee', { ...rupees, required: true })}</Field>
+        <Field id="zone-minOrder" label="Smallest order (Rs)" hint="Food only. Empty: none.">{input('minOrder', rupees)}</Field>
+        <Field id="zone-freeAbove" label="Free above (Rs)" hint="Empty: never free.">{input('freeAbove', { ...rupees, min: 1 })}</Field>
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <Field id="zone-from" label="Deliver from">{input('from', { type: 'time', required: Boolean(form.to) })}</Field>
+        <Field id="zone-to" label="Until">{input('to', { type: 'time', required: Boolean(form.from) })}</Field>
+      </div>
+      <p className="text-xs text-muted">Leave both empty for the whole day. An end before the start means after midnight.</p>
+      <fieldset><legend className="dx-label">Days (none means every day)</legend>
+        <div className="flex flex-wrap gap-x-4">{DAYS.map((day, i) => <label key={day} className="flex items-center gap-2 min-h-[44px] text-soft-white"><input type="checkbox" checked={form.days.includes(i)} onChange={() => set({ days: form.days.includes(i) ? form.days.filter((d) => d !== i) : [...form.days, i] })} className="w-5 h-5 accent-[#d4af37]" />{day}</label>)}</div>
+      </fieldset>
+      <button type="submit" disabled={busy} className="dx-btn-primary w-full">{busy ? 'Saving…' : 'Save zone'}</button>
+      {zone && (removing
+        ? <div role="alert" className="space-y-3"><p className="text-sm text-soft-white">Remove {zone.name}? Customers there can no longer order a delivery. Past orders keep their fee.</p><div className="flex gap-3"><button type="button" onClick={() => setRemoving(false)} className="dx-btn-ghost flex-1">Keep</button><button type="button" disabled={busy} onClick={onRemove} className="dx-btn-danger flex-1">Yes, remove</button></div></div>
+        : <button type="button" onClick={() => setRemoving(true)} className="dx-btn-ghost w-full">Remove zone</button>)}
+    </form>
+  );
+};
+
+const terms = (zone) => [
+  `Fee Rs ${zone.fee}`, zone.minOrder > 0 ? `smallest order Rs ${zone.minOrder}` : 'no smallest order', zone.freeAbove ? `free above Rs ${zone.freeAbove}` : 'never free', zone.hours,
+].filter(Boolean).join(', ');
+
+/** Where we deliver and what it costs. The owner decides; managers can pause. */
+const DeliveryAreas = () => {
+  const { can } = useAuth();
+  const owner = can('owner');
+  const { data, error, load } = useLoad('/zones/all', 'Delivery areas could not be loaded.');
+  const { busy, save } = useSave();
+  const [open, setOpen] = useState(null);
+  const saved = () => { setOpen(null); load(); };
+  const zones = data?.zones || [];
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Delivery areas</h1>
+        {owner && <button type="button" onClick={() => setOpen({})} className="dx-btn-primary">Add zone</button>}
+      </div>
+      <LoadError error={error} load={load} />
+      {!data ? !error && <Loading /> : zones.length === 0 ? (
+        <div className="dx-empty space-y-2">
+          <p className="text-soft-white font-bold">No zones yet</p>
+          <p>Every delivery costs the one fee from Settings. After you add the first zone, customers can only order to the areas you list.</p>
+        </div>
+      ) : (
+        <ul className="glass rounded-3xl border border-white/5 divide-y divide-white/5">
+          {zones.map((zone) => (
+            <li key={zone._id} aria-label={zone.name} className="p-4 sm:px-6 flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0 flex-1 basis-60 space-y-1">
+                <p className="font-bold text-soft-white break-words">{zone.name} <span className={`dx-badge ml-2 ${zone.isOpen ? 'dx-badge-success' : 'dx-badge-error'}`}>{zone.isOpen ? 'Delivering' : zone.isActive ? 'Outside its hours' : 'Paused'}</span></p>
+                <p className="text-sm text-muted break-words">{zone.areas.join(', ')}</p>
+                <p className="text-sm text-soft-white">{terms(zone)}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={busy} aria-label={`${zone.isActive ? 'Pause' : 'Resume'} ${zone.name}`} onClick={() => save(() => api.patch(`/zones/${zone._id}/active`, { isActive: !zone.isActive }), zone.isActive ? 'Paused' : 'Delivering again', load)} className="dx-btn-ghost text-xs">{zone.isActive ? 'Pause' : 'Resume'}</button>
+                {owner && <button type="button" aria-label={`Change ${zone.name}`} onClick={() => setOpen(zone)} className="dx-btn-ghost text-xs">Change</button>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && (
+        <Dialog wide title={open._id ? `Change ${open.name}` : 'Add a zone'} onClose={() => setOpen(null)}>
+          <ZoneForm zone={open._id ? open : null} busy={busy} onSave={(body) => save(() => (open._id ? api.put(`/zones/${open._id}`, body) : api.post('/zones', body)), 'Zone saved', saved)} onRemove={() => save(() => api.delete(`/zones/${open._id}`), 'Zone removed', saved)} />
+        </Dialog>
+      )}
+    </div>
+  );
+};
+
+export default DeliveryAreas;

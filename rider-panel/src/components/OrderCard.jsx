@@ -193,7 +193,7 @@ const OrderCard = ({
                         <MapPin className="w-4 h-4 text-soft-white/60 shrink-0 mt-1" />
                         <div className="flex-1 min-w-0">
                             <p className="text-sm font-bold text-soft-white leading-tight break-words">
-                                {order.shippingAddress?.address || 'Address not provided'}
+                                {[order.shippingAddress?.address, order.shippingAddress?.landmark].filter(Boolean).join(', ') || 'Address not provided'}
                             </p>
                             {order.shippingAddress?.area && (
                                 <p className="text-[11px] font-bold text-soft-white/60 mt-1 uppercase tracking-wide break-words">{order.shippingAddress.area}</p>

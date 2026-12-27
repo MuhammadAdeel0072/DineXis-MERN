@@ -2,6 +2,8 @@ import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
 import { CartProvider } from './context/CartContext';
 import { AuthProvider } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
+import { NoticeProvider } from './context/NoticeContext';
+import Notifications from './pages/Notifications';
 import { Toaster } from 'react-hot-toast';
 import Navbar from './components/Navbar';
 import Home from './pages/Home';
@@ -27,6 +29,7 @@ function App() {
   return (
     <AuthProvider>
       <SocketProvider>
+        <NoticeProvider>
         <CartProvider>
           <Router>
             <div className="min-h-dvh bg-charcoal text-white transition-colors duration-300">
@@ -57,6 +60,11 @@ function App() {
                 <Route path="/order-history" element={
                   <AuthGuard>
                     <OrderHistory />
+                  </AuthGuard>
+                } />
+                <Route path="/notifications" element={
+                  <AuthGuard>
+                    <Notifications />
                   </AuthGuard>
                 } />
                 <Route path="/help" element={
@@ -117,6 +125,7 @@ function App() {
             </div>
           </Router>
         </CartProvider>
+        </NoticeProvider>
       </SocketProvider>
     </AuthProvider>
   );

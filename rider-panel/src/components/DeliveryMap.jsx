@@ -148,7 +148,7 @@ const DeliveryMap = ({ riderLoc, activeOrders = [] }) => {
                                     <div className="p-3 bg-charcoal text-white rounded-xl w-[min(200px,65vw)] break-words">
                                         <p className="text-xs font-bold text-gold uppercase tracking-wide mb-1">Stop {idx + 1}</p>
                                         <p className="font-bold text-sm">{[order.user?.firstName, order.user?.lastName].filter(Boolean).join(' ') || 'Customer'}</p>
-                                        <p className="text-sm text-muted mt-1">{order.shippingAddress.address}</p>
+                                        <p className="text-sm text-muted mt-1">{[order.shippingAddress.address, order.shippingAddress.area].filter(Boolean).join(', ')}</p>
                                         <div className="mt-3 flex items-center justify-between border-t border-white/5 pt-2">
                                             <span className="text-sm font-bold text-gold">Rs. {order.totalPrice}</span>
                                             <span className="text-xs font-bold text-muted">
@@ -208,7 +208,7 @@ const DeliveryMap = ({ riderLoc, activeOrders = [] }) => {
                             <li key={order._id} className="break-words">
                                 <span className="font-bold text-soft-white">Stop {idx + 1}:</span>{' '}
                                 {[order.user?.firstName, order.user?.lastName].filter(Boolean).join(' ') || 'Customer'}
-                                {' — '}{order.shippingAddress.address}
+                                {': '}{[order.shippingAddress.address, order.shippingAddress.landmark, order.shippingAddress.area].filter(Boolean).join(', ')}
                             </li>
                         ))}
                     </ol>

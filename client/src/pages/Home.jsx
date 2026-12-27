@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import GuestReviews from '../components/GuestReviews';
 import { motion } from 'framer-motion';
 import { ArrowRight, Pizza, RotateCcw, Loader2 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
@@ -311,6 +312,7 @@ const Home = () => {
           </div>
         </section>
       )}
+      <GuestReviews />
     </div>
   );
 };

@@ -33,27 +33,24 @@ const OrderHistory = ({ hideHeader = false }) => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [size, setSize] = useState(10);
+  const [total, setTotal] = useState(0);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const { siteUpdate } = useSocket();
   const { handleReorder, reordering } = useReorder();
 
   const fetchOrders = useCallback(async () => {
     try {
-      setLoading(true);
+      const data = await getMyOrders({ state: 'finished', limit: size });
+      setOrders(data.orders);
+      setTotal(data.total);
       setLoadError(false);
-      const data = await getMyOrders();
-      const allOrders = Array.isArray(data) ? data : data?.orders || [];
-      const delivered = allOrders
-        .filter((order) => order.status === 'DELIVERED')
-        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-      setOrders(delivered);
     } catch {
-      setOrders([]);
       setLoadError(true);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [size]);
 
   useEffect(() => { fetchOrders(); }, [fetchOrders, siteUpdate]);
 
@@ -65,7 +62,7 @@ const OrderHistory = ({ hideHeader = false }) => {
       {!hideHeader && (
         <div className="mb-10">
           <h1 className="text-4xl sm:text-5xl font-serif font-bold text-white mb-2">Order history</h1>
-          <p className="dx-help">Your completed orders. Reorder a favourite or open an order to see its details.</p>
+          <p className="dx-help">Your past orders. Reorder a favourite or open an order to see its details.</p>
         </div>
       )}
       {hideHeader && <Heading className="sr-only">Completed orders</Heading>}
@@ -125,7 +122,7 @@ const OrderHistory = ({ hideHeader = false }) => {
                       <div className="flex-1 min-w-0 w-full">
                         <div className="flex flex-wrap items-center gap-3 mb-2">
                           <h3 className="text-lg font-bold text-white dx-break">Order #{orderNumber}</h3>
-                          <span className="dx-badge dx-badge-success">Status: {statusLabel(order.status)}</span>
+                          <span className={`dx-badge ${order.status === 'DELIVERED' ? 'dx-badge-success' : 'dx-badge-error'}`}>Status: {statusLabel(order.status, order)}</span>
                         </div>
                         <p className="text-sm text-muted mb-2 dx-break">
                           {items.map((i) => `${i.qty} × ${i.name}`).join(', ')}
@@ -173,6 +170,9 @@ const OrderHistory = ({ hideHeader = false }) => {
               </ul>
             </section>
           ))}
+          {total > orders.length && (size < 200
+            ? <button type="button" onClick={() => setSize(size + 10)} className="dx-btn-ghost w-full">Show older orders</button>
+            : <p className="dx-help text-center">Only your last 200 orders are listed.</p>)}
         </div>
       )}
 

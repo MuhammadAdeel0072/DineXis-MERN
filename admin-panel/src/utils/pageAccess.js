@@ -8,6 +8,8 @@ export const PAGE_PERMISSION = {
   '/reservations': 'reservations.manage',
   '/shifts': 'pos.use',
   '/riders': 'riders.settle',
+  '/areas': 'orders.manage',
+  '/feedback': 'feedback.manage',
   '/finance': 'finance.view',
   '/expenses': 'expenses.record',
   '/closing': 'day.close',

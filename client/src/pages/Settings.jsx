@@ -445,7 +445,7 @@ const Settings = () => {
                 </div>
                 <h2 id="settings-delete-title" className="text-3xl font-serif font-black text-white mb-3">Delete account?</h2>
                 <p className="dx-help mb-6">
-                    This permanently deletes your account and cannot be undone.
+                    This deletes your profile, addresses and notifications, with any points and wallet balance, and cannot be undone. The restaurant keeps its records of past orders and bookings, without your name. An open order, booking or meal plan has to be finished or cancelled first.
                     Your order history and meal plans will no longer be available.
                 </p>
                 {deleteError && <div role="alert" className="dx-alert-error mb-5 text-left"><p>{deleteError}</p></div>}

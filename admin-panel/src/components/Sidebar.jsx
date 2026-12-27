@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog, CalendarCheck, Settings, Boxes, History, Store, Banknote, Bike, Wallet, Receipt, Moon, TrendingUp, Armchair, PackageCheck } from 'lucide-react';
+import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog, CalendarCheck, Settings, Boxes, History, Store, Banknote, Bike, Wallet, Receipt, Moon, TrendingUp, Armchair, PackageCheck, MapPin, MessageSquare } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { motion } from 'framer-motion';
 import { BrandLogo } from './BrandingUtils';
@@ -34,6 +34,8 @@ const Sidebar = ({ isOpen, onClose }) => {
     { title: 'Payments', path: '/payments', icon: CreditCard },
     { title: 'Cash Shifts', path: '/shifts', icon: Banknote },
     { title: 'Riders', path: '/riders', icon: Bike },
+    { title: 'Delivery Areas', path: '/areas', icon: MapPin },
+    { title: 'Feedback', path: '/feedback', icon: MessageSquare },
     { title: 'Daily Finance', path: '/finance', icon: Wallet },
     { title: 'Expenses', path: '/expenses', icon: Receipt },
     { title: 'Nightly Closing', path: '/closing', icon: Moon },

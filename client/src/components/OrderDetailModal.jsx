@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import toast from 'react-hot-toast';
-import { sendPaymentReference } from '../services/orderService';
+import { useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
+import PaymentRetry from './PaymentRetry';
+import { methodText, paymentText } from '../utils/paymentText';
 import { X, Clock, MapPin, CreditCard, ShoppingBag } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { statusLabel } from '../utils/statusLabel';
@@ -22,41 +23,6 @@ const STATUS_BADGE = {
   COOKED: 'dx-badge dx-badge-warning',
   PENDING: 'dx-badge',
   RECEIVED: 'dx-badge',
-};
-
-const paymentText = (order) => {
-  if (order.refundedAmount > 0) return order.refundedAmount >= (order.paidAmount ?? order.totalPrice) ? 'Refunded' : `Rs. ${order.refundedAmount} refunded`;
-  if (order.isPaid) return 'Paid';
-  if (order.paymentStatus === 'partly_paid') return `Rs. ${order.paidAmount} paid, the rest is not paid yet`;
-  return { pending: 'We are checking your payment', rejected: 'Payment not found' }[order.paymentStatus] || 'Not paid yet';
-};
-
-/** After a transfer was not found, the customer can send the right reference. */
-const PaymentRetry = ({ order }) => {
-  const [reference, setReference] = useState('');
-  const [state, setState] = useState('open');
-  const submit = async (event) => {
-    event.preventDefault();
-    setState('saving');
-    try {
-      await sendPaymentReference(order._id, reference.trim());
-      setState('sent');
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Could not send the reference. Please try again.');
-      setState('open');
-    }
-  };
-  if (state === 'sent') return <p role="status" className="text-sm text-white mt-4">Thank you. We will check your payment again.</p>;
-  return (
-    <form onSubmit={submit} className="mt-4 space-y-2">
-      <p role="alert" className="text-sm text-error dx-break">We could not find your payment{order.paymentNote ? `: ${order.paymentNote}` : '.'}</p>
-      <label htmlFor="payment-reference" className="text-sm text-muted block">Enter the reference from your payment app</label>
-      <div className="flex flex-wrap gap-2">
-        <input id="payment-reference" className="dx-input flex-1 min-w-[10rem]" required minLength={4} maxLength={200} value={reference} onChange={(e) => setReference(e.target.value)} />
-        <button type="submit" disabled={state === 'saving'} className="dx-btn-primary">{state === 'saving' ? 'Sending…' : 'Send'}</button>
-      </div>
-    </form>
-  );
 };
 
 const OrderDetailModal = ({ order, isOpen, onClose }) => {
@@ -173,8 +139,7 @@ const OrderDetailModal = ({ order, isOpen, onClose }) => {
                 <CreditCard size={12} aria-hidden="true" /> Payment
               </p>
               <p className="text-sm text-white font-bold">
-                {order.paymentMethod || (order.isPaid ? 'Paid online' : 'Cash on delivery')}
-                {' · '}{paymentText(order)}
+                {methodText(order.paymentMethod)}, {paymentText(order)}
               </p>
             </div>
             <div className="text-right">
@@ -184,8 +149,11 @@ const OrderDetailModal = ({ order, isOpen, onClose }) => {
               </p>
             </div>
           </div>
-          {order.paymentStatus === 'rejected' && order.status !== 'CANCELLED' && <PaymentRetry key={order._id} order={order} />}
-          <button type="button" onClick={onClose} className="dx-btn-ghost w-full mt-5">Close</button>
+          {order.paymentStatus === 'rejected' && order.status !== 'CANCELLED' && <PaymentRetry key={order._id} orderId={order._id} note={order.paymentNote} />}
+          <div className="flex flex-wrap gap-3 mt-5">
+            <Link to={`/track/${order._id}`} className="dx-btn-primary flex-1">{order.status === 'DELIVERED' ? 'Receipt and feedback' : 'Open this order'}</Link>
+            <button type="button" onClick={onClose} className="dx-btn-ghost flex-1">Close</button>
+          </div>
         </div>
       </div>
     </div>,

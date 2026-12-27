@@ -14,6 +14,8 @@ import MealSchedule from './pages/MealSchedule';
 import SubscriptionManagement from './pages/SubscriptionManagement';
 import Settings from './pages/Settings';
 import Stock from './pages/Stock';
+import DeliveryAreas from './pages/DeliveryAreas';
+import Feedback from './pages/Feedback';
 import Activity from './pages/Activity';
 import Counter from './pages/Counter';
 import Tables from './pages/Tables';
@@ -82,6 +84,8 @@ function App() {
               <Route path="/takeaway" element={<Page path="/takeaway"><Takeaway /></Page>} />
               <Route path="/shifts" element={<Page path="/shifts"><CashShifts /></Page>} />
               <Route path="/riders" element={<Page path="/riders"><Riders /></Page>} />
+              <Route path="/areas" element={<Page path="/areas"><DeliveryAreas /></Page>} />
+              <Route path="/feedback" element={<Page path="/feedback"><Feedback /></Page>} />
               <Route path="/finance" element={<Page path="/finance"><Finance /></Page>} />
               <Route path="/expenses" element={<Page path="/expenses"><Expenses /></Page>} />
               <Route path="/closing" element={<Page path="/closing"><Closing /></Page>} />

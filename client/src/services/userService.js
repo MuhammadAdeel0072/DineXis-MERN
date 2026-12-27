@@ -13,6 +13,11 @@ export const updateUserProfile = async (userData) => {
   return response.data;
 };
 
+const addresses = (request) => request.then(({ data }) => data.addresses);
+export const addAddress = (address) => addresses(apiClient.post('/auth/addresses', address));
+export const changeAddress = (id, changes) => addresses(apiClient.put(`/auth/addresses/${id}`, changes));
+export const removeAddress = (id) => addresses(apiClient.delete(`/auth/addresses/${id}`));
+
 export const addFavorite = async (productId) => {
   const response = await apiClient.post(`/users/favorites/${productId}`);
   return response.data;

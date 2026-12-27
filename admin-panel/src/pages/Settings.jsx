@@ -5,8 +5,8 @@ import { errorText } from '../utils/orderText';
 import TaxTable from '../components/TaxTable';
 
 const FIELDS = [
-  { key: 'deliveryFee', label: 'Delivery fee (Rs)', hint: 'Added to every delivery order.' },
-  { key: 'freeDeliveryAbove', label: 'Free delivery above (Rs)', hint: 'Delivery is free when the food costs more than this. 0 means never free.' },
+  { key: 'deliveryFee', label: 'Delivery fee (Rs)', hint: 'Added to every delivery order, until you add zones under Delivery Areas. Each zone has its own fee.' },
+  { key: 'freeDeliveryAbove', label: 'Free delivery above (Rs)', hint: 'Delivery is free when the food costs more than this. 0 means never free. Zones have their own limit.' },
   { key: 'businessDayStartHour', label: 'Business day starts at hour (0 to 12)', hint: 'Sales between midnight and this hour count for the day before in reports.' },
   { key: 'reservationMinutes', label: 'A booking keeps its table for (minutes)', hint: 'Nobody else can book the table in this time.', min: 15 },
   { key: 'reservationAdvance', label: 'Advance for an online booking (Rs)', hint: 'Asked for when guests book in the app. 0 means no advance.' },
