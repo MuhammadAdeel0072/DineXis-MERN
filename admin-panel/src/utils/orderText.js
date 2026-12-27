@@ -46,6 +46,9 @@ export const customerName = (order) => order.shippingAddress?.fullName
 
 export const rupees = (amount) => `Rs. ${Number(amount || 0).toLocaleString()}`;
 
+/** What is still to pay for an order. */
+export const dueOf = (order) => (order.isPaid ? 0 : Math.round((order.totalPrice - (order.paidAmount || 0)) * 100) / 100);
+
 /** Open the receipt PDF in a new tab, ready to print. */
 export const openReceipt = async (api, order) => {
   const tab = window.open('', '_blank'); // opened during the click, or browsers block it

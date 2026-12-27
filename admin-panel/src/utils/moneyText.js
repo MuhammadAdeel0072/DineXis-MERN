@@ -7,8 +7,12 @@ export const money = (amount) => {
 
 export const differenceText = (n) => (n === 0 ? 'Matches' : `${money(Math.abs(n))} ${n > 0 ? 'too much' : 'missing'}`);
 
-const ACCOUNTS = { cash: 'Cash', drawer: 'My cash drawer', other_cash: 'Cash not from a drawer', other: 'Not recorded' };
+const ACCOUNTS = { cash: 'Cash', drawer: 'My cash drawer', other_cash: 'Cash not from a drawer', other: 'Not recorded', Bank: 'Bank transfer' };
 export const accountName = (account) => ACCOUNTS[account] || account || 'Not recorded';
+
+export const toPaisa = (amount) => Math.round(Number(amount || 0) * 100) / 100;
+/** What of a payment was not given back yet. */
+export const leftOf = (payment) => toPaisa(payment.amount - (payment.refundedAmount || 0));
 
 export const personName = (p) => (p ? [p.firstName, p.lastName].filter(Boolean).join(' ') : '');
 

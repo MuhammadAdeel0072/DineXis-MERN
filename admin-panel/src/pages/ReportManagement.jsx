@@ -178,7 +178,7 @@ const ReportManagement = () => {
 
                         <Table
                             headers={['Order ID', 'Date', 'Customer', 'Amount', 'Method', 'Status']}
-                            rows={Array.isArray(reportData.orders) ? reportData.orders.map(o => [o.orderNumber, new Date(o.createdAt).toLocaleDateString(), o.customerName || 'Guest', `Rs. ${o.totalPrice}`, o.paymentMethod, o.status === 'CANCELLED' ? 'Cancelled' : o.refundedAmount > 0 ? 'Refunded' : o.isPaid ? 'Paid' : 'Not paid']) : []}
+                            rows={Array.isArray(reportData.orders) ? reportData.orders.map(o => [o.orderNumber, new Date(o.createdAt).toLocaleDateString(), o.customerName || 'Guest', `Rs. ${o.totalPrice}`, o.paymentMethod, o.status === 'CANCELLED' ? 'Cancelled' : o.refundedAmount > 0 ? 'Refunded' : o.isPaid ? 'Paid' : o.paidAmount > 0 ? 'Partly paid' : 'Not paid']) : []}
                         />
                     </div>
                 );

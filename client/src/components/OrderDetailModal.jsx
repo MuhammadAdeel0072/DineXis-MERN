@@ -25,8 +25,9 @@ const STATUS_BADGE = {
 };
 
 const paymentText = (order) => {
-  if (order.refundedAmount > 0) return order.refundedAmount >= order.totalPrice ? 'Refunded' : `Rs. ${order.refundedAmount} refunded`;
+  if (order.refundedAmount > 0) return order.refundedAmount >= (order.paidAmount ?? order.totalPrice) ? 'Refunded' : `Rs. ${order.refundedAmount} refunded`;
   if (order.isPaid) return 'Paid';
+  if (order.paymentStatus === 'partly_paid') return `Rs. ${order.paidAmount} paid, the rest is not paid yet`;
   return { pending: 'We are checking your payment', rejected: 'Payment not found' }[order.paymentStatus] || 'Not paid yet';
 };
 

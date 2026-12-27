@@ -5,7 +5,7 @@ import { Search, Minus, Plus, Trash2 } from 'lucide-react';
 import api, { socket } from '../services/api';
 import Dialog from '../components/Dialog';
 import PaymentForm from '../components/PaymentForm';
-import { errorText, orderName, orderType, customerName, rupees, statusLabel, statusBadge, openReceipt } from '../utils/orderText';
+import { errorText, orderName, orderType, customerName, dueOf, rupees, statusLabel, statusBadge, openReceipt } from '../utils/orderText';
 
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
 const EMPTY = { orderType: 'pickup', tableLabel: '', customerName: '', phone: '', specialInstructions: '' };
@@ -201,7 +201,7 @@ const Counter = () => {
                   <p className="font-bold text-soft-white break-words min-w-0">{orderName(order)} · {customerName(order)}<span className="block text-sm text-muted font-normal">{orderType(order)}</span></p>
                   <p className="font-bold text-gold shrink-0">{rupees(order.totalPrice)}</p>
                 </div>
-                <p className="flex flex-wrap gap-2"><span className={`dx-badge ${statusBadge(order.status)}`}>{statusLabel(order.status)}</span><span className={`dx-badge ${order.isPaid ? 'dx-badge-success' : 'dx-badge-warning'}`}>{order.isPaid ? 'Paid' : order.paymentStatus === 'pending' ? 'Transfer to check' : 'Not paid'}</span></p>
+                <p className="flex flex-wrap gap-2"><span className={`dx-badge ${statusBadge(order.status)}`}>{statusLabel(order.status)}</span><span className={`dx-badge ${order.isPaid ? 'dx-badge-success' : 'dx-badge-warning'}`}>{order.isPaid ? 'Paid' : order.paymentStatus === 'pending' ? 'Transfer to check' : order.paidAmount > 0 ? `${rupees(dueOf(order))} to pay` : 'Not paid'}</span></p>
                 <div className="flex flex-wrap gap-2">
                   {!order.isPaid && <button type="button" disabled={busy} onClick={() => setPaying(order)} className="dx-btn-primary text-xs">Take payment</button>}
                   {order.isPaid && order.nextStatuses.includes('DELIVERED') && <button type="button" disabled={busy} onClick={() => handOver(order)} className="dx-btn-primary text-xs">Hand over</button>}
@@ -222,14 +222,14 @@ const Counter = () => {
       )}
       {paying && (
         <Dialog title={paying === 'new' ? 'Take payment' : `Payment for ${orderName(paying)}`} onClose={() => setPaying(null)}>
-          <PaymentForm total={paying === 'new' ? quote?.totalPrice ?? 0 : paying.totalPrice} busy={busy} onPay={(payment) => (paying === 'new' ? sell(payment) : pay(paying, payment))} />
+          <PaymentForm total={paying === 'new' ? quote?.totalPrice ?? 0 : dueOf(paying)} busy={busy} onPay={(payment) => (paying === 'new' ? sell(payment) : pay(paying, payment))} />
         </Dialog>
       )}
       {done && (
         <Dialog title={`Order ${orderName(done.order)}`} onClose={() => setDone(null)}>
           <div className="space-y-4 text-center">
             {done.payment?.change > 0 && <p className="text-2xl font-bold text-gold">Give back {rupees(done.payment.change)}</p>}
-            <p className="text-soft-white">{done.order.isPaid ? `Paid. Receipt ${done.order.receiptNumber}.` : done.order.paymentStatus === 'pending' ? 'Sent to the kitchen. Check the transfer under Payments before handing over.' : 'Sent to the kitchen. Not paid yet.'}</p>
+            <p className="text-soft-white">{done.order.isPaid ? `Paid. Receipt ${done.order.receiptNumber}.` : done.order.paymentStatus === 'pending' ? `Sent to the kitchen. ${done.order.paidAmount > 0 ? `${rupees(done.order.paidAmount)} is paid. ` : ''}Check the transfer under Payments before handing over.` : 'Sent to the kitchen. Not paid yet.'}</p>
             <div className="flex gap-3">
               <button type="button" onClick={() => print(done.order)} className="dx-btn-ghost flex-1">{done.order.isPaid ? 'Open receipt' : 'Open bill'}</button>
               <button type="button" data-autofocus onClick={() => setDone(null)} className="dx-btn-primary flex-1">Next order</button>

@@ -215,7 +215,7 @@ const OrderManagement = () => {
                     </td>
                     <td className="px-4 sm:px-6 py-5 text-soft-white font-bold whitespace-nowrap">
                       {rupees(order.totalPrice)}
-                      <p className="text-xs text-muted font-normal">{order.isPaid ? 'Paid' : 'Not paid'}</p>
+                      <p className="text-xs text-muted font-normal">{order.isPaid ? 'Paid' : order.paidAmount > 0 ? `${rupees(order.paidAmount)} paid` : 'Not paid'}</p>
                     </td>
                     <td className="px-4 sm:px-6 py-5"><span className={`dx-badge ${statusBadge(order.status)}`}>{statusLabel(order.status)}</span></td>
                     <td className="px-4 sm:px-6 py-5">
@@ -258,7 +258,7 @@ const OrderManagement = () => {
         <Dialog title={`Cancel ${orderName(cancelling)}?`} onClose={() => setCancelling(null)}>
           <form onSubmit={confirmCancel} className="space-y-4">
             <p className="text-sm text-muted">The customer sees the reason. This cannot be undone.</p>
-            {cancelling.isPaid && <p className="dx-alert-error text-sm">This order is paid. Cancelling does not return the money.</p>}
+            {(cancelling.isPaid || cancelling.paidAmount > 0) && <p className="dx-alert-error text-sm">{cancelling.isPaid ? 'This order is paid.' : `${rupees(cancelling.paidAmount)} was paid for this order.`} Cancelling does not return the money.</p>}
             <div>
               <label htmlFor="cancel-reason" className="dx-label">Reason</label>
               <textarea id="cancel-reason" data-autofocus required minLength={3} maxLength={300} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} className="dx-input" />
