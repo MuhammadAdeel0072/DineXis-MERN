@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { AlertCircle, Search } from 'lucide-react';
-import api from '../services/api';
-import Dialog from '../components/Dialog';
-import Pager from '../components/Pager';
-import { errorText } from '../utils/orderText';
+import api from '../../services/api';
+import Dialog from '../Dialog';
+import Pager from '../Pager';
+import { errorText } from '../../utils/orderText';
 
 const TYPES = {
   opening: 'Counting started', sale: 'Ordered', return: 'Order cancelled', waste: 'Wasted', received: 'Received', adjustment: 'Recounted',
@@ -51,7 +51,8 @@ const Movements = ({ dish }) => {
   );
 };
 
-const Stock = () => {
+/** Finished dishes that are counted, such as bottles or cakes. */
+const DishCounts = () => {
   const [dishes, setDishes] = useState(null);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -111,10 +112,7 @@ const Stock = () => {
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Dish <span className="text-gold">Stock</span></h1>
-          <p className="text-muted mt-2 text-sm">Orders take from the count of a dish and stop when it reaches zero. Dishes that are not counted can always be ordered.</p>
-        </div>
+        <p className="text-muted text-sm max-w-prose">Orders take from the count of a dish and stop when it reaches zero. Dishes that are not counted can always be ordered.</p>
         <button type="button" onClick={() => setOpen({ kind: 'history' })} className="dx-btn-ghost">All changes</button>
       </header>
 
@@ -227,4 +225,4 @@ const Stock = () => {
   );
 };
 
-export default Stock;
+export default DishCounts;

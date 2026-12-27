@@ -8,6 +8,7 @@ import {
   CheckCircle,
   Bell,
   Ban,
+  Boxes,
   Settings
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
@@ -32,6 +33,7 @@ const Sidebar = ({ isOpen, onClose }) => {
     { title: 'Live Queue', path: '/orders', icon: Utensils },
     { title: 'Ready Queue', path: '/ready', icon: CheckCircle },
     { title: 'Sold Out', path: '/availability', icon: Ban },
+    { title: 'Stock', path: '/stock', icon: Boxes },
     { title: 'Alerts', path: '/alerts', icon: Bell },
     { title: 'Settings', path: '/settings', icon: Settings },
   ];
