@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Outlet, NavLink } from 'react-router-dom';
 import {
     LayoutDashboard,
     Truck,
+    Banknote,
+    CalendarRange,
     User as UserIcon,
     LogOut,
     Menu as MenuIcon,
@@ -10,7 +12,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useTranslation } from 'react-i18next';
-import { BrandLogo, typographyClasses } from './BrandingUtils';
+import { BrandLogo } from './BrandingUtils';
+import { typographyClasses } from '../utils/typographyClasses';
 import ThemeToggle from './ThemeToggle';
 
 const RiderLayout = () => {
@@ -40,6 +43,8 @@ const RiderLayout = () => {
     const navItems = [
         { path: '/', label: t('dashboard'), icon: LayoutDashboard },
         { path: '/orders', label: t('deliveries'), icon: Truck },
+        { path: '/cash', label: t('cash'), icon: Banknote },
+        { path: '/my-work', label: t('my_work'), icon: CalendarRange },
         { path: '/profile', label: 'Profile', icon: UserIcon }, // Translation for Profile missing in i18n.js, I'll add it or use default
     ];
 
@@ -152,7 +157,7 @@ const RiderLayout = () => {
 
                 {/* Mobile bottom navigation: one-thumb access while riding stops */}
                 <nav aria-label="Rider quick navigation" className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-charcoal/95 backdrop-blur-xl border-t border-white/10 pb-[env(safe-area-inset-bottom)]">
-                    <ul className="grid grid-cols-3">
+                    <ul className="grid grid-cols-5">
                         {navItems.map((item) => (
                             <li key={item.path} className="min-w-0">
                                 <NavLink

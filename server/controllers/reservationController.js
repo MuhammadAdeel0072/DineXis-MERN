@@ -1,155 +1,146 @@
 const asyncHandler = require('express-async-handler');
 const Reservation = require('../models/Reservation');
 const { emitEvent } = require('../services/socketService');
+const { getSettings } = require('../services/settingsService');
+const reservations = require('../services/reservationService');
+const { STATES } = require('../services/reservationRules');
+const { cleanText } = require('../services/orderService');
+const { mayDo } = require('../middleware/authMiddleware');
+const { runInTransaction } = require('../services/transaction');
+const { recordAudit } = require('../services/auditService');
+const { httpError } = require('../services/httpError');
+const { inBranch, currentBranch } = require('../services/branchScope');
+const { readBranch, hasBranches } = require('../services/branchService');
+
+// Staff book for their own branch; guests and the owner say which one.
+const atBranch = async (branchId, work) => {
+  if (currentBranch() !== undefined) return work();
+  if (!branchId && await hasBranches()) throw httpError(400, 'Choose a branch');
+  return inBranch(await readBranch(branchId), work);
+};
+
+const announce = (reservation) => {
+  emitEvent(null, 'reservationUpdated', reservation);
+  emitEvent(null, 'adminAction', { type: 'reservationUpdate', id: reservation._id, status: reservation.status });
+  if (reservation.user) emitEvent(String(reservation.user), 'reservationStatusUpdate', { id: reservation._id, status: reservation.status });
+};
+
+const ONLINE_DAYS = 7;
+const DESK_DAYS = 365;
+
+// @desc    Whether a time is free, and which other times are
+// @route   GET /api/reservations/availability?date&time&guests
+// @access  Private
+const getAvailability = asyncHandler(async (req, res) => {
+  const { date, time, guests, branchId } = req.query;
+  res.json(await atBranch(branchId, () => reservations.availability({ date, time, guests: Number(guests), daysAhead: mayDo(req, 'reservations.manage') ? DESK_DAYS : ONLINE_DAYS })));
+});
 
 // @desc    Create a reservation
 // @route   POST /api/reservations
 // @access  Private
 const createReservation = asyncHandler(async (req, res) => {
-  const { 
-    reservationDate, 
-    reservationTime, 
-    numberOfGuests, 
-    specialRequests, 
-    occasion, 
-    phone, 
-    paymentMethod,
-    paymentReference 
-  } = req.body;
+  const { reservation, created } = await atBranch(req.body.branchId, () => reservations.createReservation(req.body, req.user, { by: 'online', daysAhead: ONLINE_DAYS }));
+  if (created) announce(reservation);
+  res.status(created ? 201 : 200).json(reservation);
+});
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const maxDate = new Date();
-  maxDate.setDate(today.getDate() + 7);
-  
-  const resDate = new Date(reservationDate);
+// @desc    Book for a guest who called or came by
+// @route   POST /api/reservations/desk
+// @access  Private: managers and cashiers
+const createAtDesk = asyncHandler(async (req, res) => {
+  const { reservation, created } = await atBranch(req.body.branchId, () => reservations.createReservation(req.body, req.user, { by: 'staff', daysAhead: DESK_DAYS }));
+  if (created) announce(reservation);
+  res.status(created ? 201 : 200).json(reservation);
+});
 
-  if (Number.isNaN(resDate.getTime()) || !reservationTime
-      || !Number.isFinite(Number(numberOfGuests)) || Number(numberOfGuests) < 1 || Number(numberOfGuests) > 50) {
-    res.status(400);
-    throw new Error('Valid reservation date, time and guest count (1-50) are required');
-  }
+// @desc    Cancel one's own reservation
+// @route   POST /api/reservations/:id/cancel {reason}
+// @access  Private
+const cancelReservation = asyncHandler(async (req, res) => {
+  const reservation = await reservations.cancelOwn(req.params.id, cleanText(req.body.reason, 300), req.user);
+  announce(reservation);
+  res.json(reservation);
+});
 
-  if (resDate < today) {
-    res.status(400);
-    throw new Error('You cannot book for a past date');
-  }
-
-  if (resDate > maxDate) {
-    res.status(400);
-    throw new Error('You can only book for the next 7 days');
-  }
-  if (typeof phone !== 'string' || !phone.trim()) {
-    res.status(400);
-    throw new Error('Phone number is required');
-  }
-  if (paymentMethod !== undefined
-      && !['EasyPaisa', 'JazzCash', 'Bank Transfer'].includes(paymentMethod)) {
-    res.status(400);
-    throw new Error('Invalid payment method');
-  }
-
-  const reservation = new Reservation({
-    user: req.user._id,
-    reservationDate,
-    reservationTime,
-    numberOfGuests,
-    specialRequests,
-    occasion,
-    phone,
-    paymentMethod,
-    paymentReference: typeof paymentReference === 'string'
-      ? paymentReference.trim().slice(0, 200) : undefined,
-    // A client-supplied reference is not proof of payment; an admin marks
-    // it Paid via PUT /:id/status after verifying the transfer.
-    paymentStatus: 'Pending',
-    status: 'Pending',
-    advanceAmount: 1000
-  });
-
-  const createdReservation = await reservation.save();
-  
-  // Notify admin of new reservation
-  emitEvent(null, 'reservationUpdated', createdReservation);
-  emitEvent(null, 'adminAction', { type: 'reservationUpdate' });
-
-  res.status(201).json(createdReservation);
+// @desc    Give a reservation another table
+// @route   PUT /api/reservations/:id/table {tableId}
+// @access  Private: managers and cashiers
+const setReservationTable = asyncHandler(async (req, res) => {
+  const reservation = await reservations.chooseTable(req.params.id, req.body.tableId, req.user);
+  announce(reservation);
+  res.json(reservation);
 });
 
 // @desc    Get my reservations
 // @route   GET /api/reservations/my
 // @access  Private
 const getMyReservations = asyncHandler(async (req, res) => {
-  const reservations = await Reservation.find({ user: req.user._id }).sort({ reservationDate: -1 }).lean();
-  res.json(reservations);
+  res.json(await Reservation.find({ user: req.user._id }).sort({ reservationDate: -1 }).lean());
 });
 
-// @desc    Get all reservations
+const readDay = (value) => {
+  const date = new Date(`${String(value).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) throw httpError(400, 'Dates must look like 2026-01-31');
+  return date;
+};
+
+// @desc    Get reservations: ?from&to (days) &status &search
+//          `archived=true` gives those that were put away, to an admin
 // @route   GET /api/reservations
-// @access  Private/Staff
+// @access  Private: managers and cashiers
 const getReservations = asyncHandler(async (req, res) => {
-  const reservations = await Reservation.find({}).populate('user', 'firstName lastName').sort({ reservationDate: -1 }).lean();
-  res.json(reservations);
+  const { from, to, status, archived } = req.query;
+  if (archived === 'true' && req.user.role !== 'admin') throw httpError(403, 'Only the owner reads the archive');
+  const filter = { archivedAt: archived === 'true' ? { $ne: null } : null };
+  if (from || to) filter.reservationDate = { ...(from && { $gte: readDay(from) }), ...(to && { $lte: readDay(to) }) };
+  if (status) filter.status = { $in: String(status).split(',').filter((s) => STATES.includes(s)) };
+  const list = await Reservation.find(filter).populate('user', 'firstName lastName').sort({ reservationDate: -1, reservationTime: 1 }).lean();
+  const search = cleanText(req.query.search, 100).toLowerCase();
+  res.json(!search ? list : list.filter((r) => [r.guestName, r.user?.firstName, r.user?.lastName, r.phone].join(' ').toLowerCase().includes(search)));
 });
 
-// @desc    Update reservation status
-// @route   PUT /api/reservations/:id/status
-// @access  Private/Staff
+// @desc    Update reservation status, or whether the advance was received
+// @route   PUT /api/reservations/:id/status {status, paymentStatus, reason}
+// @access  Private: managers and cashiers
 const updateReservationStatus = asyncHandler(async (req, res) => {
   const { status, paymentStatus } = req.body;
-  if (status !== undefined && !['Pending', 'Confirmed', 'Cancelled', 'Completed'].includes(status)) {
-    res.status(400);
-    throw new Error('Invalid reservation status');
-  }
-  if (paymentStatus !== undefined && !['Pending', 'Paid'].includes(paymentStatus)) {
-    res.status(400);
-    throw new Error('Invalid payment status');
-  }
-  if (status === undefined && paymentStatus === undefined) {
-    res.status(400);
-    throw new Error('Nothing to update');
-  }
-  const reservation = await Reservation.findById(req.params.id);
-
-  if (reservation) {
-    if (status !== undefined) reservation.status = status;
-    if (paymentStatus !== undefined) reservation.paymentStatus = paymentStatus;
-    const updatedReservation = await reservation.save();
-
-    // Notify user and admin
-    emitEvent(null, 'reservationUpdated', updatedReservation);
-    emitEvent(reservation.user.toString(), 'reservationStatusUpdate', {
-      id: reservation._id,
-      status: reservation.status
-    });
-    emitEvent(null, 'adminAction', { type: 'reservationUpdate', id: reservation._id, status: reservation.status });
-
-    res.json(updatedReservation);
-  } else {
-    res.status(404);
-    throw new Error('Reservation not found');
-  }
+  if (status !== undefined && !STATES.includes(status)) throw httpError(400, 'Invalid reservation status');
+  if (paymentStatus !== undefined && !['Pending', 'Paid'].includes(paymentStatus)) throw httpError(400, 'Invalid payment status');
+  if (status === undefined && paymentStatus === undefined) throw httpError(400, 'Nothing to update');
+  if (paymentStatus !== undefined && !mayDo(req, 'payments.verify')) throw httpError(403, 'Your role does not allow this');
+  const reservation = await reservations.changeReservation(req.params.id, { status, paymentStatus, note: cleanText(req.body.reason, 300) }, req.user);
+  announce(reservation);
+  res.json(reservation);
 });
 
-// @desc    Clear outdated reservations
-// @route   DELETE /api/reservations/outdated
-// @access  Private/Staff
-const clearOutdatedReservations = asyncHandler(async (req, res) => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  // Find and remove all reservations where date is before today
-  const result = await Reservation.deleteMany({
-    reservationDate: { $lt: today }
+// @desc    Put reservations before today away. Nothing is deleted.
+// @route   POST /api/reservations/archive-past
+// @access  Private/Admin
+const archivePastReservations = asyncHandler(async (req, res) => {
+  const today = new Date(reservations.today(await getSettings()));
+  const archived = await runInTransaction(async () => {
+    const { modifiedCount } = await Reservation.updateMany(
+      { reservationDate: { $lt: today }, archivedAt: null },
+      { $set: { archivedAt: new Date(), archivedBy: req.user._id } }
+    );
+    if (modifiedCount) {
+      await recordAudit(req.user, 'reservation.archived', `Archived ${modifiedCount} reservations from before ${today.toISOString().slice(0, 10)}`, { entity: 'reservation' });
+    }
+    return modifiedCount;
   });
 
-  res.json({ message: `Cleared ${result.deletedCount} outdated reservations` });
+  res.json({ archived, message: `Archived ${archived} past ${archived === 1 ? 'reservation' : 'reservations'}` });
 });
 
 module.exports = {
+  getAvailability,
+  createAtDesk,
+  cancelReservation,
+  setReservationTable,
   createReservation,
   getMyReservations,
   getReservations,
   updateReservationStatus,
-  clearOutdatedReservations
+  archivePastReservations
 };

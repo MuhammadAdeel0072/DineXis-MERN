@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { Bell, ShoppingBag, CheckCircle, AlertTriangle, Trash2, Clock } from "lucide-react";
-import { useAlertContext } from "../context/AlertContext";
+import { useAlertContext } from "../hooks/useAlertContext";
 import ConfirmDialog from "../components/ConfirmDialog";
 
 const Alerts = () => {

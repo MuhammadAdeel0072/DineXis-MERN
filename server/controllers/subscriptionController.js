@@ -2,6 +2,7 @@ const Subscription = require('../models/Subscription');
 const User = require('../models/User');
 const Order = require('../models/Order');
 const asyncHandler = require('express-async-handler');
+const { isOnDutyAs } = require('../middleware/authMiddleware');
 const { emitEvent } = require('../services/socketService');
 const { priceSchedule } = require('../services/pricingService');
 
@@ -24,7 +25,7 @@ const getAllSubscriptions = asyncHandler(async (req, res) => {
 // @access  Private
 const getSubscriptionById = asyncHandler(async (req, res) => {
     const subscription = await Subscription.findById(req.params.id).populate('schedule.items.product');
-    if (subscription && (subscription.user.toString() === req.user._id.toString() || req.user.role === 'admin')) {
+    if (subscription && (subscription.user.toString() === req.user._id.toString() || isOnDutyAs(req, 'admin'))) {
         res.json(subscription);
     } else {
         res.status(404);
@@ -221,7 +222,7 @@ const adminUpdateSubscription = asyncHandler(async (req, res) => {
 const pauseSubscription = asyncHandler(async (req, res) => {
     const subscription = await Subscription.findById(req.params.id);
 
-    if (subscription && (subscription.user.toString() === req.user._id.toString() || req.user.role === 'admin')) {
+    if (subscription && (subscription.user.toString() === req.user._id.toString() || isOnDutyAs(req, 'admin'))) {
         if (subscription.status !== 'ACTIVE') {
             res.status(400);
             throw new Error('Only active subscriptions can be paused');
@@ -253,7 +254,7 @@ const pauseSubscription = asyncHandler(async (req, res) => {
 const resumeSubscription = asyncHandler(async (req, res) => {
     const subscription = await Subscription.findById(req.params.id);
 
-    if (subscription && (subscription.user.toString() === req.user._id.toString() || req.user.role === 'admin')) {
+    if (subscription && (subscription.user.toString() === req.user._id.toString() || isOnDutyAs(req, 'admin'))) {
         if (subscription.status !== 'PAUSED') {
             res.status(400);
             throw new Error('Only paused subscriptions can be resumed');
@@ -291,7 +292,7 @@ const cancelSubscription = asyncHandler(async (req, res) => {
     const { reason } = req.body;
     const subscription = await Subscription.findById(req.params.id);
 
-    if (subscription && (subscription.user.toString() === req.user._id.toString() || req.user.role === 'admin')) {
+    if (subscription && (subscription.user.toString() === req.user._id.toString() || isOnDutyAs(req, 'admin'))) {
         subscription.status = 'CANCELLED';
         subscription.cancellationReason = reason || 'No reason provided';
         subscription.historyLogs.push({

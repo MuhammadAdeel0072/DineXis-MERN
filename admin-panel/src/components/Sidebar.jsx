@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog, CalendarCheck } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog, CalendarCheck, Settings, Boxes, History, Store, Banknote, Bike, Wallet, Receipt, Moon, TrendingUp, Armchair, PackageCheck, MapPin, MessageSquare, CalendarRange, Clock, Timer, HandCoins, Building2, ListChecks, IdCard } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
 import { motion } from 'framer-motion';
 import { BrandLogo } from './BrandingUtils';
+import { mayOpen } from '../utils/pageAccess';
 
 const Sidebar = ({ isOpen, onClose }) => {
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
-  const { logout } = useAuth();
+  const { logout, can } = useAuth();
   const { pathname } = useLocation();
 
   useEffect(() => {
@@ -21,18 +22,39 @@ const Sidebar = ({ isOpen, onClose }) => {
 
   const menuItems = [
     { title: 'Dashboard', path: '/', icon: LayoutDashboard },
+    { title: 'Counter', path: '/counter', icon: Store },
+    { title: 'Tables', path: '/tables', icon: Armchair },
+    { title: 'Takeaway', path: '/takeaway', icon: PackageCheck },
     { title: 'Menu', path: '/menu', icon: Utensils },
+    { title: 'Stock', path: '/stock', icon: Boxes },
     { title: 'Deals', path: '/deals', icon: Tag },
     { title: 'Orders', path: '/orders', icon: ShoppingBag },
     { title: 'Meal Operation', path: '/schedule', icon: Calendar },
     { title: 'Reservations', path: '/reservations', icon: Calendar },
     { title: 'Payments', path: '/payments', icon: CreditCard },
+    { title: 'Cash Shifts', path: '/shifts', icon: Banknote },
+    { title: 'Riders', path: '/riders', icon: Bike },
+    { title: 'Delivery Areas', path: '/areas', icon: MapPin },
+    { title: 'Feedback', path: '/feedback', icon: MessageSquare },
+    { title: 'Daily Finance', path: '/finance', icon: Wallet },
+    { title: 'Expenses', path: '/expenses', icon: Receipt },
+    { title: 'Nightly Closing', path: '/closing', icon: Moon },
+    { title: 'Profit', path: '/profit', icon: TrendingUp },
     { title: 'Staff', path: '/staff', icon: UserCog },
+    { title: 'Roster', path: '/roster', icon: CalendarRange },
+    { title: 'Hours', path: '/hours', icon: Clock },
+    { title: 'Time Clock', path: '/clock', icon: Timer },
+    { title: 'Pay', path: '/pay', icon: HandCoins },
+    { title: 'Checklists', path: '/checklists', icon: ListChecks },
+    { title: 'Branches', path: '/branches', icon: Building2 },
     // Route existed in App.jsx but had no nav entry, so it was unreachable.
     { title: 'Users', path: '/users', icon: Users },
     { title: 'Meal Plans', path: '/subscriptions', icon: CalendarCheck },
     { title: 'Reports', path: '/reports', icon: FileText },
-  ];
+    { title: 'Activity', path: '/activity', icon: History },
+    { title: 'Settings', path: '/settings', icon: Settings },
+    { title: 'My Work', path: '/my-work', icon: IdCard },
+  ].filter((item) => mayOpen(can, item.path));
 
   const isCurrent = (path) => (path === '/' ? pathname === '/' : pathname.startsWith(path));
 

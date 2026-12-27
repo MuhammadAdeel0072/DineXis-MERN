@@ -1,36 +1,18 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { AuthContext } from '../hooks/useAuth';
 import { getUserProfile, updateUserProfile } from '../services/userService';
 import apiClient from '../services/apiClient';
 import toast from 'react-hot-toast';
-
-const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
     const savedUser = localStorage.getItem('dinexis_user');
     return savedUser ? JSON.parse(savedUser) : null;
   });
-  const [loading, setLoading] = useState(!localStorage.getItem('dinexis_user'));
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('dinexis_token')) && !localStorage.getItem('dinexis_user'));
   const [isSignedIn, setIsSignedIn] = useState(!!localStorage.getItem('dinexis_token'));
 
-  // Check for existing token on mount
-  useEffect(() => {
-    const token = localStorage.getItem('dinexis_token');
-    const cachedUser = localStorage.getItem('dinexis_user');
-
-    if (token) {
-      // If we have a user cached, we can show the UI immediately and refresh in background
-      // If no user cached, we must show loading while we fetch
-      if (!cachedUser) {
-        setLoading(true);
-      }
-      fetchProfile();
-    } else {
-      setLoading(false);
-    }
-  }, []);
-
-  const fetchProfile = async () => {
+  const fetchProfile = useCallback(async () => {
     try {
       const data = await getUserProfile();
       setUser(data);
@@ -39,19 +21,20 @@ export const AuthProvider = ({ children }) => {
     } catch (error) {
       console.error('Failed to fetch user profile', error);
       if (error.response && error.response.status === 401) {
-        handleAuthFailure();
+        localStorage.removeItem('dinexis_token');
+        localStorage.removeItem('dinexis_user');
+        setUser(null);
+        setIsSignedIn(false);
       }
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const handleAuthFailure = () => {
-    localStorage.removeItem('dinexis_token');
-    localStorage.removeItem('dinexis_user');
-    setUser(null);
-    setIsSignedIn(false);
-  };
+  // A saved user is shown at once and refreshed in the background.
+  useEffect(() => {
+    if (localStorage.getItem('dinexis_token')) fetchProfile();
+  }, [fetchProfile]);
 
   // Email OTP: Send OTP to email address
   const sendOTP = async (email) => {
@@ -213,6 +196,3 @@ export const AuthProvider = ({ children }) => {
   );
 };
 
-export const useAuth = () => useContext(AuthContext);
-// Alias for backward compatibility
-export const useProfile = () => useContext(AuthContext);

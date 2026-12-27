@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useState } from 'react';
+import { useAuth } from '../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Coffee, Lock, User, ShieldCheck, XCircle } from 'lucide-react';
@@ -48,7 +48,7 @@ const Login = () => {
                         <Coffee className="text-gold" size={32} />
                     </div>
                     <BrandLogo size="md" className="mb-2" />
-                    <h1 className="text-xs font-medium text-muted uppercase tracking-[0.3em]">Admin Login</h1>
+                    <h1 className="text-xs font-medium text-muted uppercase tracking-[0.3em]">Restaurant Sign In</h1>
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-6 relative" aria-describedby={error ? 'login-error' : undefined}>
@@ -68,7 +68,7 @@ const Login = () => {
                                 required
                                 autoComplete="email"
                                 className="w-full bg-white/[0.03] border border-white/10 rounded-2xl py-4 pl-12 pr-12 text-white font-medium placeholder:text-muted/60 focus:border-gold/50 focus:bg-white/[0.05] outline-none transition-all"
-                                placeholder="admin@dinexis.com"
+                                placeholder="you@example.com"
                             />
                             {email && (
                                 <button

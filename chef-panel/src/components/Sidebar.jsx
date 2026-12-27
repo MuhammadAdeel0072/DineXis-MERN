@@ -7,11 +7,15 @@ import {
   X,
   CheckCircle,
   Bell,
+  Ban,
+  Boxes,
+  CalendarRange,
   Settings
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import { motion } from 'framer-motion';
-import { BrandLogo, typographyClasses } from './BrandingUtils';
+import { BrandLogo } from './BrandingUtils';
+import { typographyClasses } from '../utils/typographyClasses';
 
 const Sidebar = ({ isOpen, onClose }) => {
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
@@ -29,6 +33,9 @@ const Sidebar = ({ isOpen, onClose }) => {
     { title: 'Dashboard', path: '/', icon: LayoutDashboard },
     { title: 'Live Queue', path: '/orders', icon: Utensils },
     { title: 'Ready Queue', path: '/ready', icon: CheckCircle },
+    { title: 'Sold Out', path: '/availability', icon: Ban },
+    { title: 'Stock', path: '/stock', icon: Boxes },
+    { title: 'My Work', path: '/my-work', icon: CalendarRange },
     { title: 'Alerts', path: '/alerts', icon: Bell },
     { title: 'Settings', path: '/settings', icon: Settings },
   ];

@@ -1,12 +1,17 @@
 import { useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
+import PaymentRetry from './PaymentRetry';
+import { methodText, paymentText } from '../utils/paymentText';
 import { X, Clock, MapPin, CreditCard, ShoppingBag } from 'lucide-react';
 import { createPortal } from 'react-dom';
+import { useCollectAt } from '../services/settingsService';
 import { statusLabel } from '../utils/statusLabel';
 
 const STATUS_BADGE = {
   DELIVERED: 'dx-badge dx-badge-success',
   COMPLETED: 'dx-badge dx-badge-success',
   CANCELLED: 'dx-badge dx-badge-error',
+  DELIVERY_FAILED: 'dx-badge dx-badge-error',
   OUT_FOR_DELIVERY: 'dx-badge dx-badge-info',
   PICKED_UP: 'dx-badge dx-badge-info',
   DISPATCHED: 'dx-badge dx-badge-info',
@@ -23,6 +28,7 @@ const STATUS_BADGE = {
 
 const OrderDetailModal = ({ order, isOpen, onClose }) => {
   const closeRef = useRef(null);
+  const collectAt = useCollectAt(order);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -77,7 +83,7 @@ const OrderDetailModal = ({ order, isOpen, onClose }) => {
               </div>
             </div>
             <span className={STATUS_BADGE[order.status] || 'dx-badge'}>
-              Status: {statusLabel(order.status)}
+              Status: {statusLabel(order.status, order)}
             </span>
           </div>
 
@@ -96,6 +102,7 @@ const OrderDetailModal = ({ order, isOpen, onClose }) => {
                     )}
                     <div className="flex-1 min-w-0">
                       <p className="text-white font-bold text-sm leading-tight dx-break">{item.name}</p>
+                      {item.notes && <p className="text-gold text-xs mt-1 dx-break">Note: {item.notes}</p>}
                       <p className="text-muted text-xs mt-1">
                         Quantity: {item.qty} × Rs. {item.price}
                         {item.variantName ? ` · ${item.variantName}` : ''}
@@ -115,12 +122,14 @@ const OrderDetailModal = ({ order, isOpen, onClose }) => {
 
           <section aria-labelledby="order-delivery-heading" className="space-y-4">
             <h3 id="order-delivery-heading" className="text-sm font-bold uppercase tracking-wider text-muted flex items-center gap-2">
-              <MapPin size={16} aria-hidden="true" /> Delivery to
+              <MapPin size={16} aria-hidden="true" /> {order.orderType === 'pickup' ? 'Pickup' : 'Delivery to'}
             </h3>
             <div className="p-4 bg-white/5 rounded-2xl border border-white/5">
               {address.fullName && <p className="text-white font-bold text-sm mb-1">{address.fullName}</p>}
-              <p className="text-muted text-sm leading-relaxed dx-break">{addressLine || 'Address not recorded'}</p>
+              <p className="text-muted text-sm leading-relaxed dx-break">{order.orderType === 'pickup' ? collectAt : addressLine || 'Address not recorded'}</p>
               {address.phoneNumber && <p className="text-muted text-sm mt-1">Phone: {address.phoneNumber}</p>}
+              {order.specialInstructions && <p className="text-muted text-sm mt-1 dx-break">Note: {order.specialInstructions}</p>}
+              {order.status === 'CANCELLED' && order.cancelReason && <p className="text-error text-sm mt-1 dx-break">Cancelled: {order.cancelReason}</p>}
             </div>
           </section>
         </div>
@@ -132,8 +141,7 @@ const OrderDetailModal = ({ order, isOpen, onClose }) => {
                 <CreditCard size={12} aria-hidden="true" /> Payment
               </p>
               <p className="text-sm text-white font-bold">
-                {order.paymentMethod || (order.isPaid ? 'Paid online' : 'Cash on delivery')}
-                {' · '}{order.isPaid ? 'Paid' : 'Not paid yet'}
+                {methodText(order.paymentMethod)}, {paymentText(order)}
               </p>
             </div>
             <div className="text-right">
@@ -143,7 +151,11 @@ const OrderDetailModal = ({ order, isOpen, onClose }) => {
               </p>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="dx-btn-ghost w-full mt-5">Close</button>
+          {order.paymentStatus === 'rejected' && order.status !== 'CANCELLED' && <PaymentRetry key={order._id} orderId={order._id} note={order.paymentNote} />}
+          <div className="flex flex-wrap gap-3 mt-5">
+            <Link to={`/track/${order._id}`} className="dx-btn-primary flex-1">{order.status === 'DELIVERED' ? 'Receipt and feedback' : 'Open this order'}</Link>
+            <button type="button" onClick={onClose} className="dx-btn-ghost flex-1">Close</button>
+          </div>
         </div>
       </div>
     </div>,

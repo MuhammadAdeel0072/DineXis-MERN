@@ -2,6 +2,8 @@
 const socketIO = require('socket.io');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { resolveAccess, isTokenCurrent } = require('./accountAccess');
+const { can } = require('./permissions');
 
 let io;
 
@@ -12,7 +14,30 @@ let io;
 const PUBLIC_EVENTS = new Set([
   'dealCreated', 'dealUpdated', 'dealDeleted', 'productUpdated', 'adminAction',
 ]);
-const STAFF_ROOMS = ['kitchen', 'admin', 'rider'];
+const FULL_ROOMS = ['admin', 'counter']; // the kitchen and riders get less
+
+// The kitchen cooks: it does not need phone numbers, addresses or references.
+const forKitchen = (data) => {
+  if (!data?.shippingAddress) return data;
+  const { shippingAddress, paymentReference, ...order } = typeof data.toObject === 'function' ? data.toObject() : data;
+  return { ...order, shippingAddress: { fullName: shippingAddress.fullName } };
+};
+
+// Every rider hears every event, so it says which order changed and whose it
+// is. The rider app then loads its own orders, with their addresses.
+const forRiders = (data) => {
+  if (!data || typeof data !== 'object') return undefined;
+  const { _id, orderNumber, status, rider, statusHistory } = typeof data.toObject === 'function' ? data.toObject() : data;
+  return { _id, orderNumber, status, rider: rider?._id || rider, statusHistory: statusHistory?.map((h) => ({ status: h.status, role: h.role })) };
+};
+
+// Staff also join a room for their branch. What belongs to one branch is not
+// sent to the others; an owner is in none of these rooms and hears it all.
+const placeOf = (branch) => `at:${branch || 'main'}`;
+const elsewhere = (data) => {
+  if (!data?.orderNumber && !data?.reservationDate) return [];
+  return [...io.sockets.adapter.rooms.keys()].filter((room) => room.startsWith('at:') && room !== placeOf(data.branch));
+};
 
 // Authenticate the handshake with the same JWT the frontends send to the
 // REST API. Clients should connect with:
@@ -37,11 +62,15 @@ const authenticateSocket = async (socket, next) => {
   }
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id).select('role isActive').lean();
-    if (!user || user.isActive === false) {
+    const user = await User.findById(decoded.id).select('email role isActive isOnboarded tokenVersion permissionChanges').lean();
+    const access = await resolveAccess(user);
+    if (!access.allowed || !isTokenCurrent(decoded, user)) {
       return next(new Error('Not authorized'));
     }
-    socket.data.user = { id: user._id.toString(), role: user.role };
+    // On leave: personal events only, no staff rooms or staff actions.
+    socket.data.user = {
+      id: user._id.toString(), role: access.onLeave ? null : user.role, seesOrders: can(user, 'orders.view'), at: access.branch === undefined ? null : placeOf(access.branch),
+    };
     return next();
   } catch (error) {
     return next(new Error('Not authorized, token failed'));
@@ -72,6 +101,9 @@ const init = (server) => {
       // token, so realtime works even if a client forgets its join emit.
       socket.join(user.id);
       if (role === 'admin') { socket.join('admin'); socket.join('kitchen'); }
+      // Managers and cashiers get order updates, not staff or salary ones.
+      if (['manager', 'cashier', 'waiter'].includes(role) && user.seesOrders) socket.join('counter');
+      if (role && user.at) socket.join(user.at);
       if (role === 'chef') socket.join('kitchen');
       if (role === 'rider') socket.join('rider');
     }
@@ -142,13 +174,31 @@ const getIO = () => {
  */
 const emitEvent = (room, event, data) => {
   if (!io) return;
-  if (room) {
-    io.to(room).emit(event, data);
-  } else if (PUBLIC_EVENTS.has(event)) {
-    io.emit(event, data);
-  } else {
-    io.to(STAFF_ROOMS).emit(event, data);
+  try {
+    if (room) {
+      const staffRoom = [...FULL_ROOMS, 'kitchen', 'rider'].includes(room);
+      io.to(room).except(staffRoom ? elsewhere(data) : []).emit(event, room === 'kitchen' ? forKitchen(data) : data);
+    } else if (PUBLIC_EVENTS.has(event)) {
+      io.emit(event, data);
+    } else {
+      const others = elsewhere(data);
+      io.to(FULL_ROOMS).except(others).emit(event, data);
+      io.to('kitchen').except([...FULL_ROOMS, ...others]).emit(event, forKitchen(data));
+      io.to('rider').except([...FULL_ROOMS, 'kitchen', ...others]).emit(event, forRiders(data));
+    }
+  } catch (error) {
+    // Events are sent after a change is saved. A failed one must not make the
+    // change look failed; screens also refresh by themselves.
+    console.error(`Live update "${event}" failed:`, error.message);
   }
 };
 
-module.exports = { init, getIO, emitEvent };
+/**
+ * Drop a user's live connections after their access changes. Every signed-in
+ * socket joins a room named after its user id.
+ */
+const disconnectUser = (userId) => {
+  if (io) io.in(userId.toString()).disconnectSockets(true);
+};
+
+module.exports = { init, getIO, emitEvent, disconnectUser };

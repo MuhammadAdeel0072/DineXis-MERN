@@ -4,6 +4,7 @@ const dotenv = require('dotenv');
 const path = require('path');
 const connectDB = require('../config/db.js');
 const User = require('../models/User.js');
+const { changeStaffAccess, revokeTokens, hasAnotherAdmin } = require('../services/accountAccess.js');
 
 // Load env
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -24,16 +25,23 @@ const promoteUser = async () => {
     // Use the shared connectDB utility for consistency
     await connectDB();
 
-    const user = await User.findOne({ email });
+    const user = await changeStaffAccess(async () => {
+      const found = await User.findOne({ email: email.toLowerCase() });
+      if (!found) return null;
+      if (found.role === 'admin' && role !== 'admin' && !(await hasAnotherAdmin(found._id))) {
+        throw new Error('The last active administrator cannot be changed');
+      }
+      found.role = role;
+      revokeTokens(found); // sign out older sessions
+      await found.save();
+      return found;
+    });
 
     if (!user) {
       console.error(`❌ Error: User not found with email: ${email}`);
       console.log('💡 Tip: Make sure the user has registered via the website first.');
       process.exit(1);
     }
-
-    user.role = role;
-    await user.save();
 
     console.log(`\n✅ SUCCESS: User ${email} is now a(n) [${role}]`);
     

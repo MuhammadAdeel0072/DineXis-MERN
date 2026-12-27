@@ -65,6 +65,16 @@ export const confirmCODCollection = async (orderId) => {
     return data;
 };
 
+export const failDelivery = async (orderId, payload) => {
+    const { data } = await api.post(`/rider/failed/${orderId}`, payload);
+    return data;
+};
+
+export const getMyCash = async () => {
+    const { data } = await api.get('/rider/cash');
+    return data;
+};
+
 export const updateLocation = async (orderId, lat, lng) => {
     const { data } = await api.post('/rider/location', { orderId, lat, lng });
     return data;

@@ -1,6 +1,12 @@
 const jwt = require('jsonwebtoken');
 const asyncHandler = require('express-async-handler');
 const User = require('../models/User');
+const { resolveAccess, isTokenCurrent } = require('../services/accountAccess');
+const { can } = require('../services/permissions');
+const { continueIn } = require('../services/branchScope');
+
+// Loaded late: the branch service uses models that use this middleware's services.
+const readBranch = (...args) => require('../services/branchService').readBranch(...args);
 
 // Protect routes
 const protect = asyncHandler(async (req, res, next) => {
@@ -16,20 +22,35 @@ const protect = asyncHandler(async (req, res, next) => {
       // Decodes token id
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-      req.user = await User.findById(decoded.id).select('-password -resetPasswordOTP -resetPasswordExpires');
+      req.user = await User.findById(decoded.id).select('-password -resetPasswordOTP -resetPasswordExpires -resetPasswordAttempts');
 
       if (!req.user) {
         res.status(401);
         throw new Error('Not authorized, user not found');
       }
 
-      // Deactivated accounts lose access immediately, not at token expiry.
-      if (req.user.isActive === false) {
+      if (!isTokenCurrent(decoded, req.user)) {
+        res.status(401);
+        throw new Error('Not authorized, session has been revoked');
+      }
+
+      // Deactivated, inactive and removed accounts lose access immediately,
+      // not at token expiry.
+      const access = await resolveAccess(req.user);
+      if (!access.allowed) {
         res.status(401);
         throw new Error('Not authorized, account is inactive');
       }
+      req.staffOnLeave = access.onLeave;
 
-      next();
+      // Staff reach their own branch only; an owner chooses one, or all.
+      let { branch } = access;
+      const chosen = req.user.role === 'admin' && req.headers['x-branch'];
+      if (chosen && chosen !== 'all') {
+        branch = await readBranch(chosen, { active: false }).catch(() => undefined); // removed since: all
+      }
+      if (branch === undefined) next();
+      else continueIn(branch, next);
     } catch (error) {
       console.error(error);
       res.status(401);
@@ -43,6 +64,19 @@ const protect = asyncHandler(async (req, res, next) => {
   }
 });
 
+// Staff on leave may sign in but not do operational work. 403, not 401: the
+// session is still valid and the apps sign the user out on 401.
+const requireOnDuty = (req, res, next) => {
+  if (req.staffOnLeave) {
+    res.status(403);
+    throw new Error('You are on leave. Operational actions are disabled until you return.');
+  }
+  next();
+};
+
+// For role checks made inside a controller rather than by a route guard.
+const isOnDutyAs = (req, ...roles) => !req.staffOnLeave && roles.includes(req.user.role);
+
 // Role-based access (Generic)
 const authorize = (...roles) => {
   return (req, res, next) => {
@@ -50,8 +84,23 @@ const authorize = (...roles) => {
       res.status(403);
       throw new Error(`Role (${req.user?.role}) is not authorized to access this resource`);
     }
-    next();
+    requireOnDuty(req, res, next);
   };
 };
 
-module.exports = { protect, authorize };
+// Permission-based access (see services/permissions.js). 403, so a member of
+// staff who opens the wrong screen is not signed out by it.
+const requirePermission = (permission) => {
+  const guard = (req, res, next) => {
+    if (!can(req.user, permission)) {
+      res.status(403);
+      throw new Error('Your role does not allow this');
+    }
+    requireOnDuty(req, res, next);
+  };
+  guard.operational = true;
+  return guard;
+};
+const mayDo = (req, permission) => !req.staffOnLeave && can(req.user, permission);
+
+module.exports = { protect, authorize, requireOnDuty, isOnDutyAs, requirePermission, mayDo };

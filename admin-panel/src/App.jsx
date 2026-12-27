@@ -1,4 +1,3 @@
-import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import ErrorBoundary from './components/ErrorBoundary';
 import AdminLayout from './components/AdminLayout';
@@ -13,9 +12,32 @@ import UserManagement from './pages/UserManagement';
 import ReportManagement from './pages/ReportManagement';
 import MealSchedule from './pages/MealSchedule';
 import SubscriptionManagement from './pages/SubscriptionManagement';
+import Settings from './pages/Settings';
+import Stock from './pages/Stock';
+import DeliveryAreas from './pages/DeliveryAreas';
+import Feedback from './pages/Feedback';
+import Activity from './pages/Activity';
+import Counter from './pages/Counter';
+import Tables from './pages/Tables';
+import Takeaway from './pages/Takeaway';
+import CashShifts from './pages/CashShifts';
+import Riders from './pages/Riders';
+import Finance from './pages/Finance';
+import Expenses from './pages/Expenses';
+import Closing from './pages/Closing';
+import Profit from './pages/Profit';
+import Roster from './pages/Roster';
+import Hours from './pages/Hours';
+import TimeClock from './pages/TimeClock';
+import Pay from './pages/Pay';
+import Branches from './pages/Branches';
+import Checklists from './pages/Checklists';
+import MyWork from './pages/MyWork';
+import { firstPage, mayOpen } from './utils/pageAccess';
 import Login from './pages/Login';
 import StaffSetup from './pages/StaffSetup';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider } from './context/AuthContext';
+import { useAuth } from './hooks/useAuth';
 import { Toaster } from 'react-hot-toast';
 
 const ProtectedRoute = ({ children }) => {
@@ -30,6 +52,12 @@ const ProtectedRoute = ({ children }) => {
   if (!isSignedIn) return <Navigate to="/login" />;
 
   return children;
+};
+
+// Staff start at the first page they may open; the dashboard shows the owner's figures.
+const Page = ({ path, children }) => {
+  const { can } = useAuth();
+  return mayOpen(can, path) ? children : <Navigate to={firstPage(can)} replace />;
 };
 
 function App() {
@@ -47,17 +75,38 @@ function App() {
                 <AdminLayout />
               </ProtectedRoute>
             }>
-              <Route index element={<Dashboard />} />
-              <Route path="/menu" element={<MenuManagement />} />
-              <Route path="/deals" element={<DealManagement />} />
-              <Route path="/orders" element={<OrderManagement />} />
-              <Route path="/schedule" element={<MealSchedule />} />
-              <Route path="/reservations" element={<ReservationManagement />} />
-              <Route path="/payments" element={<PaymentManagement />} />
-              <Route path="/staff" element={<StaffManagement />} />
-              <Route path="/users" element={<UserManagement />} />
-              <Route path="/reports" element={<ReportManagement />} />
-              <Route path="/subscriptions" element={<SubscriptionManagement />} />
+              <Route index element={<Page path="/"><Dashboard /></Page>} />
+              <Route path="/menu" element={<Page path="/menu"><MenuManagement /></Page>} />
+              <Route path="/deals" element={<Page path="/deals"><DealManagement /></Page>} />
+              <Route path="/orders" element={<Page path="/orders"><OrderManagement /></Page>} />
+              <Route path="/schedule" element={<Page path="/schedule"><MealSchedule /></Page>} />
+              <Route path="/reservations" element={<Page path="/reservations"><ReservationManagement /></Page>} />
+              <Route path="/payments" element={<Page path="/payments"><PaymentManagement /></Page>} />
+              <Route path="/staff" element={<Page path="/staff"><StaffManagement /></Page>} />
+              <Route path="/roster" element={<Page path="/roster"><Roster /></Page>} />
+              <Route path="/hours" element={<Page path="/hours"><Hours /></Page>} />
+              <Route path="/clock" element={<Page path="/clock"><TimeClock /></Page>} />
+              <Route path="/pay" element={<Page path="/pay"><Pay /></Page>} />
+              <Route path="/branches" element={<Page path="/branches"><Branches /></Page>} />
+              <Route path="/checklists" element={<Page path="/checklists"><Checklists /></Page>} />
+              <Route path="/my-work" element={<MyWork />} />
+              <Route path="/users" element={<Page path="/users"><UserManagement /></Page>} />
+              <Route path="/reports" element={<Page path="/reports"><ReportManagement /></Page>} />
+              <Route path="/stock" element={<Page path="/stock"><Stock /></Page>} />
+              <Route path="/counter" element={<Page path="/counter"><Counter /></Page>} />
+              <Route path="/tables" element={<Page path="/tables"><Tables /></Page>} />
+              <Route path="/takeaway" element={<Page path="/takeaway"><Takeaway /></Page>} />
+              <Route path="/shifts" element={<Page path="/shifts"><CashShifts /></Page>} />
+              <Route path="/riders" element={<Page path="/riders"><Riders /></Page>} />
+              <Route path="/areas" element={<Page path="/areas"><DeliveryAreas /></Page>} />
+              <Route path="/feedback" element={<Page path="/feedback"><Feedback /></Page>} />
+              <Route path="/finance" element={<Page path="/finance"><Finance /></Page>} />
+              <Route path="/expenses" element={<Page path="/expenses"><Expenses /></Page>} />
+              <Route path="/closing" element={<Page path="/closing"><Closing /></Page>} />
+              <Route path="/profit" element={<Page path="/profit"><Profit /></Page>} />
+              <Route path="/activity" element={<Page path="/activity"><Activity /></Page>} />
+              <Route path="/settings" element={<Page path="/settings"><Settings /></Page>} />
+              <Route path="/subscriptions" element={<Page path="/subscriptions"><SubscriptionManagement /></Page>} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" />} />

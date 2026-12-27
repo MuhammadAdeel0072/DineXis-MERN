@@ -17,6 +17,8 @@ const LoyaltyTransaction = require('../models/Loyalty.js');
 // Load env
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
+require('./requireLocalDatabase')();
+
 const cleanupDB = async () => {
   try {
     console.log('\n🧹 Starting System-Wide Database Cleanup...');
@@ -35,7 +37,7 @@ const cleanupDB = async () => {
       Order.deleteMany({}),
       Category.deleteMany({}),
       Deal.deleteMany({}),
-      Reservation.deleteMany({}),
+      Reservation.collection.deleteMany({}), // the model refuses to delete; this is a local test database
       LoyaltyTransaction.deleteMany({}),
       Cart.deleteMany({})
     ]);

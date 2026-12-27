@@ -1,6 +1,8 @@
 const asyncHandler = require('express-async-handler');
 const mongoose = require('mongoose');
 const Deal = require('../models/Deal');
+const { dealState, readDealDates } = require('../services/dealRules');
+const { getSettings } = require('../services/settingsService');
 
 const validateDealFields = (res, { discountPercentage, discountAmount, productId }) => {
     if (discountPercentage !== undefined
@@ -20,7 +22,8 @@ const validateDealFields = (res, { discountPercentage, discountAmount, productId
 };
 const { emitEvent } = require('../services/socketService');
 
-// @desc    Fetch all deals
+// @desc    Fetch all deals, each with its state. `isActive=true` gives only
+//          those running now, which is what customers are shown.
 // @route   GET /api/deals
 // @access  Public
 const getDeals = asyncHandler(async (req, res) => {
@@ -35,7 +38,10 @@ const getDeals = asyncHandler(async (req, res) => {
         .populate('productId', 'name image price')
         .lean();
 
-    res.json(deals || []);
+    const settings = await getSettings();
+    const now = new Date();
+    const withState = deals.map((deal) => ({ ...deal, state: dealState(deal, now, settings) }));
+    res.json(isActive === 'true' ? withState.filter((deal) => deal.state === 'live') : withState);
 });
 
 // @desc    Fetch single deal
@@ -74,8 +80,7 @@ const createDeal = asyncHandler(async (req, res) => {
         productId: productId || null,
         category: category || null,
         isActive: isActive !== undefined ? isActive : true,
-        startDate: startDate || Date.now(),
-        endDate: endDate || null,
+        ...readDealDates({ startDate, endDate }),
         image: image || null
     });
 
@@ -106,8 +111,7 @@ const updateDeal = asyncHandler(async (req, res) => {
     deal.productId = productId !== undefined ? productId : deal.productId;
     deal.category = category !== undefined ? category : deal.category;
     deal.isActive = isActive !== undefined ? isActive : deal.isActive;
-    deal.startDate = startDate || deal.startDate;
-    deal.endDate = endDate !== undefined ? endDate : deal.endDate;
+    Object.assign(deal, readDealDates({ startDate, endDate }, deal));
     deal.image = image !== undefined ? image : deal.image;
 
     const updatedDeal = await deal.save();

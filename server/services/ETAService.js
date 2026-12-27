@@ -1,59 +1,44 @@
+// When an order may arrive. Only what recent orders really took is used: with
+// too few of them there is no estimate, rather than a guess.
 const Order = require('../models/Order');
 const { emitEvent } = require('./socketService');
+const { isDelivery } = require('./orderRules');
 
-/**
- * Calculate dynamic ETA for an order
- * Formula: ETA = prep_time + queue_delay + rider_travel_time
- */
+const ENOUGH = 5;
+const LAST = 30;
+const RECENT = 30 * 24 * 60 * 60 * 1000;
+
+const at = (sorted, part) => sorted[Math.round((sorted.length - 1) * part)];
+
+/** The middle half of how long orders of this kind took lately, in milliseconds. */
+const recentTimes = async (order) => {
+  const delivery = isDelivery(order);
+  const ended = delivery ? 'deliveredAt' : 'readyAt';
+  const done = await Order.find({
+    _id: { $ne: order._id }, status: 'DELIVERED', orderType: order.orderType, source: { $ne: 'counter' }, isSubscriptionOrder: { $ne: true },
+    [ended]: { $exists: true }, createdAt: { $gte: new Date(Date.now() - RECENT) },
+  }).sort({ createdAt: -1 }).limit(LAST).select(`createdAt ${ended}`).lean();
+  const times = done.map((o) => o[ended] - o.createdAt).filter((time) => time > 0).sort((a, b) => a - b);
+  return times.length < ENOUGH ? null : { from: at(times, 0.25), to: at(times, 0.75) };
+};
+
+/** Once for each order, when it is placed. */
 const calculateETA = async (orderId) => {
-    try {
-        const order = await Order.findById(orderId).populate('orderItems.product');
-        if (!order) return null;
-
-        // 1. Preparation Time (average from products or specific estimate)
-        // items with variants might have different prep times
-        let maxPrepTime = 20; // fallback
-        if (order.orderItems && order.orderItems.length > 0) {
-            maxPrepTime = Math.max(...order.orderItems.map(item => item.prepTime || 20));
-        }
-        
-        // 2. Queue Delay (based on active PREPARING orders)
-        const activeOrdersCount = await Order.countDocuments({
-            status: { $in: ['PENDING', 'RECEIVED', 'PREPARING'] },
-            _id: { $ne: orderId }
-        });
-        const avgPrepTime = 10; // Average prep time constant for other orders
-        const queueDelay = activeOrdersCount * avgPrepTime;
-
-        // 3. Rider Travel Time (default or based on distance if available)
-        let travelTime = 15; // default 15 mins
-        if (order.estimatedDistance) {
-            // Assume 3 mins per km + 5 mins buffer
-            travelTime = Math.ceil(order.estimatedDistance * 3) + 5;
-        }
-
-        const totalETAInMinutes = maxPrepTime + queueDelay + travelTime;
-        
-        const estimatedDeliveryTime = new Date();
-        estimatedDeliveryTime.setMinutes(estimatedDeliveryTime.getMinutes() + totalETAInMinutes);
-
-        // Update order
-        order.estimatedDeliveryTime = estimatedDeliveryTime;
-        order.etaMinutes = totalETAInMinutes;
-        await order.save();
-
-        // Emit update via socket
-        emitEvent(order.user.toString(), 'etaUpdated', {
-            orderId: order._id,
-            estimatedDeliveryTime,
-            etaMinutes: totalETAInMinutes
-        });
-
-        return totalETAInMinutes;
-    } catch (error) {
-        console.error('Error calculating ETA:', error);
-        return null;
-    }
+  try {
+    const order = await Order.findById(orderId).lean();
+    if (!order || order.estimatedDeliveryTime || order.isSubscriptionOrder) return null;
+    const times = await recentTimes(order);
+    if (!times) return null;
+    const start = order.createdAt.getTime();
+    const estimate = { estimatedFrom: new Date(start + times.from), estimatedDeliveryTime: new Date(start + times.to) };
+    // Only these fields, so a status change at the same moment is not undone.
+    await Order.updateOne({ _id: orderId }, { $set: estimate });
+    if (order.user) emitEvent(String(order.user), 'etaUpdated', { orderId: order._id, ...estimate });
+    return estimate;
+  } catch (error) {
+    console.error('Error calculating ETA:', error);
+    return null;
+  }
 };
 
 module.exports = { calculateETA };

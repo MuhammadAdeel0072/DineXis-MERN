@@ -1,11 +1,12 @@
 const mongoose = require('mongoose');
 
+// Empty means the restaurant does not accept that method.
 const paymentConfigSchema = new mongoose.Schema({
-    easypaisaNumber: { type: String, default: '03001234567' },
-    jazzcashNumber: { type: String, default: '03007654321' },
-    bankAccount: { type: String, default: '1234567890123456' },
-    accountTitle: { type: String, default: 'DINEXIS' },
-    bankName: { type: String, default: 'Habib Bank Limited (HBL)' }
+    easypaisaNumber: { type: String, default: '' },
+    jazzcashNumber: { type: String, default: '' },
+    bankAccount: { type: String, default: '' },
+    accountTitle: { type: String, default: '' },
+    bankName: { type: String, default: '' }
 }, {
     timestamps: true
 });

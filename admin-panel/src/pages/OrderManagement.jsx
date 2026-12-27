@@ -1,292 +1,276 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import api, { socket } from '../services/api';
 import toast from 'react-hot-toast';
-import { Clock, Truck, PackageCheck, ChevronDown, AlertCircle } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Clock, Truck, PackageCheck, ChefHat, AlertCircle, Search } from 'lucide-react';
+import Dialog from '../components/Dialog';
+import { useAuth } from '../hooks/useAuth';
+import Pager from '../components/Pager';
+import OrderDetails from '../components/OrderDetails';
+import { RiderDialog, FailureDialog } from '../components/DeliveryDialogs';
+import { statusLabel, statusBadge, orderName, orderType, customerName, rupees, errorText } from '../utils/orderText';
+
+const TABS = [
+  ['', 'All'], ['new', 'New'], ['kitchen', 'Cooking'], ['ready', 'Ready'], ['out', 'Out'], ['failed', 'Not delivered'], ['DELIVERED', 'Delivered'], ['CANCELLED', 'Cancelled'],
+];
+const CARDS = [
+  { key: 'new', label: 'New orders', icon: Clock, color: 'text-gold' },
+  { key: 'kitchen', label: 'Cooking', icon: ChefHat, color: 'text-orange-400' },
+  { key: 'ready', label: 'Ready', icon: PackageCheck, color: 'text-green-400' },
+  { key: 'out', label: 'Out for delivery', icon: Truck, color: 'text-blue-400' },
+];
+// Riders record these steps themselves from the rider app.
+// A failed delivery needs a reason, so it has its own dialog.
+const RIDER_STEPS = ['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED'];
+const actionLabel = (order, to) => {
+  if (to === 'RECEIVED') return 'Accept';
+  if (to === 'PREPARING') return 'Start cooking';
+  if (to === 'READY_FOR_DELIVERY') return 'Mark ready';
+  if (to === 'DISPATCHED') return 'Offer to riders';
+  if (to === 'DELIVERED') return orderType(order) === 'Delivery' ? 'Mark delivered' : 'Hand over';
+  return statusLabel(to);
+};
 
 const OrderManagement = () => {
-  const [orders, setOrders] = useState([]);
+  const { can } = useAuth();
+  const [data, setData] = useState({ orders: [], page: 1, pages: 1, total: 0, counts: {} });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [updatingId, setUpdatingId] = useState(null);
-  const [filter, setFilter] = useState('all');
+  const [busyId, setBusyId] = useState(null);
+  const [filters, setFilters] = useState({ status: '', type: '', search: '', from: '', to: '' });
+  const [searchText, setSearchText] = useState('');
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
+  const [limit, setLimit] = useState(20);
+  const [openId, setOpenId] = useState(null);
+  const [cancelling, setCancelling] = useState(null);
+  const [reason, setReason] = useState('');
+  const [delivery, setDelivery] = useState(null); // { kind: 'rider' | 'failed', order }
+  const latest = useRef(0);
 
-  useEffect(() => {
-    fetchOrders();
+  const setFilter = (change) => { setFilters((old) => ({ ...old, ...change })); setPage(1); };
 
-    // Listen for real-time order updates. Named handlers so cleanup does
-    // not unregister other components' listeners (bare socket.off() did).
-    const handleIncoming = (order) => {
-      setOrders(prev => (prev.some(o => o._id === order._id) ? prev : [order, ...prev]));
-    };
-    socket.on('orderUpdate', fetchOrders);
-    socket.on('incomingOrder', handleIncoming);
-
-    return () => {
-      socket.off('orderUpdate', fetchOrders);
-      socket.off('incomingOrder', handleIncoming);
-    };
-  }, []);
-
-  const fetchOrders = async () => {
+  const fetchOrders = useCallback(async () => {
+    const request = ++latest.current;
     try {
-      const { data } = await api.get('/orders');
-      setOrders(Array.isArray(data) ? data : []);
+      const params = { page, limit };
+      for (const key of ['status', 'type', 'search']) if (filters[key]) params[key] = filters[key];
+      if (filters.from) params.from = new Date(`${filters.from}T00:00:00`).toISOString();
+      if (filters.to) params.to = new Date(`${filters.to}T23:59:59.999`).toISOString();
+      const res = await api.get('/orders', { params });
+      if (request !== latest.current) return; // a newer request is on its way
+      setData(res.data);
+      if (page > res.data.pages) setPage(res.data.pages);
       setError('');
     } catch (err) {
-      console.error('Failed to fetch orders', err);
-      setError(err.response?.data?.message || 'Could not load orders.');
+      if (request === latest.current) setError(errorText(err, 'Could not load orders.'));
     } finally {
-      setLoading(false);
+      if (request === latest.current) setLoading(false);
     }
-  };
+  }, [page, limit, filters]);
 
-  const updateStatus = async (orderId, status) => {
-    if (updatingId) return; // prevent duplicate submits while one is in flight
-    // Cancelling is destructive for the customer: confirm first.
-    if (status === 'cancelled' && !window.confirm('Cancel this order? The customer will see it as cancelled.')) return;
-    setUpdatingId(orderId);
-    const loadingToast = toast.loading('Updating order status...');
-    try {
-      await api.put(`/orders/${orderId}/status`, { status });
-      toast.dismiss(loadingToast);
-      toast.success(`Order status updated to ${status.replace(/-/g, ' ')} ✅`);
-      fetchOrders();
-    } catch (error) {
-      toast.dismiss(loadingToast);
-      toast.error(error.response?.data?.message || 'Failed to update status ❌');
-      console.error('Failed to update status', error);
-    } finally {
-      setUpdatingId(null);
-    }
-  };
-
-  const filteredOrders = filter === 'all' 
-    ? orders 
-    : orders.filter(order => order.status === filter);
+  useEffect(() => { fetchOrders(); }, [fetchOrders]);
 
   useEffect(() => {
-    setPage(1);
-  }, [filter, limit, orders.length]);
+    const timer = setTimeout(() => {
+      setFilters((old) => (old.search === searchText.trim() ? old : { ...old, search: searchText.trim() }));
+      setPage(1);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [searchText]);
 
-  const totalRecords = filteredOrders.length;
-  const totalPages = Math.ceil(totalRecords / limit) || 1;
-  const currentOrders = filteredOrders.slice((page - 1) * limit, page * limit);
+  useEffect(() => {
+    let timer;
+    const refresh = () => { clearTimeout(timer); timer = setTimeout(fetchOrders, 300); };
+    const poll = setInterval(fetchOrders, 30000); // when live updates are not available
+    socket.on('orderUpdate', refresh);
+    socket.on('newOrder', refresh);
+    return () => {
+      clearTimeout(timer);
+      clearInterval(poll);
+      socket.off('orderUpdate', refresh);
+      socket.off('newOrder', refresh);
+    };
+  }, [fetchOrders]);
 
-  const stats = {
-    pending: orders.filter(o => ['PENDING','RECEIVED'].includes(o.status)).length,
-    preparing: orders.filter(o => o.status === 'PREPARING').length,
-    dispatched: orders.filter(o => ['OUT_FOR_DELIVERY','DISPATCHED','PICKED_UP'].includes(o.status)).length,
+  const change = async (order, work, done) => {
+    if (busyId) return false;
+    setBusyId(order._id);
+    try {
+      await work();
+      toast.success(done);
+      return true;
+    } catch (err) {
+      toast.error(errorText(err, 'Could not change this order'));
+      return false;
+    } finally {
+      setBusyId(null);
+      fetchOrders(); // also after a refusal: someone else may have changed it
+    }
+  };
+
+  const moveTo = (order, status) => change(
+    order, () => api.put(`/orders/${order._id}/status`, { status }), `${orderName(order)}: ${statusLabel(status)}`
+  );
+
+  const setPriority = (order, priority) => change(
+    order, () => api.patch(`/orders/${order._id}/priority`, { priority }), `${orderName(order)} is now ${priority}`
+  );
+  const openOrder = data.orders.find((order) => order._id === openId);
+
+  const saveDelivery = async (body) => {
+    const { kind, order } = delivery;
+    const done = kind === 'rider'
+      ? await change(order, () => api.put(`/orders/${order._id}/rider`, body), `${orderName(order)}: rider changed`)
+      : await change(order, () => api.post(`/orders/${order._id}/delivery-failed`, body), `${orderName(order)}: not delivered`);
+    if (done) setDelivery(null);
+  };
+
+  const confirmCancel = async (event) => {
+    event.preventDefault();
+    const order = cancelling;
+    if (await change(order, () => api.post(`/orders/${order._id}/cancel`, { reason }), `${orderName(order)} cancelled`)) setCancelling(null);
   };
 
   return (
-    <motion.div 
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="space-y-6 md:space-y-10"
-    >
-      <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-        <div className="min-w-0">
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Order <span className="text-gold">History</span></h1>
-          <p className="text-muted mt-2 text-sm">Track orders and move each one to its next stage.</p>
-        </div>
-        
-        <div className="flex flex-wrap gap-2 bg-white/5 p-1.5 rounded-2xl border border-white/5 w-full lg:w-auto max-w-full">
-          {[['all','All'],['PENDING','Placed'],['PREPARING','Preparing'],['OUT_FOR_DELIVERY','Out for Delivery'],['DELIVERED','Delivered']].map(([s,label]) => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={filter === s}
-              onClick={() => setFilter(s)}
-              className={`min-h-[44px] px-3 sm:px-4 md:px-5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider sm:tracking-widest transition-all whitespace-nowrap flex-1 basis-[calc(50%-0.25rem)] sm:basis-auto lg:flex-none ${
-                filter === s ? 'bg-gold text-charcoal shadow-lg' : 'text-muted hover:text-soft-white'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+    <div className="space-y-6 md:space-y-8">
+      <header>
+        <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Order <span className="text-gold">Management</span></h1>
+        <p className="text-muted mt-2 text-sm">Follow orders and move each one to its next step.</p>
       </header>
 
       {error && (
         <div className="dx-alert-error" role="alert">
           <AlertCircle className="w-5 h-5 shrink-0 text-error" aria-hidden="true" />
           <p className="flex-1 min-w-0">{error}</p>
-          <button type="button" onClick={() => { setLoading(true); fetchOrders(); }} className="dx-btn-ghost shrink-0">Retry</button>
+          <button type="button" onClick={fetchOrders} className="dx-btn-ghost shrink-0">Retry</button>
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 md:gap-8">
-        {[
-          { label: 'New Orders', value: stats.pending, icon: Clock, color: 'text-gold' },
-          { label: 'Cooking', value: stats.preparing, icon: PackageCheck, color: 'text-orange-400' },
-          { label: 'Out for Delivery', value: stats.dispatched, icon: Truck, color: 'text-blue-400' },
-        ].map((item, idx) => (
-          <div key={idx} className="glass p-5 md:p-6 rounded-2xl border border-white/5 flex items-center gap-4 md:gap-5 min-w-0">
-            <div className={`p-3 md:p-4 shrink-0 rounded-xl bg-white/5 ${item.color}`}>
-              <item.icon className="w-6 h-6" aria-hidden="true" />
-            </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-6">
+        {CARDS.map((card) => (
+          <div key={card.key} className="glass p-4 md:p-6 rounded-2xl border border-white/5 flex items-center gap-4 min-w-0">
+            <card.icon className={`w-6 h-6 shrink-0 ${card.color}`} aria-hidden="true" />
             <div className="min-w-0">
-              <p className="text-muted text-xs font-bold uppercase tracking-widest break-words">{item.label}</p>
-              <p className="text-2xl font-bold text-soft-white">{item.value}</p>
+              <p className="text-muted text-xs font-bold break-words">{card.label}</p>
+              <p className="text-2xl font-bold text-soft-white">{data.counts?.[card.key] ?? 0}</p>
             </div>
           </div>
         ))}
       </div>
 
-      <div className="glass rounded-[32px] border border-white/5 overflow-hidden shadow-2xl">
+      <div className="glass rounded-2xl border border-white/5 p-4 space-y-4">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
+          {TABS.map(([status, label]) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={filters.status === status}
+              onClick={() => setFilter({ status })}
+              className={`min-h-[44px] px-4 rounded-xl text-sm font-bold transition-all ${filters.status === status ? 'bg-gold text-charcoal' : 'text-muted hover:text-soft-white bg-white/5'}`}
+            >
+              {label}{status === 'failed' && data.counts?.failed > 0 ? ` (${data.counts.failed})` : ''}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" aria-hidden="true" />
+            <input type="search" aria-label="Search by order number, name or phone" placeholder="Order number, name or phone" value={searchText} onChange={(e) => setSearchText(e.target.value)} className="dx-input !pl-10" />
+          </div>
+          <select aria-label="Order type" value={filters.type} onChange={(e) => setFilter({ type: e.target.value })} className="dx-input">
+            <option value="">All types</option>
+            <option value="delivery">Delivery</option>
+            <option value="pickup">Pickup</option>
+            <option value="counter">Counter</option>
+          </select>
+          <input type="date" aria-label="From date" value={filters.from} max={filters.to || undefined} onChange={(e) => setFilter({ from: e.target.value })} className="dx-input" />
+          <input type="date" aria-label="To date" value={filters.to} min={filters.from || undefined} onChange={(e) => setFilter({ to: e.target.value })} className="dx-input" />
+        </div>
+      </div>
+
+      <div className="glass rounded-3xl border border-white/5 overflow-hidden">
         <div className="dx-table-wrap">
           <table className="w-full text-left border-collapse">
-            <caption className="sr-only">Orders, with status and status-change action</caption>
+            <caption className="sr-only">Orders with their status and next steps</caption>
             <thead>
-              <tr className="bg-white/5 border-b border-white/10">
-                <th scope="col" className="text-left py-6 px-4 sm:px-6 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Customer & Order ID</th>
-                <th scope="col" className="text-left py-6 px-4 sm:px-6 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Total Price</th>
-                <th scope="col" className="text-left py-6 px-4 sm:px-6 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Order Status</th>
-                <th scope="col" className="text-right py-6 px-4 sm:px-6 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Action</th>
+              <tr className="bg-white/5 border-b border-white/10 text-gold text-sm">
+                <th scope="col" className="py-4 px-4 sm:px-6">Order</th>
+                <th scope="col" className="py-4 px-4 sm:px-6">Total</th>
+                <th scope="col" className="py-4 px-4 sm:px-6">Status</th>
+                <th scope="col" className="py-4 px-4 sm:px-6 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
               {loading ? (
-                <tr><td colSpan="4" className="px-8 py-10"><div role="status" aria-label="Loading orders" className="space-y-3"><div className="dx-skeleton h-14" /><div className="dx-skeleton h-14" /><span className="sr-only">Loading orders…</span></div></td></tr>
-              ) : filteredOrders.length === 0 ? (
-                <tr><td colSpan="4" className="dx-empty">{error ? 'Orders could not be loaded.' : 'No orders currently in this state.'}</td></tr>
-              ) : (
-                <AnimatePresence mode="popLayout">
-                  {currentOrders.map((order) => (
-                    <motion.tr 
-                      layout
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      key={order._id} 
-                      className="hover:bg-white/[0.02] transition-colors group"
-                    >
-                      <td className="px-4 sm:px-8 py-6 sm:py-8">
-                        <div>
-                          <p className="font-bold text-soft-white text-base sm:text-lg break-words">#{order.orderNumber || order._id.slice(-6).toUpperCase()}</p>
-                          <p className="text-soft-white/40 text-xs sm:text-sm mt-1 break-words">{order.user?.firstName} {order.user?.lastName || 'Guest'}</p>
-                          <p className="text-xs text-muted mt-2">{new Date(order.createdAt).toLocaleString()}</p>
-                        </div>
-                      </td>
-                      <td className="px-4 sm:px-8 py-6 sm:py-8 font-serif font-bold text-soft-white text-base sm:text-lg whitespace-nowrap">
-                        Rs. {(order.totalPrice ?? 0).toLocaleString()}
-                      </td>
-                      <td className="px-4 sm:px-8 py-6 sm:py-8">
-                        <span className={`dx-badge ${
-                          order.status === 'DELIVERED' ? 'dx-badge-success' :
-                          ['OUT_FOR_DELIVERY','DISPATCHED','PICKED_UP','ARRIVED'].includes(order.status) ? 'dx-badge-info' :
-                          order.status === 'PREPARING' ? 'dx-badge-warning' :
-                          order.status === 'CANCELLED' ? 'dx-badge-error' :
-                          'dx-badge-gold'
-                        }`}>
-                          {String(order.status ?? 'unknown').replace(/_/g, ' ')}
-                        </span>
-                      </td>
-                      <td className="px-4 sm:px-8 py-6 sm:py-8 text-right">
-                        <div className="flex justify-end gap-2">
-                          <select
-                            aria-label={`Change status of order ${order.orderNumber || order._id.slice(-6).toUpperCase()}`}
-                            disabled={updatingId === order._id}
-                            className="min-h-[44px] max-w-full bg-charcoal border border-white/10 rounded-xl px-3 sm:px-4 py-2 text-xs font-bold text-soft-white focus:outline-none focus:border-gold/50 transition-all cursor-pointer hover:bg-white/5 disabled:opacity-50 disabled:cursor-wait [&>option]:bg-black [&>option]:text-white"
-                            value={order.status}
-                            onChange={(e) => updateStatus(order._id, e.target.value)}
-                          >
-                            <option value="PENDING">Placed</option>
-                            <option value="PREPARING">Preparing</option>
-                            <option value="READY_FOR_DELIVERY">Ready</option>
-                            <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
-                            <option value="DELIVERED">Delivered</option>
-                            <option value="CANCELLED">Cancel</option>
-                          </select>
-                        </div>
-                      </td>
-                    </motion.tr>
-                  ))}
-                </AnimatePresence>
-              )}
+                <tr><td colSpan="4" className="p-6"><div role="status" className="dx-skeleton h-24"><span className="sr-only">Loading orders…</span></div></td></tr>
+              ) : data.orders.length === 0 ? (
+                <tr><td colSpan="4" className="dx-empty">{error ? 'Orders could not be loaded.' : 'No orders match.'}</td></tr>
+              ) : data.orders.map((order) => {
+                const steps = (order.nextStatuses || []).filter((to) => !['CANCELLED', 'DELIVERY_FAILED'].includes(to) && !RIDER_STEPS.includes(to));
+                return (
+                  <tr key={order._id} className="hover:bg-white/[0.02]">
+                    <td className="px-4 sm:px-6 py-5">
+                      <button type="button" onClick={() => setOpenId(order._id)} className="font-bold text-soft-white hover:text-gold underline decoration-white/20 underline-offset-4 min-h-[44px]">{orderName(order)}</button>
+                      <p className="text-muted text-sm break-words">{customerName(order)} · {orderType(order)}</p>
+                      <p className="text-xs text-muted mt-1">{new Date(order.createdAt).toLocaleString()}</p>
+                    </td>
+                    <td className="px-4 sm:px-6 py-5 text-soft-white font-bold whitespace-nowrap">
+                      {rupees(order.totalPrice)}
+                      <p className="text-xs text-muted font-normal">{order.isPaid ? 'Paid' : order.paidAmount > 0 ? `${rupees(order.paidAmount)} paid` : 'Not paid'}</p>
+                    </td>
+                    <td className="px-4 sm:px-6 py-5"><span className={`dx-badge ${statusBadge(order.status)}`}>{statusLabel(order.status)}</span></td>
+                    <td className="px-4 sm:px-6 py-5">
+                      <div className="flex flex-wrap justify-end gap-2">
+                        {steps.map((to) => (
+                          <button key={to} type="button" disabled={Boolean(busyId)} onClick={() => moveTo(order, to)} className="dx-btn-ghost text-xs disabled:opacity-50">{actionLabel(order, to)}</button>
+                        ))}
+                        {order.mayAssignRider && (
+                          <button type="button" disabled={Boolean(busyId)} onClick={() => setDelivery({ kind: 'rider', order })} className="dx-btn-ghost text-xs disabled:opacity-50">{order.status === 'DELIVERY_FAILED' ? 'Send again' : order.rider ? 'Change rider' : 'Assign rider'}</button>
+                        )}
+                        {order.nextStatuses?.includes('DELIVERY_FAILED') && (
+                          <button type="button" disabled={Boolean(busyId)} onClick={() => setDelivery({ kind: 'failed', order })} className="dx-btn-ghost text-xs disabled:opacity-50">Not delivered</button>
+                        )}
+                        {order.nextStatuses?.includes('CANCELLED') && (
+                          <button type="button" disabled={Boolean(busyId)} onClick={() => { setCancelling(order); setReason(''); }} className="dx-btn-danger text-xs disabled:opacity-50">Cancel</button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-        
-        {/* Pagination */}
-        {totalRecords > 0 && (
-          <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center sm:justify-between px-4 sm:px-6 py-4 border-t border-white/5 gap-4 bg-[#1A1A1A]">
-            <div className="flex items-center gap-3">
-              <span className="text-[11px] font-bold text-soft-white/40 uppercase tracking-widest">Show</span>
-              <div className="relative group">
-                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-gold/60 pointer-events-none" />
-                <select
-                  aria-label="Orders per page"
-                  value={limit} 
-                  onChange={e => setLimit(Number(e.target.value))}
-                  className="min-h-[44px] bg-charcoal border border-white/10 rounded-lg pl-3 pr-8 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-gold/40 hover:border-white/20 transition-all cursor-pointer appearance-none"
-                >
-                  {[5, 10, 25, 50].map(size => (
-                    <option key={size} value={size} className="bg-black text-white">{size}</option>
-                  ))}
-                </select>
-              </div>
-              <span className="text-[11px] font-bold text-soft-white/40 uppercase tracking-widest">entries</span>
-            </div>
-            
-            <div className="text-[11px] font-bold text-soft-white/40 uppercase tracking-widest text-center break-words">
-              Showing {Math.min((page - 1) * limit + 1, totalRecords)}–{Math.min(page * limit, totalRecords)} of <span className="text-white">{totalRecords}</span> entries
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-1">
-              <button 
-                disabled={page <= 1} 
-                onClick={() => setPage(p => p - 1)}
-                className="flex items-center justify-center min-h-[44px] px-3 rounded-lg border border-white/10 text-[11px] font-bold uppercase tracking-wider text-soft-white/70 hover:bg-white/5 disabled:opacity-20 disabled:hover:bg-transparent transition-all"
-              >
-                Prev
-              </button>
-              
-              <div className="flex flex-wrap items-center justify-center px-1 sm:px-2 gap-1">
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map(pageNum => {
-                  if (
-                    pageNum === 1 || 
-                    pageNum === totalPages || 
-                    (pageNum >= page - 1 && pageNum <= page + 1)
-                  ) {
-                    return (
-                      <button
-                        key={pageNum}
-                        onClick={() => setPage(pageNum)}
-                        className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-xs font-bold transition-all ${
-                          pageNum === page 
-                            ? 'bg-gold text-charcoal' 
-                            : 'text-soft-white/60 hover:bg-white/5 hover:text-white'
-                        }`}
-                      >
-                        {pageNum}
-                      </button>
-                    );
-                  } else if (
-                    pageNum === page - 2 || 
-                    pageNum === page + 2
-                  ) {
-                    return <span key={pageNum} className="text-soft-white/30 text-xs px-1">...</span>;
-                  }
-                  return null;
-                })}
-              </div>
-
-              <button 
-                disabled={page >= totalPages} 
-                onClick={() => setPage(p => p + 1)}
-                className="flex items-center justify-center min-h-[44px] px-3 rounded-lg border border-white/10 text-[11px] font-bold uppercase tracking-wider text-soft-white/70 hover:bg-white/5 disabled:opacity-20 disabled:hover:bg-transparent transition-all"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
+        <Pager page={data.page} pages={data.pages} total={data.total} onPage={setPage}>
+          <label className="flex items-center gap-2 text-xs text-muted">Show
+            <select value={limit} onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }} className="dx-input !w-auto">
+              {[10, 20, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        </Pager>
       </div>
-    </motion.div>
+
+      {openOrder && <Dialog wide title={`Order ${orderName(openOrder)}`} onClose={() => setOpenId(null)}><OrderDetails order={openOrder} onPriority={can('orders.manage') ? (priority) => setPriority(openOrder, priority) : undefined} /></Dialog>}
+
+      {delivery?.kind === 'rider' && <RiderDialog order={delivery.order} busy={Boolean(busyId)} onSave={saveDelivery} onClose={() => setDelivery(null)} />}
+      {delivery?.kind === 'failed' && <FailureDialog order={delivery.order} busy={Boolean(busyId)} onSave={saveDelivery} onClose={() => setDelivery(null)} />}
+
+      {cancelling && (
+        <Dialog title={`Cancel ${orderName(cancelling)}?`} onClose={() => setCancelling(null)}>
+          <form onSubmit={confirmCancel} className="space-y-4">
+            <p className="text-sm text-muted">The customer sees the reason. This cannot be undone.</p>
+            {(cancelling.isPaid || cancelling.paidAmount > 0) && <p className="dx-alert-error text-sm">{cancelling.isPaid ? 'This order is paid.' : `${rupees(cancelling.paidAmount)} was paid for this order.`} Cancelling does not return the money.</p>}
+            <div>
+              <label htmlFor="cancel-reason" className="dx-label">Reason</label>
+              <textarea id="cancel-reason" data-autofocus required minLength={3} maxLength={300} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} className="dx-input" />
+            </div>
+            <div className="flex gap-3">
+              <button type="button" onClick={() => setCancelling(null)} className="dx-btn-ghost flex-1">Keep order</button>
+              <button type="submit" disabled={Boolean(busyId) || reason.trim().length < 3} className="dx-btn-danger flex-1 disabled:opacity-50">Cancel order</button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+    </div>
   );
 };
 

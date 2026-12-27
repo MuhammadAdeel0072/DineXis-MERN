@@ -54,6 +54,13 @@ const staffSchema = new mongoose.Schema({
     type: Date,
     default: Date.now
   },
+  // Where they work. None: the main branch.
+  branch: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' },
+  // For the shared time clock. Never sent to any app.
+  pinHash: { type: String, select: false },
+  pinFails: { type: Number, select: false },
+  pinLockedUntil: { type: Date, select: false },
+  workChanges: { type: Number, select: false }, // makes changes to one person's work wait for each other
   isDeleted: {
     type: Boolean,
     default: false

@@ -1,5 +1,8 @@
 const rateLimit = require('express-rate-limit');
 
+// Emails are matched without regard to capitals, so limits must be too.
+const emailKey = (req) => String(req.body?.email || 'unknown').trim().toLowerCase();
+
 // Rate limiter for OTP send requests
 // Max 3 OTP requests per IP per minute
 const otpSendLimiter = rateLimit({
@@ -13,7 +16,7 @@ const otpSendLimiter = rateLimit({
     legacyHeaders: false,
     keyGenerator: (req) => {
         // Rate limit by IP + email combination
-        return `${req.ip}-${req.body?.email || 'unknown'}`;
+        return `${req.ip}-${emailKey(req)}`;
     }
 });
 
@@ -29,7 +32,7 @@ const otpVerifyLimiter = rateLimit({
     standardHeaders: true,
     legacyHeaders: false,
     keyGenerator: (req) => {
-        return `${req.ip}-${req.body?.email || 'unknown'}`;
+        return `${req.ip}-${emailKey(req)}`;
     }
 });
 
@@ -43,7 +46,7 @@ const loginLimiter = rateLimit({
     },
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: (req) => `${req.ip}-${req.body?.email || 'unknown'}`
+    keyGenerator: (req) => `${req.ip}-${emailKey(req)}`
 });
 
 module.exports = { otpSendLimiter, otpVerifyLimiter, loginLimiter };

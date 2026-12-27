@@ -121,7 +121,10 @@ import { BrandLogo } from './components/BrandingUtils';
 ### Using Typography Components
 
 ```jsx
-import { Typography, BrandLogo, AccentText, typographyClasses } from './components/BrandingUtils';
+import { BrandLogo } from './components/BrandingUtils';
+import * as Typography from './components/Typography';
+import { AccentText } from './components/Typography';
+import { typographyClasses } from './utils/typographyClasses';
 
 // Header usage
 <Typography.H1>Dashboard</Typography.H1>
@@ -220,7 +223,10 @@ import { BrandLogo } from './components/BrandingUtils';
 
 1. **Import the branding utilities** in any component:
    ```jsx
-   import { BrandLogo, Typography, typographyClasses, AccentText } from './components/BrandingUtils';
+   import { BrandLogo } from './components/BrandingUtils';
+   import * as Typography from './components/Typography';
+   import { AccentText } from './components/Typography';
+   import { typographyClasses } from './utils/typographyClasses';
    ```
 
 2. **Use the BrandLogo component** in headers:

@@ -11,6 +11,9 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  // The owner looks at one branch or all; the server ignores it for others.
+  const branch = localStorage.getItem('dinexis_branch');
+  if (branch) config.headers['X-Branch'] = branch;
   return config;
 });
 

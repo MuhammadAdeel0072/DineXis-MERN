@@ -1,64 +1,32 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { useProfile } from './AuthContext';
-import socket, { connectSocket, disconnectSocket, subscribeToOrderUpdates, unsubscribeFromOrderUpdates, subscribeToAdminActions, unsubscribeFromAdminActions } from '../services/socketService';
+import { useCallback, useEffect, useState } from 'react';
+import { SocketContext } from '../hooks/useSocket';
+import { useProfile } from '../hooks/useAuth';
+import socket, { connectSocket, disconnectSocket } from '../services/socketService';
 import toast from 'react-hot-toast';
 
-const SocketContext = createContext();
-
+/** The live connection. `siteUpdate` changes when pages should load again. */
 export const SocketProvider = ({ children }) => {
   const { profile, isSignedIn } = useProfile();
-  const [notifications, setNotifications] = useState([]);
   const [siteUpdate, setSiteUpdate] = useState(null);
+  const userId = isSignedIn ? profile?._id : undefined;
+  const refresh = useCallback((type) => setSiteUpdate({ type, timestamp: Date.now() }), []);
 
   useEffect(() => {
-    if (isSignedIn && profile) {
-      connectSocket(profile._id);
+    if (!userId) return undefined;
+    const onOrder = () => refresh('orderUpdate');
+    const onChange = (data) => {
+      refresh(data.type);
+      if (data.type === 'menuUpdate') toast('The menu has changed', { id: 'menu-changed' });
+    };
+    socket.on('orderUpdate', onOrder);
+    socket.on('adminAction', onChange);
+    connectSocket(userId);
+    return () => {
+      socket.off('orderUpdate', onOrder);
+      socket.off('adminAction', onChange);
+      disconnectSocket();
+    };
+  }, [userId, refresh]);
 
-      subscribeToOrderUpdates((data) => {
-        // data: { orderId, status, orderNumber }
-        const message = `Order ${data.orderNumber} is now ${data.status}!`;
-        
-        toast.success(message, {
-          duration: 6000,
-          icon: '🥘',
-          style: {
-            background: 'var(--color-surface)',
-            color: 'var(--color-gold)',
-            border: '1px solid var(--color-gold)',
-          },
-        });
-
-        setNotifications((prev) => [{ ...data, message, timestamp: new Date() }, ...prev]);
-        
-        // Trigger site-wide update to refresh components (Orders, OrderHistory, etc)
-        setSiteUpdate({ type: 'orderUpdate', ...data, timestamp: new Date() });
-      });
-
-      subscribeToAdminActions((data) => {
-        // data: { type: 'menuUpdate' | 'reservationUpdate' | 'paymentUpdate' }
-        setSiteUpdate({ ...data, timestamp: new Date() });
-        
-        if (data.type === 'menuUpdate') {
-          toast('Chef has refined our culinary selection!', {
-            icon: '📜',
-            style: { background: 'var(--color-surface)', color: 'var(--color-gold)', border: '1px solid var(--color-gold)' }
-          });
-        }
-      });
-
-      return () => {
-        unsubscribeFromOrderUpdates();
-        unsubscribeFromAdminActions();
-        disconnectSocket();
-      };
-    }
-  }, [isSignedIn, profile]);
-
-  return (
-    <SocketContext.Provider value={{ notifications, siteUpdate, socket }}>
-      {children}
-    </SocketContext.Provider>
-  );
+  return <SocketContext.Provider value={{ siteUpdate, refresh, socket }}>{children}</SocketContext.Provider>;
 };
-
-export const useSocket = () => useContext(SocketContext);

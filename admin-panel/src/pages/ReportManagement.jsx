@@ -9,9 +9,10 @@ import {
     RefreshCcw,
     ChevronDown
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import api, { socket } from '../services/api';
 import toast from 'react-hot-toast';
+import { useAuth } from '../hooks/useAuth';
 
 const containerVariants = {
     hidden: { opacity: 0 },
@@ -22,23 +23,32 @@ const itemVariants = {
     visible: { y: 0, opacity: 1, transition: { duration: 0.4 } }
 };
 
+const NO_DATES = { startDate: '', endDate: '' };
+
 const ReportManagement = () => {
+    const { can } = useAuth();
     const [reportType, setReportType] = useState('sales');
-    const [dateRange, setDateRange] = useState({
-        startDate: new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().split('T')[0],
-        endDate: new Date().toISOString().split('T')[0]
-    });
+    const [dateRange, setDateRange] = useState(null); // known once the business day is
     const [reportData, setReportData] = useState(null);
     const [loading, setLoading] = useState(false);
     const [loadError, setLoadError] = useState('');
     const [exporting, setExporting] = useState('');
 
-    const dateError = dateRange.startDate && dateRange.endDate && dateRange.endDate < dateRange.startDate
+    const loadBusinessDay = useCallback(() => api.get('/settings')
+        .then(({ data }) => {
+            const start = new Date(new Date(data.businessDate).getTime() - 30 * 24 * 3600 * 1000);
+            setDateRange({ startDate: start.toISOString().slice(0, 10), endDate: data.businessDate });
+        })
+        .catch(() => setLoadError('This report could not be loaded. Check your connection and try again.')), []);
+    useEffect(() => { loadBusinessDay(); }, [loadBusinessDay]);
+
+    const dates = dateRange || NO_DATES;
+    const dateError = dateRange?.startDate && dateRange.endDate && dateRange.endDate < dateRange.startDate
         ? 'End date must be on or after the start date.'
         : '';
 
     const fetchReportData = useCallback(async (reset = false) => {
-        if (dateError) return;
+        if (dateError || !dateRange) return;
         if (reset) setReportData(null);
         setLoading(true);
         setLoadError('');
@@ -120,7 +130,7 @@ const ReportManagement = () => {
         { id: 'staff', name: 'Staff', icon: Users },
         { id: 'finance', name: 'Financial', icon: DollarSign },
         { id: 'daily', name: 'Daily Closing', icon: FileText },
-    ];
+    ].filter((tab) => tab.id === 'sales' || can('owner')); // expenses and staff figures are the owner's
 
     const renderContent = () => {
         if (loading && !reportData) return (
@@ -145,10 +155,11 @@ const ReportManagement = () => {
                 return (
                     <div className="space-y-6 md:space-y-10">
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                            <KPI data={reportData.totalSales} label="Total Sales" format="Rs. " color="text-emerald-400" />
-                            <KPI data={reportData.orderCount} label="Orders" color="text-gold" />
-                            <KPI data={Object.keys(reportData.paymentBreakdown || {}).length} label="Payment Methods" color="text-blue-400" />
+                            <KPI data={reportData.totalSales} label="Sales" format="Rs. " color="text-emerald-400" />
+                            <KPI data={reportData.refunds} label="Refunds" format="Rs. " color="text-crimson" />
+                            <KPI data={reportData.orderCount} label="Orders placed" color="text-gold" />
                         </div>
+                        <p className="text-sm text-muted">Sales are payments received in this period, less tax (Rs. {(reportData.tax || 0).toLocaleString()}) and refunds. Unpaid orders are listed but not counted.</p>
 
                         {/* Payment Breakdown */}
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -156,7 +167,7 @@ const ReportManagement = () => {
                                 <div key={method} className="bg-white/5 border border-white/5 p-4 rounded-2xl flex justify-between items-center gap-3 min-w-0">
                                     <div className="space-y-1 min-w-0">
                                         <p className="text-xs uppercase font-black text-muted break-words">{method}</p>
-                                        <p className="text-sm font-bold text-soft-white">{stats.count} Orders</p>
+                                        <p className="text-sm font-bold text-soft-white">{stats.count} {stats.count === 1 ? 'payment' : 'payments'}</p>
                                     </div>
                                     <div className="text-right shrink-0">
                                         <p className="text-xs font-bold text-emerald-400 break-words">Rs. {stats.total.toLocaleString()}</p>
@@ -167,7 +178,7 @@ const ReportManagement = () => {
 
                         <Table
                             headers={['Order ID', 'Date', 'Customer', 'Amount', 'Method', 'Status']}
-                            rows={Array.isArray(reportData.orders) ? reportData.orders.map(o => [o.orderNumber, new Date(o.createdAt).toLocaleDateString(), o.customerName || 'Guest', `Rs. ${o.totalPrice}`, o.paymentMethod, o.isPaid ? 'Paid' : 'Pending']) : []}
+                            rows={Array.isArray(reportData.orders) ? reportData.orders.map(o => [o.orderNumber, new Date(o.createdAt).toLocaleDateString(), o.customerName || 'Guest', `Rs. ${o.totalPrice}`, o.paymentMethod, o.status === 'CANCELLED' ? 'Cancelled' : o.refundedAmount > 0 ? 'Refunded' : o.isPaid ? 'Paid' : o.paidAmount > 0 ? 'Partly paid' : 'Not paid']) : []}
                         />
                     </div>
                 );
@@ -191,10 +202,11 @@ const ReportManagement = () => {
                 return (
                     <div className="space-y-6 md:space-y-10">
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                            <KPI data={reportData.totalIncome} label="Income" format="Rs. " color="text-emerald-400" />
+                            <KPI data={reportData.totalIncome} label="Sales" format="Rs. " color="text-emerald-400" />
                             <KPI data={reportData.totalExpenses} label="Expenses" format="Rs. " color="text-crimson" />
-                            <KPI data={reportData.netProfit} label="Profit" format="Rs. " color="text-gold" />
+                            <KPI data={reportData.netProfit} label="Sales less expenses" format="Rs. " color="text-gold" />
                         </div>
+                        <p className="text-sm text-muted">{reportData.note}</p>
                         <Table
                             headers={['Title', 'Category', 'Amount', 'Date']}
                             rows={Array.isArray(reportData.expenseItems) ? reportData.expenseItems.map(e => [e.title, e.category, `Rs. ${e.amount}`, new Date(e.date).toLocaleDateString()]) : []}
@@ -208,12 +220,13 @@ const ReportManagement = () => {
                             <KPI data={reportData.totalOrders} label="Orders" />
                             <KPI data={reportData.totalSales} label="Sales" format="Rs. " color="text-emerald-400" />
                             <KPI data={reportData.totalExpenses} label="Expenses" format="Rs. " color="text-crimson" />
-                            <KPI data={reportData.finalProfit} label="Profit" format="Rs. " color="text-gold" />
+                            <KPI data={reportData.finalProfit} label="Sales less expenses" format="Rs. " color="text-gold" />
                         </div>
+                        <p className="text-sm text-muted">{reportData.note}</p>
                         <Table
                             headers={['Ref Name', 'Amount', 'Type']}
                             rows={[
-                                ...(Array.isArray(reportData.orders) ? reportData.orders.map(o => [o.number, `Rs. ${o.amount}`, 'Income']) : []),
+                                ...(Array.isArray(reportData.orders) ? reportData.orders.map(o => [o.number, `Rs. ${o.amount}`, { PAID: 'Paid order', CANCELLED: 'Cancelled order' }[o.status] || 'Unpaid order']) : []),
                                 ...(Array.isArray(reportData.expenses) ? reportData.expenses.map(e => [e.title, `Rs. ${e.amount}`, 'Expense']) : [])
                             ]}
                         />
@@ -261,9 +274,9 @@ const ReportManagement = () => {
                 <div className="flex items-center gap-3 sm:gap-4 flex-wrap w-full md:w-auto min-w-0">
                     <button
                         type="button"
-                        aria-pressed={!dateRange.startDate && !dateRange.endDate}
+                        aria-pressed={!dates.startDate && !dates.endDate}
                         onClick={() => setDateRange({ startDate: '', endDate: '' })}
-                        className={`min-h-[44px] text-xs font-black uppercase tracking-widest px-4 py-2 rounded-xl border transition-all ${!dateRange.startDate && !dateRange.endDate ? 'bg-gold/10 text-gold border-gold/20' : 'border-white/10 text-muted hover:border-gold/30 hover:text-gold'}`}
+                        className={`min-h-[44px] text-xs font-black uppercase tracking-widest px-4 py-2 rounded-xl border transition-all ${!dates.startDate && !dates.endDate ? 'bg-gold/10 text-gold border-gold/20' : 'border-white/10 text-muted hover:border-gold/30 hover:text-gold'}`}
                     >
                         All time
                     </button>
@@ -279,8 +292,8 @@ const ReportManagement = () => {
                             aria-invalid={dateError ? true : undefined}
                             aria-describedby={dateError ? 'report-date-error' : undefined}
                             className="dx-input !w-full min-w-0 !min-h-[44px] !py-2 !px-3 [color-scheme:dark]"
-                            value={dateRange.startDate}
-                            onChange={e => setDateRange({ ...dateRange, startDate: e.target.value })}
+                            value={dates.startDate}
+                            onChange={e => setDateRange({ ...dates, startDate: e.target.value })}
                         />
                     </div>
                     <span className="text-muted text-xs" aria-hidden="true">to</span>
@@ -289,12 +302,12 @@ const ReportManagement = () => {
                         <input
                             id="report-end-date"
                             type="date"
-                            min={dateRange.startDate || undefined}
+                            min={dates.startDate || undefined}
                             aria-invalid={dateError ? true : undefined}
                             aria-describedby={dateError ? 'report-date-error' : undefined}
                             className="dx-input !w-full min-w-0 !min-h-[44px] !py-2 !px-3 [color-scheme:dark]"
-                            value={dateRange.endDate}
-                            onChange={e => setDateRange({ ...dateRange, endDate: e.target.value })}
+                            value={dates.endDate}
+                            onChange={e => setDateRange({ ...dates, endDate: e.target.value })}
                         />
                     </div>
                 </div>
@@ -329,7 +342,7 @@ const ReportManagement = () => {
             {loadError && (
                 <div className="dx-alert-error" role="alert">
                     <p className="flex-1 text-sm">{loadError}</p>
-                    <button type="button" onClick={() => fetchReportData(true)} className="dx-btn-ghost shrink-0">
+                    <button type="button" onClick={() => (dateRange ? fetchReportData(true) : loadBusinessDay())} className="dx-btn-ghost shrink-0">
                         <RefreshCcw className="w-4 h-4" aria-hidden="true" /> Try again
                     </button>
                 </div>

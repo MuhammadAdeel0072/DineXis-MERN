@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
-import { useCart } from '../context/CartContext';
+import { useState } from 'react';
+import { useCart } from '../hooks/useCart';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Trash2, Plus, Minus, ArrowLeft, ShoppingBag, CheckCircle } from 'lucide-react';
+import { Trash2, Plus, Minus, ArrowLeft, ShoppingBag } from 'lucide-react';
 import SmartCartSuggestions from '../components/SmartCartSuggestions';
+import { useBusinessSettings, orderTotals } from '../services/settingsService';
+import { useZones } from '../hooks/useZones';
 
 const Cart = () => {
   const { state, dispatch } = useCart();
@@ -29,10 +31,14 @@ const Cart = () => {
   };
 
   const subtotal = cartItems.reduce((acc, item) => acc + item.qty * item.price, 0);
-  const tax = 0;
-  const deliveryFee = subtotal > 50 ? 0 : 5;
-  const total = subtotal + tax + deliveryFee;
-  const estimatedPoints = Math.floor(total * 10);
+  const { settings } = useBusinessSettings();
+  // With delivery areas the fee is known once the customer chooses theirs.
+  const zones = useZones();
+  const byArea = zones?.length > 0;
+  const sums = orderTotals(subtotal, settings, !byArea);
+  const { tax, total } = sums;
+  const known = total !== null && zones !== null;
+  const deliveryFee = byArea || !known ? null : sums.deliveryFee;
 
   const checkoutHandler = () => {
     if (cartItems.length === 0) return;
@@ -77,10 +83,10 @@ const Cart = () => {
                     <h3 className="text-2xl sm:text-3xl font-serif font-black text-white group-hover:text-gold transition-colors dx-break min-w-0">{item.name}</h3>
                     <div className="text-2xl sm:text-3xl font-black text-gold shrink-0">Rs. {(item.qty * item.price).toFixed(0)}</div>
                   </div>
-                  {item.selectedVariant && (
+                  {(item.variantName || item.selectedVariant?.name) && (
                     <div className="mb-4">
                       <span className="bg-gold/10 border border-gold/20 text-gold text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-lg">
-                        Size: {item.selectedVariant.name}
+                        Size: {item.variantName || item.selectedVariant.name}
                       </span>
                     </div>
                   )}
@@ -145,25 +151,22 @@ const Cart = () => {
                   <span className="text-white">Rs. {subtotal.toFixed(0)}</span>
                 </div>
                 <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-muted text-sm font-black uppercase tracking-wide sm:tracking-widest">
-                  <span>Service Tax</span>
-                  <span className="text-success">Free</span>
+                  <span>Tax</span>
+                  <span className="text-white">{known ? `Rs. ${tax}` : 'Shown at checkout'}</span>
                 </div>
                 <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-muted text-sm font-black uppercase tracking-wide sm:tracking-widest">
-                  <span>Logistics</span>
+                  <span>Delivery</span>
                   {deliveryFee === 0 ? (
-                    <span className="text-success font-black tracking-[0.2em] bg-success/10 px-3 py-1.5 rounded-full text-[10px]">COMPLIMENTARY</span>
+                    <span className="text-success font-black tracking-[0.2em] bg-success/10 px-3 py-1.5 rounded-full text-[10px]">FREE</span>
                   ) : (
-                    <span className="text-white">Rs. {deliveryFee.toFixed(0)}</span>
+                    <span className="text-white">{deliveryFee !== null ? `Rs. ${deliveryFee}` : byArea ? 'Depends on your area' : 'Shown at checkout'}</span>
                   )}
                 </div>
                 
                 <div className="pt-8 border-t border-white/5 flex flex-col gap-4">
                    <div className="flex flex-wrap justify-between items-center gap-x-4 w-full text-3xl sm:text-4xl font-serif font-black text-white">
-                    <span>Total</span>
-                    <span className="text-gold">Rs. {total.toFixed(0)}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-gold/60 bg-gold/5 w-fit px-4 py-2 rounded-full mt-3 border border-gold/10">
-                    <CheckCircle className="w-4 h-4 text-gold" /> Earning {estimatedPoints} Reward Points
+                    <span>{byArea ? 'Before delivery' : 'Total'}</span>
+                    <span className="text-gold">Rs. {(total ?? subtotal).toFixed(0)}</span>
                   </div>
                 </div>
               </div>
@@ -205,7 +208,7 @@ const Cart = () => {
           <div className="flex items-center gap-4 max-w-xl mx-auto">
             <div className="min-w-0">
               <p className="text-[11px] font-black uppercase tracking-widest text-muted">Total</p>
-              <p className="text-xl font-black text-gold leading-tight">Rs. {total.toFixed(0)}</p>
+              <p className="text-xl font-black text-gold leading-tight">Rs. {(total ?? subtotal).toFixed(0)}</p>
             </div>
             <button type="button" onClick={checkoutHandler} className="dx-btn-primary flex-1 min-h-[52px] uppercase tracking-widest">
               Checkout

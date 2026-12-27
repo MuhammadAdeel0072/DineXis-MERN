@@ -1,4 +1,3 @@
-import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './hooks/useAuth';
@@ -6,6 +5,8 @@ import RiderLayout from './components/RiderLayout';
 import Dashboard from './pages/Dashboard';
 import Orders from './pages/Orders';
 import OrderDetails from './pages/OrderDetails';
+import Cash from './pages/Cash';
+import MyWork from './pages/MyWork';
 import Profile from './pages/Profile';
 import Login from './pages/Login';
 import StaffSetup from './pages/StaffSetup';
@@ -71,6 +72,8 @@ function App() {
                     <Route index element={<Dashboard />} />
                     <Route path="orders" element={<Orders />} />
                     <Route path="orders/:id" element={<OrderDetails />} />
+                    <Route path="cash" element={<Cash />} />
+                    <Route path="my-work" element={<MyWork />} />
                     <Route path="profile" element={<Profile />} />
                 </Route>
 

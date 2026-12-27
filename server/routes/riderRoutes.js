@@ -11,6 +11,8 @@ const {
     arrivedAtDestination,
     confirmDelivery,
     collectCash,
+    reportFailure,
+    getMyCash,
     getRiderStats,
     updateRiderLocation
 } = require('../controllers/riderController');
@@ -24,6 +26,7 @@ router.get('/available', getAvailableOrders);
 router.get('/nearby-orders', getNearbyOrders);
 router.get('/my-orders', getMyOrders);
 router.get('/stats', getRiderStats);
+router.get('/cash', getMyCash);
 
 // Workflow Step-by-Step
 router.post('/claim/:orderId', claimOrder);
@@ -32,6 +35,7 @@ router.post('/pickup/:orderId', pickupOrder);
 router.post('/arrived/:orderId', arrivedAtDestination);
 router.post('/collect-cash/:orderId', collectCash);
 router.post('/delivered/:orderId', confirmDelivery);
+router.post('/failed/:orderId', reportFailure);
 router.post('/location', updateRiderLocation);
 
 // Smart Batching

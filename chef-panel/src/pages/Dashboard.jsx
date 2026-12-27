@@ -1,11 +1,9 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { getKitchenStats } from '../services/api';
 import socket from '../services/socket';
 import { motion } from 'framer-motion';
 import {
     ShoppingBag,
-    Clock,
-    CheckCircle,
     Flame,
     AlertTriangle,
     Activity,
@@ -27,13 +25,15 @@ const Dashboard = () => {
     const [error, setError] = useState(null);
 
     const isFetchingRef = useRef(false);
+    const loadedRef = useRef(false);
 
-    const fetchStats = async () => {
+    const fetchStats = useCallback(async () => {
         if (isFetchingRef.current) return;
         isFetchingRef.current = true;
         try {
             setError(null);
             const data = await getKitchenStats();
+            loadedRef.current = true;
             if (data) {
                 setStats({
                     totalToday: data.totalToday ?? 0,
@@ -46,18 +46,18 @@ const Dashboard = () => {
             }
         } catch (error) {
             console.error('Failed to fetch stats', error);
-            if (!stats.totalToday) {
+            if (!loadedRef.current) {
                 setError('Failed to fetch stats');
             }
         } finally {
             setLoading(false);
             isFetchingRef.current = false;
         }
-    };
+    }, []);
 
     useEffect(() => {
         fetchStats();
-    }, []);
+    }, [fetchStats]);
 
     useEffect(() => {
         if (socket) {
@@ -83,7 +83,7 @@ const Dashboard = () => {
                 socket.off('NEW_ORDER', handleUpdate);
             };
         }
-    }, []);
+    }, [fetchStats]);
 
     if (loading) return (
         <div role="status" aria-label="Loading kitchen statistics" className="space-y-6">

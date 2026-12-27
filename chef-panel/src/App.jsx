@@ -5,12 +5,16 @@ import ActiveOrders from "./pages/ActiveOrders";
 import OrderDetails from "./pages/OrderDetails";
 import ReadyQueue from "./pages/ReadyQueue";
 import Alerts from "./pages/Alerts";
+import Availability from "./pages/Availability";
+import Stock from "./pages/Stock";
+import MyWork from "./pages/MyWork";
 import Settings from "./pages/Settings";
 import Login from "./pages/Login";
 import StaffSetup from "./pages/StaffSetup";
 
 import { AlertProvider } from "./context/AlertContext";
-import { AuthProvider, useAuth } from "./context/AuthContext";
+import { AuthProvider } from "./context/AuthContext";
+import { useAuth } from "./hooks/useAuth";
 import { OrderProvider } from "./context/OrderContext";
 import { Toaster } from "react-hot-toast";
 
@@ -58,6 +62,9 @@ function App() {
 
           <Route path="/orders/:id" element={<OrderDetails />} />
           <Route path="/ready" element={<ReadyQueue />} />
+          <Route path="/availability" element={<Availability />} />
+          <Route path="/stock" element={<Stock />} />
+          <Route path="/my-work" element={<MyWork />} />
           <Route path="/alerts" element={<Alerts />} />
           <Route path="/settings" element={<Settings />} />
         </Route>

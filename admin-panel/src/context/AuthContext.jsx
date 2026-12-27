@@ -1,8 +1,7 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
+import { AuthContext } from '../hooks/useAuth';
 import api, { socket } from '../services/api';
 import toast from 'react-hot-toast';
-
-const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(() => {
@@ -32,43 +31,42 @@ export const AuthProvider = ({ children }) => {
     const login = async (email, password) => {
         try {
             const { data } = await api.post('/auth/login', { email, password });
-            if (data.role !== 'admin') {
-                toast.error('Access Denied: Admin Authorization Required');
-                return;
+            if (!['admin', 'manager', 'cashier', 'waiter'].includes(data.role)) {
+                throw Object.assign(new Error('Wrong app'), {
+                    response: { data: { message: 'This app is for the owner, managers, cashiers and waiters.' } },
+                });
             }
             localStorage.setItem('dinexis_token', data.token);
             localStorage.setItem('dinexis_user', JSON.stringify(data));
             setUser(data);
             socket.disconnect(); socket.connect(); // re-authenticate socket with new token
-            toast.success('Admin Session Initialized');
         } catch (error) {
-            toast.error(error.response?.data?.message || 'Login failed');
-            throw error;
+            console.error('Sign in failed:', error.message);
+            throw error; // the sign-in page shows why
         }
     };
 
     const logout = () => {
         localStorage.removeItem('dinexis_token');
         localStorage.removeItem('dinexis_user');
+        localStorage.removeItem('dinexis_branch');
         setUser(null);
         socket.disconnect(); socket.connect(); // drop privileged socket rooms
-        toast.success('Admin Session Terminated');
+        toast.success('Signed out');
     };
 
     useEffect(() => {
-        const token = localStorage.getItem('dinexis_token');
-        if (token) {
-            fetchProfile();
-        } else {
-            setIsLoaded(true);
-        }
+        // Without a token there is nothing to load, and isLoaded is already true.
+        if (localStorage.getItem('dinexis_token')) fetchProfile();
     }, []);
 
+    // The server decides; this only hides what would be refused.
+    const can = (permission) => user?.role === 'admin' || Boolean(user?.permissions?.includes(permission));
+
     return (
-        <AuthContext.Provider value={{ user, isLoaded, isSignedIn: !!user, login, logout }}>
+        <AuthContext.Provider value={{ user, can, isLoaded, isSignedIn: !!user, login, logout }}>
             {children}
         </AuthContext.Provider>
     );
 };
 
-export const useAuth = () => useContext(AuthContext);

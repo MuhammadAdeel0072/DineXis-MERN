@@ -2,6 +2,31 @@ const asyncHandler = require('express-async-handler');
 const Product = require('../models/Product');
 const { emitEvent } = require('../services/socketService');
 const { getCachedMenu, setCachedMenu, clearMenuCache } = require('../services/cacheService');
+const { httpError } = require('../services/httpError');
+const { runInTransaction } = require('../services/transaction');
+const { recordAudit } = require('../services/auditService');
+const { cleanText } = require('../services/orderService');
+const { readGroups } = require('../services/menuRules');
+const { withServed } = require('../services/menuService');
+const Menu = require('../models/Menu');
+const Recipe = require('../models/Recipe');
+
+const OPTIONAL_FIELDS = [
+  'isSpecial', 'isVegetarian', 'spicyLevel', 'dietaryInfo', 'tags', 'preparationTime', 'lowStockThreshold', 'isBestSeller',
+];
+
+// Only what was sent. An empty code is removed, because codes are unique.
+const readMenuFields = (body) => ({
+  ...(body.variationGroups !== undefined && { variationGroups: readGroups(body.variationGroups) }),
+  ...(body.code !== undefined && { code: cleanText(body.code, 12).toUpperCase() || undefined }),
+});
+const codeTaken = (error) => { throw error.code === 11000 && error.keyPattern?.code ? httpError(409, 'Another dish has this code') : error; };
+
+const announceMenuChange = (product) => {
+  clearMenuCache();
+  emitEvent(null, 'productUpdated', product);
+  emitEvent(null, 'adminAction', { type: 'menuUpdate' });
+};
 
 // @desc    Fetch all products
 // @route   GET /api/products
@@ -12,7 +37,7 @@ const getProducts = asyncHandler(async (req, res) => {
   // Try to get from cache if no filters
   if (!category && !isSpecial && !dietary && !req.query.mood) {
     const cached = getCachedMenu();
-    if (cached) return res.json(cached);
+    if (cached) return res.json(await withServed(cached));
   }
 
   const query = {};
@@ -47,7 +72,7 @@ const getProducts = asyncHandler(async (req, res) => {
     setCachedMenu(products);
   }
 
-  res.json(products);
+  return res.json(await withServed(products));
 });
 
 // @desc    Fetch products by mood
@@ -88,7 +113,7 @@ const getProductById = asyncHandler(async (req, res) => {
   const product = await Product.findById(req.params.id).lean();
 
   if (product) {
-    res.json(product);
+    res.json((await withServed([product]))[0]);
   } else {
     res.status(404);
     throw new Error('Product not found');
@@ -132,8 +157,10 @@ const createProduct = asyncHandler(async (req, res) => {
     variants: finalVariants,
     tags: tags || [],
   });
+  for (const field of OPTIONAL_FIELDS) if (req.body[field] !== undefined) product[field] = req.body[field];
+  product.set(readMenuFields(req.body));
 
-  const createdProduct = await product.save();
+  const createdProduct = await product.save().catch(codeTaken);
   
   clearMenuCache();
   emitEvent(null, 'productUpdated', createdProduct);
@@ -146,47 +173,56 @@ const createProduct = asyncHandler(async (req, res) => {
 // @route   PUT /api/products/:id
 // @access  Private/Admin
 const updateProduct = asyncHandler(async (req, res) => {
-  const { name, price, description, image, category, countInStock, isSpecial, dietaryInfo, hasVariants, variants, tags } = req.body;
+  const { price, hasVariants, variants } = req.body;
 
   if (price !== undefined && (!Number.isFinite(Number(price)) || Number(price) < 0)) {
     res.status(400);
     throw new Error('Price must be a non-negative number');
   }
-  if (countInStock !== undefined && (!Number.isFinite(Number(countInStock)) || Number(countInStock) < 0)) {
-    res.status(400);
-    throw new Error('Stock must be a non-negative number');
-  }
 
-  const product = await Product.findById(req.params.id);
+  const updatedProduct = await runInTransaction(async () => {
+    const product = await Product.findById(req.params.id);
+    if (!product) throw httpError(404, 'Product not found');
+    const prices = () => [product.price, ...product.variants.map((v) => `${v.name} ${v.price}`),
+      ...product.variationGroups.flatMap((g) => g.options.map((o) => `${o.name} ${o.price}`))].join(', ');
+    const before = prices();
 
-  if (product) {
-    // Gracefully handle empty variants
-    const finalHasVariants = hasVariants && variants && variants.length > 0;
-    const finalVariants = finalHasVariants ? variants : [];
+    // Only what was sent changes.
+    for (const field of ['name', 'description', 'image', 'category']) {
+      if (req.body[field]) product[field] = req.body[field];
+    }
+    // Stock is counted on the stock screen, where each change is recorded.
+    for (const field of [...OPTIONAL_FIELDS, 'price']) {
+      if (req.body[field] !== undefined) product[field] = req.body[field];
+    }
+    if (hasVariants === false) {
+      product.variants = [];
+    } else if (Array.isArray(variants)) {
+      product.variants = variants;
+    }
+    product.hasVariants = product.variants.length > 0;
+    product.set(readMenuFields(req.body));
 
-    product.name = name || product.name;
-    product.description = description || product.description;
-    product.image = image || product.image;
-    product.category = category || product.category;
-    product.countInStock = countInStock !== undefined ? countInStock : product.countInStock;
-    product.isSpecial = isSpecial !== undefined ? isSpecial : product.isSpecial;
-    product.dietaryInfo = dietaryInfo || product.dietaryInfo;
-    product.hasVariants = finalHasVariants;
-    product.variants = finalVariants;
-    product.price = price !== undefined ? price : product.price;
-    product.tags = tags || product.tags;
+    await product.save();
+    if (prices() !== before) {
+      await recordAudit(req.user, 'menu.price', `Changed the price of ${product.name} from ${before} to ${prices()}`, { entity: 'product', entityId: product._id });
+    }
+    return product;
+  }).catch(codeTaken);
+  announceMenuChange(updatedProduct);
+  res.json(updatedProduct);
+});
 
-    const updatedProduct = await product.save();
-
-    clearMenuCache();
-    emitEvent(null, 'productUpdated', updatedProduct);
-    emitEvent(null, 'adminAction', { type: 'menuUpdate' });
-
-    res.json(updatedProduct);
-  } else {
-    res.status(404);
-    throw new Error('Product not found');
-  }
+// @desc    Mark a dish sold out, or available again
+// @route   PATCH /api/products/:id/availability
+// @access  Kitchen, counter, managers and admins
+const setAvailability = asyncHandler(async (req, res) => {
+  const { isAvailable } = req.body;
+  if (typeof isAvailable !== 'boolean') throw httpError(400, 'isAvailable must be true or false');
+  const product = await Product.findByIdAndUpdate(req.params.id, { $set: { isAvailable } }, { returnDocument: 'after' });
+  if (!product) throw httpError(404, 'Product not found');
+  announceMenuChange(product);
+  res.json(product);
 });
 
 // @desc    Delete a product
@@ -197,6 +233,8 @@ const deleteProduct = asyncHandler(async (req, res) => {
 
   if (product) {
     await Product.deleteOne({ _id: product._id });
+    await Menu.updateMany({ products: product._id }, { $pull: { products: product._id } });
+    await Recipe.deleteOne({ product: product._id });
 
     clearMenuCache();
     emitEvent(null, 'productUpdated', { _id: product._id, deleted: true });
@@ -215,5 +253,6 @@ module.exports = {
   getProductById,
   createProduct,
   updateProduct,
+  setAvailability,
   deleteProduct,
 };

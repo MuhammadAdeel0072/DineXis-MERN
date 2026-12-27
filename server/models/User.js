@@ -13,7 +13,7 @@ const userSchema = new mongoose.Schema({
     avatar: { type: String },
     role: {
         type: String,
-        enum: ['customer', 'admin', 'chef', 'rider'],
+        enum: ['customer', 'admin', 'manager', 'cashier', 'waiter', 'chef', 'rider'],
         default: 'customer'
     },
     // Rider specific fields
@@ -35,13 +35,17 @@ const userSchema = new mongoose.Schema({
     },
     addresses: [
         {
+            label: String, // "Home"
             street: String,
+            area: String,
+            landmark: String,
             city: String,
             state: String,
             zipCode: String,
             isDefault: { type: Boolean, default: false }
         }
     ],
+    emailUpdates: { type: Boolean, default: true }, // emails about their orders
     favorites: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }],
     walletBalance: { type: Number, default: 0 },
     loyaltyPoints: { type: Number, default: 0 },
@@ -58,8 +62,15 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: true
     },
+    // What the owner changed for this person, on top of their role.
+    permissionChanges: { added: { type: [String], default: undefined }, removed: { type: [String], default: undefined } },
+    // True while a staff invitation waits for the mailbox owner to accept it.
+    staffInvitePending: { type: Boolean, default: false },
+    // Embedded in every JWT; raising it invalidates all earlier tokens.
+    tokenVersion: { type: Number, default: 0 },
     resetPasswordOTP: { type: String },
-    resetPasswordExpires: { type: Date }
+    resetPasswordExpires: { type: Date },
+    resetPasswordAttempts: { type: Number, default: 0 }
 }, {
     timestamps: true
 });

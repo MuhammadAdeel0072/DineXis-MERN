@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Bell, Package, AlertTriangle, CheckCircle, X, Check } from 'lucide-react';
-import { useAlertContext } from '../context/AlertContext';
+import { useAlertContext } from '../hooks/useAlertContext';
 import ConfirmDialog from './ConfirmDialog';
 
 const NotificationTray = ({ idSuffix = '' }) => {

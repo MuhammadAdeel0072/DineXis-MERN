@@ -29,8 +29,3 @@ export const fetchRoadRoute = async (points) => {
         return null;
     }
 };
-
-export const decodePolyline = (str, precision = 5) => {
-    // Basic polyline decoder if needed, but OSRM can return GeoJSON
-    return [];
-};

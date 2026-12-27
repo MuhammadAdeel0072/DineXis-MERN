@@ -20,6 +20,7 @@ import { useRider } from '../hooks/useRider';
 import toast from 'react-hot-toast';
 import RiderMap from '../components/RiderMap';
 import ConfirmDialog from '../components/ConfirmDialog';
+import FailedDelivery from '../components/FailedDelivery';
 
 const STATUS_BADGES = {
     READY_FOR_DELIVERY: { label: 'Ready — not assigned yet', badge: 'dx-badge-gold' },
@@ -28,6 +29,7 @@ const STATUS_BADGES = {
     ACCEPTED: { label: 'Accepted — pick up from kitchen', badge: 'dx-badge-info' },
     PICKED_UP: { label: 'Out for delivery', badge: 'dx-badge-warning' },
     ARRIVED: { label: 'Arrived at customer', badge: 'dx-badge-warning' },
+    DELIVERY_FAILED: { label: 'Not delivered', badge: 'dx-badge-error' },
     DELIVERED: { label: 'Delivered', badge: 'dx-badge-success' },
     CANCELLED: { label: 'Cancelled', badge: 'dx-badge-error' },
 };
@@ -186,6 +188,12 @@ const OrderDetails = () => {
                     This order has been delivered. No further action is needed.
                 </p>
             )}
+            {order.status === 'DELIVERY_FAILED' && (
+                <p role="status" className="dx-alert-error text-sm">
+                    <AlertCircle className="w-5 h-5 text-error shrink-0" aria-hidden="true" />
+                    Bring this order back to the restaurant. A manager decides what happens next.
+                </p>
+            )}
             {actionError && (
                 <p role="alert" className="dx-alert-error text-sm">
                     <AlertCircle className="w-5 h-5 text-error shrink-0" aria-hidden="true" /> {actionError}
@@ -295,7 +303,7 @@ const OrderDetails = () => {
                             <div className="min-w-0">
                                 <p className="text-xs font-bold uppercase tracking-wide text-muted">Delivery address</p>
                                 <p className="text-sm font-semibold text-soft-white break-words">
-                                    {address || 'Address not provided'}
+                                    {address || (['DELIVERED', 'CANCELLED'].includes(order.status) ? 'Hidden: this order is finished' : 'Address not provided')}
                                     {order.shippingAddress?.area ? ` (${order.shippingAddress.area})` : ''}
                                 </p>
                             </div>
@@ -305,7 +313,7 @@ const OrderDetails = () => {
                             <Phone className="w-5 h-5 text-gold shrink-0 mt-0.5" aria-hidden="true" />
                             <div className="min-w-0">
                                 <p className="text-xs font-bold uppercase tracking-wide text-muted">Phone</p>
-                                <p className="text-sm font-semibold text-soft-white break-all">{phone || 'Phone not provided'}</p>
+                                <p className="text-sm font-semibold text-soft-white break-all">{phone || (['DELIVERED', 'CANCELLED'].includes(order.status) ? 'Hidden: this order is finished' : 'Phone not provided')}</p>
                             </div>
                         </div>
 
@@ -374,6 +382,8 @@ const OrderDetails = () => {
                                 {actionButton('deliver', 'Mark delivered', 'Saving…', CheckCircle)}
                             </>
                         )}
+
+                        <FailedDelivery order={order} />
 
                         <p className="text-sm text-muted text-center px-2">
                             Check the customer name before handing over the order.

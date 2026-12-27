@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import api, { socket } from '../services/api';
 import { Plus, Edit, Trash2, Search, X, Image as ImageIcon, Save, Check, Layers, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
+import OptionsEditor from '../components/OptionsEditor';
+import MenusDialog from '../components/MenusDialog';
 
 const MenuManagement = () => {
   const [items, setItems] = useState([]);
@@ -10,10 +12,12 @@ const MenuManagement = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [availabilityBusy, setAvailabilityBusy] = useState(null);
   const [categoryBusy, setCategoryBusy] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [menusOpen, setMenusOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [editingCategoryId, setEditingCategoryId] = useState(null);
@@ -22,6 +26,8 @@ const MenuManagement = () => {
   const [formData, setFormData] = useState({
     name: '',
     description: '',
+    code: '',
+    variationGroups: [],
     price: '',
     category: 'Food',
     image: '',
@@ -92,12 +98,12 @@ const MenuManagement = () => {
     e.preventDefault();
     if (categoryBusy) return;
     if (!newCategoryName.trim()) {
-      toast.error('Category name cannot be empty âŒ');
+      toast.error('Category name cannot be empty');
       return;
     }
 
     if (categories.includes(newCategoryName)) {
-      toast.error('Category already exists âŒ');
+      toast.error('Category already exists');
       return;
     }
 
@@ -116,10 +122,10 @@ const MenuManagement = () => {
       socket.emit('adminAction', { type: 'categoryAdded', category: categoryName });
 
       toast.dismiss(loadingToast);
-      toast.success(`${categoryName} category added successfully âœ…`);
+      toast.success(`${categoryName} category added successfully`);
     } catch (error) {
       toast.dismiss(loadingToast);
-      toast.error(error.response?.data?.message || 'Failed to add category âŒ');
+      toast.error(error.response?.data?.message || 'Failed to add category');
     } finally {
       setCategoryBusy(false);
     }
@@ -133,12 +139,12 @@ const MenuManagement = () => {
   const handleUpdateCategory = async () => {
     if (categoryBusy) return;
     if (!editingCategoryName.trim()) {
-      toast.error('Category name cannot be empty âŒ');
+      toast.error('Category name cannot be empty');
       return;
     }
 
     if (categories.includes(editingCategoryName) && editingCategoryName !== categories[editingCategoryId]) {
-      toast.error('Category name already exists âŒ');
+      toast.error('Category name already exists');
       return;
     }
 
@@ -146,31 +152,21 @@ const MenuManagement = () => {
     const loadingToast = toast.loading('Updating category...');
     try {
       const oldName = categories[editingCategoryId];
-      const updatedCategories = [...categories];
-      updatedCategories[editingCategoryId] = editingCategoryName;
-      setCategories(updatedCategories);
-
-      // Update all products that use this category
-      const productsToUpdate = items.filter(item => item.category === oldName);
-      for (const product of productsToUpdate) {
-        await api.put(`/products/${product._id}`, { ...product, category: editingCategoryName });
-      }
-
-      // Delete old category from backend and add new one
-      await api.delete(`/categories/${oldName}`);
-      await api.post('/categories', { name: editingCategoryName });
+      // The server renames it on the dishes and deals, too.
+      await api.put(`/categories/${encodeURIComponent(oldName)}`, { name: editingCategoryName });
+      setCategories(categories.map((name) => (name === oldName ? editingCategoryName.trim() : name)));
 
       // Broadcast socket event
       socket.emit('adminAction', { type: 'categoryUpdated', oldCategory: oldName, newCategory: editingCategoryName });
 
       toast.dismiss(loadingToast);
-      toast.success(`Category updated to "${editingCategoryName}" âœ…`);
+      toast.success(`Category updated to "${editingCategoryName}"`);
       setEditingCategoryId(null);
       setEditingCategoryName('');
       fetchItems();
     } catch (error) {
       toast.dismiss(loadingToast);
-      toast.error(error.response?.data?.message || 'Failed to update category âŒ');
+      toast.error(error.response?.data?.message || 'Failed to update category');
     } finally {
       setCategoryBusy(false);
     }
@@ -181,7 +177,7 @@ const MenuManagement = () => {
     const productsInCategory = items.filter(item => item.category === categoryName);
 
     if (productsInCategory.length > 0) {
-      toast.error(`Cannot delete "${categoryName}" - it has ${productsInCategory.length} product(s) âŒ`);
+      toast.error(`Cannot delete "${categoryName}" - it has ${productsInCategory.length} product(s)`);
       return;
     }
 
@@ -189,7 +185,7 @@ const MenuManagement = () => {
       const loadingToast = toast.loading('Deleting category...');
       try {
         // Delete from backend
-        await api.delete(`/categories/${categoryName}`);
+        await api.delete(`/categories/${encodeURIComponent(categoryName)}`);
 
         // Update local state
         const updatedCategories = categories.filter((_, i) => i !== index);
@@ -199,12 +195,26 @@ const MenuManagement = () => {
         socket.emit('adminAction', { type: 'categoryDeleted', category: categoryName });
 
         toast.dismiss(loadingToast);
-        toast.success(`Category "${categoryName}" deleted successfully ðŸ—‘ï¸`);
+        toast.success(`Category "${categoryName}" deleted successfully`);
         setEditingCategoryId(null);
       } catch (error) {
         toast.dismiss(loadingToast);
-        toast.error(error.response?.data?.message || 'Failed to delete category âŒ');
+        toast.error(error.response?.data?.message || 'Failed to delete category');
       }
+    }
+  };
+
+  const toggleAvailability = async (item) => {
+    setAvailabilityBusy(item._id);
+    try {
+      const isAvailable = item.isAvailable === false;
+      await api.patch(`/products/${item._id}/availability`, { isAvailable });
+      setItems((list) => list.map((i) => (i._id === item._id ? { ...i, isAvailable } : i)));
+      toast.success(isAvailable ? `${item.name} can be ordered again` : `${item.name} is sold out`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not change this dish');
+    } finally {
+      setAvailabilityBusy(null);
     }
   };
 
@@ -214,6 +224,8 @@ const MenuManagement = () => {
       setFormData({
         name: item.name,
         description: item.description,
+        code: item.code || '',
+        variationGroups: item.variationGroups || [],
         price: item.price,
         category: item.category,
         image: item.image,
@@ -233,6 +245,8 @@ const MenuManagement = () => {
       setFormData({
         name: '',
         description: '',
+        code: '',
+        variationGroups: [],
         price: '',
         category: 'Food',
         image: '',
@@ -316,12 +330,12 @@ const MenuManagement = () => {
         const loadingToast = toast.loading('Deleting product...');
         await api.delete(`/products/${id}`);
         toast.dismiss(loadingToast);
-        toast.success('Product deleted successfully ðŸ—‘ï¸');
+        toast.success('Product deleted successfully');
         socket.emit('adminAction', { type: 'menuUpdate' });
         fetchItems();
       } catch (error) {
         toast.dismiss();
-        toast.error(error.response?.data?.message || 'Failed to delete product âŒ');
+        toast.error(error.response?.data?.message || 'Failed to delete product');
         console.error('Failed to delete item', error);
       }
     }
@@ -344,6 +358,7 @@ const MenuManagement = () => {
           <p className="text-muted mt-2 text-sm">Add, edit and organise the dishes customers can order.</p>
         </div>
         <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
+          <button type="button" onClick={() => setMenusOpen(true)} className="dx-btn-ghost">Menus with hours</button>
           <button
             onClick={() => setIsCategoryModalOpen(true)}
             className="btn-gold flex items-center justify-center gap-2 min-h-[44px] py-3 px-4 sm:px-6 rounded-2xl w-full sm:w-auto"
@@ -427,6 +442,9 @@ const MenuManagement = () => {
                         <div className="min-w-0">
                           <p className="font-bold text-soft-white group-hover:text-gold transition-colors text-base sm:text-lg break-words">{item.name}</p>
                           <div className="flex flex-wrap gap-1 sm:gap-2 mt-1 sm:mt-2">
+                            {item.isAvailable === false && <span className="dx-badge dx-badge-error !px-2 !py-0.5">SOLD OUT</span>}
+                            {item.isServed === false && <span className="dx-badge dx-badge-info !px-2 !py-0.5">Not served now</span>}
+                            {item.code && <span className="text-xs text-muted">Code {item.code}</span>}
                             {item.isVegetarian && <span className="dx-badge dx-badge-success !px-2 !py-0.5">VEG</span>}
                             {item.isSpecial && <span className="dx-badge dx-badge-gold !px-2 !py-0.5">SPECIAL</span>}
                             {item.spicyLevel > 0 && <span className="dx-badge dx-badge-crimson !px-2 !py-0.5">SPICY {item.spicyLevel}</span>}
@@ -452,7 +470,16 @@ const MenuManagement = () => {
                     </td>
 
                     <td className="px-4 sm:px-8 py-4 sm:py-6 text-right">
-                      <div className="flex justify-end gap-2 sm:gap-4">
+                      <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-4">
+                        <button
+                          type="button"
+                          disabled={availabilityBusy === item._id}
+                          onClick={() => toggleAvailability(item)}
+                          aria-label={item.isAvailable === false ? `Make ${item.name} available again` : `Mark ${item.name} sold out`}
+                          className="dx-btn-ghost text-xs disabled:opacity-50"
+                        >
+                          {item.isAvailable === false ? 'Available again' : 'Mark sold out'}
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleOpenModal(item)}
@@ -547,6 +574,12 @@ const MenuManagement = () => {
                       value={formData.price}
                       onChange={(e) => setFormData({ ...formData, price: e.target.value })}
                     />
+                  </div>
+
+                  <div className="space-y-4 md:col-span-2">
+                    <label htmlFor="menu-item-code" className="dx-label">Code for the counter (optional)</label>
+                    <input id="menu-item-code" maxLength={12} placeholder="P1" value={formData.code} onChange={(e) => setFormData({ ...formData, code: e.target.value })} className="dx-input" />
+                    <p className="text-xs text-muted">Typing this and Enter adds the dish.</p>
                   </div>
 
                   <div className="space-y-4 md:col-span-2">
@@ -706,6 +739,7 @@ const MenuManagement = () => {
                       <p className="text-xs text-muted">Standard pricing will be used for this item.</p>
                     )}
                   </div>
+                  <OptionsEditor groups={formData.variationGroups} onChange={(variationGroups) => setFormData({ ...formData, variationGroups })} />
                 </div>
 
                 <div className="flex flex-col-reverse sm:flex-row justify-end gap-3 md:gap-6 sticky bottom-0 z-20 bg-charcoal/95 backdrop-blur -mx-5 -mb-5 px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:-mb-8 sm:px-8 md:p-8 lg:-mx-12 lg:-mb-12 lg:px-12 border-t border-white/5">
@@ -911,6 +945,7 @@ const MenuManagement = () => {
           </div>
         )}
       </AnimatePresence>
+      {menusOpen && <MenusDialog dishes={items} onClose={() => { setMenusOpen(false); fetchItems(); }} />}
     </motion.div>
   );
 };

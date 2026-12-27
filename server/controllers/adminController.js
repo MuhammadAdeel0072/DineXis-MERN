@@ -3,6 +3,14 @@ const User = require('../models/User');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const Reservation = require('../models/Reservation');
+const Staff = require('../models/Staff');
+const { changeStaffAccess, revokeTokens, hasAnotherAdmin } = require('../services/accountAccess');
+const { disconnectUser } = require('../services/socketService');
+const { recordAudit } = require('../services/auditService');
+const { salesFigures } = require('../services/salesService');
+const { getSettings } = require('../services/settingsService');
+const { businessDate, dayStart } = require('../services/businessDay');
+const { rangeOf } = require('../services/dayService');
 
 // @desc    Get dashboard statistics
 // @route   GET /api/admin/stats
@@ -19,11 +27,12 @@ const getAdminStats = asyncHandler(async (req, res) => {
     .populate('user', 'firstName lastName')
     .lean();
 
-  const totalRevenueResult = await Order.aggregate([
-    { $match: { isPaid: true } },
-    { $group: { _id: null, total: { $sum: { $subtract: ['$totalPrice', { $ifNull: ['$taxPrice', 0] }] } } } }
-  ]);
-  const totalRevenue = totalRevenueResult.length > 0 ? totalRevenueResult[0].total : 0;
+  const totalRevenue = (await salesFigures()).net;
+  const settings = await getSettings();
+  const day = businessDate(new Date(), settings);
+  const today = dayStart(day, settings);
+  const ordersToday = await Order.countDocuments({ createdAt: { $gte: today }, status: { $ne: 'CANCELLED' } });
+  const salesToday = (await salesFigures(await rangeOf(day, day, settings))).net;
 
   // Get order statistics
   const orderStatsResult = await Order.aggregate([
@@ -64,6 +73,8 @@ const getAdminStats = asyncHandler(async (req, res) => {
     totalReservations,
     totalRevenue,
     totalSales: totalRevenue, // Alias for frontend compatibility
+    ordersToday,
+    salesToday,
     recentOrders,
     orderStats: orderStatsResult,
     popularItems: popularItemsResult,
@@ -90,7 +101,7 @@ const getAllUsers = asyncHandler(async (req, res) => {
 // @access  Private/Admin
 const updateUserRole = asyncHandler(async (req, res) => {
   const { role } = req.body;
-  if (!['customer', 'admin', 'chef', 'rider'].includes(role)) {
+  if (!['customer', 'admin', 'manager', 'cashier', 'waiter', 'chef', 'rider'].includes(role)) {
     res.status(400);
     throw new Error('Invalid role');
   }
@@ -98,16 +109,44 @@ const updateUserRole = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error('You cannot remove your own admin role');
   }
-  const user = await User.findById(req.params.id);
+  const changedUser = await changeStaffAccess(async () => {
+    const user = await User.findById(req.params.id);
 
-  if (user) {
-    user.role = role;
-    await user.save();
-    res.json({ message: `User role updated to ${role}` });
-  } else {
+    if (user) {
+      // Becoming staff needs proof that the person owns the mailbox.
+      if (user.role === 'customer' && role !== 'customer') {
+        res.status(400);
+        throw new Error('Add this person under Staff to send them an invitation');
+      }
+      if (user.role === 'admin' && role !== 'admin' && !(await hasAnotherAdmin(user._id))) {
+        res.status(400);
+        throw new Error('The last active administrator cannot be changed');
+      }
+      if (user.role !== role) {
+        const before = user.role;
+        user.role = role;
+        user.staffInvitePending = false;
+        user.permissionChanges = undefined; // they were for the old role
+        revokeTokens(user);
+        await user.save();
+        await recordAudit(req.user, 'access.role', `Changed the role of ${user.email} from ${before} to ${role}`, { entity: 'user', entityId: user._id });
+
+        // Keep the staff record in step with the login.
+        const staff = role === 'customer' ? null : await Staff.findOne({ email: user.email });
+        if (staff) {
+          staff.role = role[0].toUpperCase() + role.slice(1);
+          await staff.save();
+        }
+        return user._id;
+      }
+      return null;
+    }
     res.status(404);
     throw new Error('User not found');
-  }
+  }, req.user);
+
+  if (changedUser) disconnectUser(changedUser);
+  res.json({ message: `User role updated to ${role}` });
 });
 
 const Subscription = require('../models/Subscription');

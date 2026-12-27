@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import {
     User, MapPin, Bell, Shield, LogOut, Camera, CheckCircle, ChevronRight,
-    Loader2, Save, Trash2, Lock, X, Calendar, Clock, ShoppingBag, Plus,
+    Loader2, Save, Lock, X, Calendar, Clock, ShoppingBag,
 } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import apiClient from '../services/apiClient';
+import AddressBook from '../components/AddressBook';
 import toast from 'react-hot-toast';
 import OrderHistory from './OrderHistory';
 import { getMyReservations } from '../services/reservationService';
@@ -41,7 +42,9 @@ const Profile = () => {
     const { user, loading: isLoading, logout, updateProfile, refreshProfile } = useAuth();
     const navigate = useNavigate();
 
-    const [activeTab, setActiveTab] = useState('personal');
+    const [params, setParams] = useSearchParams();
+    const activeTab = TABS.find((tab) => tab.id === params.get('tab'))?.id || 'personal';
+    const setActiveTab = (tab) => setParams({ tab }, { replace: true });
     const [isSaving, setIsSaving] = useState(false);
     const [showLogoutModal, setShowLogoutModal] = useState(false);
     const [reservations, setReservations] = useState([]);
@@ -49,30 +52,20 @@ const Profile = () => {
     const [reservationsError, setReservationsError] = useState(false);
     const [personalError, setPersonalError] = useState('');
     const [passwordError, setPasswordError] = useState('');
-    const [addressError, setAddressError] = useState('');
-    const [showAddressForm, setShowAddressForm] = useState(false);
-    const [newAddress, setNewAddress] = useState({ street: '', city: '', state: '', zipCode: '' });
-    const [isSavingAddress, setIsSavingAddress] = useState(false);
     const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
     const logoutCloseRef = useRef(null);
 
-    const [personalInfo, setPersonalInfo] = useState({ firstName: '', lastName: '', phone: '' });
+    // What was typed; the profile, which loads in the background, fills the rest.
+    const [typedInfo, setPersonalInfo] = useState({});
+    const personalInfo = {
+        firstName: user?.firstName || '',
+        lastName: user?.lastName || '',
+        phone: user?.phone || user?.phoneNumber || '',
+        ...typedInfo,
+    };
     const [passwordData, setPasswordData] = useState({
         currentPassword: '', newPassword: '', confirmPassword: '',
     });
-
-    // Seed the form once the profile arrives (it loads asynchronously;
-    // previously the fields stayed empty).
-    useEffect(() => {
-        if (user) {
-            setPersonalInfo({
-                firstName: user.firstName || '',
-                lastName: user.lastName || '',
-                phone: user.phone || user.phoneNumber || '',
-            });
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user?._id]);
 
     const fetchReservations = useCallback(async () => {
         try {
@@ -165,10 +158,12 @@ const Profile = () => {
         setPasswordError('');
         setIsSaving(true);
         try {
-            await apiClient.post('/auth/change-password', {
+            const { data } = await apiClient.post('/auth/change-password', {
                 currentPassword: passwordData.currentPassword,
                 newPassword: passwordData.newPassword,
             });
+            // Other sessions were signed out; keep this one with its new token.
+            if (data?.token) localStorage.setItem('dinexis_token', data.token);
             toast.success('Password changed');
             setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
         } catch (err) {
@@ -178,49 +173,15 @@ const Profile = () => {
         }
     };
 
-    // Addresses are stored on the user profile (street/city/state/zipCode)
-    // and saved through the same update-profile endpoint.
-    const saveAddresses = async (addresses, successMessage) => {
-        setIsSavingAddress(true);
-        setAddressError('');
+    const toggleEmails = async (emailUpdates) => {
+        if (isSaving) return;
+        setIsSaving(true);
         try {
-            await updateProfile({ addresses });
+            await updateProfile({ emailUpdates });
             await refreshProfile();
-            toast.success(successMessage);
-            return true;
-        } catch (err) {
-            setAddressError(err.response?.data?.message || 'We could not save your addresses. Please try again.');
-            return false;
-        } finally {
-            setIsSavingAddress(false);
+        } catch { /* updateProfile says what went wrong */ } finally {
+            setIsSaving(false);
         }
-    };
-
-    const handleAddAddress = async (e) => {
-        e.preventDefault();
-        if (isSavingAddress) return;
-        if (!newAddress.street.trim() || !newAddress.city.trim()) {
-            setAddressError('Enter the street address and city.');
-            return;
-        }
-        const addresses = [...(user?.addresses || []), {
-            street: newAddress.street.trim(),
-            city: newAddress.city.trim(),
-            state: newAddress.state.trim(),
-            zipCode: newAddress.zipCode.trim(),
-            isDefault: (user?.addresses || []).length === 0,
-        }];
-        if (await saveAddresses(addresses, 'Address saved')) {
-            setNewAddress({ street: '', city: '', state: '', zipCode: '' });
-            setShowAddressForm(false);
-        }
-    };
-
-    const handleDeleteAddress = async (index) => {
-        if (isSavingAddress) return;
-        if (!window.confirm('Remove this saved address?')) return;
-        const addresses = (user?.addresses || []).filter((_, i) => i !== index);
-        await saveAddresses(addresses, 'Address removed');
     };
 
     if (isLoading) {
@@ -244,14 +205,6 @@ const Profile = () => {
             default: return 'dx-badge dx-badge-warning';
         }
     };
-
-    const addressText = (addr) => [
-        addr.street || addr.address,
-        addr.area,
-        addr.city,
-        addr.state,
-        addr.zipCode,
-    ].filter(Boolean).join(', ');
 
     return (
         <div className="container mx-auto px-4 sm:px-6 py-10 sm:py-12 max-w-7xl">
@@ -345,7 +298,7 @@ const Profile = () => {
                                                 required
                                                 autoComplete="given-name"
                                                 value={personalInfo.firstName}
-                                                onChange={(e) => setPersonalInfo({ ...personalInfo, firstName: e.target.value })}
+                                                onChange={(e) => setPersonalInfo({ ...typedInfo, firstName: e.target.value })}
                                                 className="dx-input"
                                             />
                                         </div>
@@ -356,7 +309,7 @@ const Profile = () => {
                                                 required
                                                 autoComplete="family-name"
                                                 value={personalInfo.lastName}
-                                                onChange={(e) => setPersonalInfo({ ...personalInfo, lastName: e.target.value })}
+                                                onChange={(e) => setPersonalInfo({ ...typedInfo, lastName: e.target.value })}
                                                 className="dx-input"
                                             />
                                         </div>
@@ -376,7 +329,7 @@ const Profile = () => {
                                                 autoComplete="tel"
                                                 inputMode="tel"
                                                 value={personalInfo.phone}
-                                                onChange={(e) => setPersonalInfo({ ...personalInfo, phone: e.target.value })}
+                                                onChange={(e) => setPersonalInfo({ ...typedInfo, phone: e.target.value })}
                                                 className="dx-input"
                                                 placeholder="03xx-xxxxxxx"
                                             />
@@ -394,121 +347,8 @@ const Profile = () => {
 
                         {activeTab === 'address' && (
                             <div>
-                                <TabHeading
-                                    icon={MapPin}
-                                    title="Addresses"
-                                    subtitle="Saved delivery locations"
-                                    action={(
-                                        <button
-                                            type="button"
-                                            onClick={() => { setAddressError(''); setShowAddressForm((v) => !v); }}
-                                            aria-expanded={showAddressForm}
-                                            className="dx-btn-primary w-full sm:w-auto"
-                                        >
-                                            <Plus className="w-4 h-4" aria-hidden="true" /> Add address
-                                        </button>
-                                    )}
-                                />
-                                {addressError && <div role="alert" className="dx-alert-error mb-5"><p>{addressError}</p></div>}
-
-                                {showAddressForm && (
-                                    <form onSubmit={handleAddAddress} noValidate className="mb-6 p-4 sm:p-5 bg-white/[0.02] border border-white/10 rounded-3xl space-y-4">
-                                        <h3 className="text-lg font-serif font-bold text-white">New address</h3>
-                                        <div>
-                                            <label htmlFor="profile-address-street" className="dx-label">Street address *</label>
-                                            <input
-                                                id="profile-address-street"
-                                                required
-                                                autoComplete="street-address"
-                                                value={newAddress.street}
-                                                onChange={(e) => setNewAddress({ ...newAddress, street: e.target.value })}
-                                                className="dx-input"
-                                                placeholder="House, street, area"
-                                            />
-                                        </div>
-                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                            <div>
-                                                <label htmlFor="profile-address-city" className="dx-label">City *</label>
-                                                <input
-                                                    id="profile-address-city"
-                                                    required
-                                                    autoComplete="address-level2"
-                                                    value={newAddress.city}
-                                                    onChange={(e) => setNewAddress({ ...newAddress, city: e.target.value })}
-                                                    className="dx-input"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label htmlFor="profile-address-state" className="dx-label">Province</label>
-                                                <input
-                                                    id="profile-address-state"
-                                                    autoComplete="address-level1"
-                                                    value={newAddress.state}
-                                                    onChange={(e) => setNewAddress({ ...newAddress, state: e.target.value })}
-                                                    className="dx-input"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label htmlFor="profile-address-zip" className="dx-label">Postal code</label>
-                                                <input
-                                                    id="profile-address-zip"
-                                                    autoComplete="postal-code"
-                                                    inputMode="numeric"
-                                                    value={newAddress.zipCode}
-                                                    onChange={(e) => setNewAddress({ ...newAddress, zipCode: e.target.value })}
-                                                    className="dx-input"
-                                                />
-                                            </div>
-                                        </div>
-                                        <div className="flex flex-col sm:flex-row gap-3">
-                                            <button type="submit" disabled={isSavingAddress} className="dx-btn-primary flex-1">
-                                                {isSavingAddress ? 'Saving…' : 'Save address'}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                disabled={isSavingAddress}
-                                                onClick={() => setShowAddressForm(false)}
-                                                className="dx-btn-ghost flex-1"
-                                            >
-                                                Cancel
-                                            </button>
-                                        </div>
-                                    </form>
-                                )}
-
-                                {(user?.addresses || []).length > 0 ? (
-                                    <ul className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                        {user.addresses.map((addr, idx) => (
-                                            <li key={addr._id || idx} className="bg-white/[0.02] border border-white/10 p-5 rounded-3xl min-w-0">
-                                                <div className="flex items-start justify-between gap-3 mb-3">
-                                                    <div className="w-11 h-11 bg-white/5 rounded-2xl flex items-center justify-center border border-white/10 shrink-0">
-                                                        <MapPin className="w-5 h-5 text-gold" aria-hidden="true" />
-                                                    </div>
-                                                    {addr.isDefault && <span className="dx-badge dx-badge-success">Default</span>}
-                                                </div>
-                                                <p className="text-muted text-sm leading-relaxed mb-4 dx-break">{addressText(addr) || 'Address not recorded'}</p>
-                                                <button
-                                                    type="button"
-                                                    disabled={isSavingAddress}
-                                                    onClick={() => handleDeleteAddress(idx)}
-                                                    aria-label={`Remove address ${addressText(addr)}`}
-                                                    className="dx-btn-danger w-full sm:w-auto"
-                                                >
-                                                    <Trash2 className="w-4 h-4" aria-hidden="true" /> Remove
-                                                </button>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                ) : (
-                                    <div className="dx-empty">
-                                        <MapPin className="w-12 h-12 text-gold mx-auto mb-4" aria-hidden="true" />
-                                        <h3 className="text-lg font-serif font-bold text-white mb-2">No saved addresses</h3>
-                                        <p className="mb-5">Save a delivery address here to check out faster next time.</p>
-                                        <button type="button" onClick={() => setShowAddressForm(true)} className="dx-btn-primary w-full sm:w-auto">
-                                            Add an address
-                                        </button>
-                                    </div>
-                                )}
+                                <TabHeading icon={MapPin} title="Addresses" subtitle="Where we may bring your orders" />
+                                <AddressBook addresses={user?.addresses || []} onChanged={refreshProfile} />
                             </div>
                         )}
 
@@ -518,12 +358,12 @@ const Profile = () => {
                                 <div className="space-y-4">
                                     <div className="p-5 bg-white/[0.02] border border-white/5 rounded-3xl">
                                         <h3 className="text-white font-bold mb-1">Order updates</h3>
-                                        <p className="dx-help mb-4">
-                                            Order status changes appear live on the tracking page and in your
-                                            orders list. There are no notification switches to set — updates are
-                                            always shown there.
-                                        </p>
-                                        <Link to="/orders" className="dx-btn-ghost w-full sm:w-auto">View my orders</Link>
+                                        <p className="dx-help mb-4">Every step of your order is listed under Notifications in the app.</p>
+                                        <label className="flex items-start gap-3 min-h-[44px] text-white">
+                                            <input type="checkbox" disabled={isSaving} checked={user?.emailUpdates !== false} onChange={(e) => toggleEmails(e.target.checked)} className="w-5 h-5 mt-0.5 shrink-0 accent-[#d4af37]" />
+                                            <span>Also email me when my order is confirmed, on its way, ready, delivered or cancelled</span>
+                                        </label>
+                                        <Link to="/notifications" className="dx-btn-ghost w-full sm:w-auto mt-4">Open notifications</Link>
                                     </div>
                                     <div className="p-5 bg-white/[0.02] border border-white/5 rounded-3xl">
                                         <h3 className="text-white font-bold mb-1">Meal plan reminders</h3>

@@ -28,12 +28,10 @@ const OrderSuccess = () => {
 
     const getETA = () => {
         if (order?.estimatedDeliveryTime) {
-            return `By ${new Date(order.estimatedDeliveryTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+            const clock = (date) => new Date(date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            return `${clock(order.estimatedFrom || order.estimatedDeliveryTime)} to ${clock(order.estimatedDeliveryTime)}`;
         }
-        if (!order?.createdAt) return 'About 35–45 minutes';
-        const orderTime = new Date(order.createdAt).getTime();
-        const fmt = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        return `${fmt(orderTime + 35 * 60000)} – ${fmt(orderTime + 45 * 60000)}`;
+        return order?.orderType === 'pickup' ? 'We will tell you when it is ready' : 'We will tell you when it is on its way';
     };
 
     if (loading) {
@@ -50,7 +48,7 @@ const OrderSuccess = () => {
     }
 
     const cards = [
-        { icon: Clock, label: 'Estimated arrival', value: getETA() },
+        { icon: Clock, label: order?.orderType === 'pickup' ? 'Ready to collect' : 'Expected arrival', value: getETA() },
         {
             icon: CreditCard,
             label: 'Total amount',
@@ -74,11 +72,11 @@ const OrderSuccess = () => {
                     Order placed
                 </h1>
                 <p className="text-lg text-muted leading-relaxed" role="status">
-                    Thank you — your order has been sent to our kitchen and we will start preparing it right away.
+                    {order?.paymentStatus === 'pending' ? 'Thank you. We are checking your payment, then the kitchen starts.' : 'Thank you. Your order is with the restaurant.'}
                 </p>
                 {order?.status && (
                     <p className="mt-4">
-                        <span className="dx-badge dx-badge-success">Status: {statusLabel(order.status)}</span>
+                        <span className="dx-badge dx-badge-success">Status: {statusLabel(order.status, order)}</span>
                     </p>
                 )}
             </div>

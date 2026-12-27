@@ -1,6 +1,20 @@
 const asyncHandler = require('express-async-handler');
 const Order = require('../models/Order');
-const { emitEvent } = require('../services/socketService');
+const { transitionOrder, changeOrder, moveOrder, announceStatus, announceUpdate } = require('../services/orderService');
+const { normalizeStatus, statusText } = require('../services/orderRules');
+const { getSettings } = require('../services/settingsService');
+const { businessDate, dayStart } = require('../services/businessDay');
+const { httpError } = require('../services/httpError');
+
+// The kitchen cooks: it does not need phone numbers, addresses or references.
+const KITCHEN_FIELDS = '-shippingAddress.phoneNumber -shippingAddress.address -shippingAddress.lat -shippingAddress.lng -paymentReference';
+
+// Dishes already on the guests' table are no longer the kitchen's concern.
+const toCook = (orders) => orders.map((order) => {
+  const orderItems = order.orderItems.filter((item) => item.status !== 'served');
+  return orderItems.length || !order.orderItems.length ? { ...order, orderItems } : null;
+}).filter(Boolean);
+const sentAt = (order) => (order.lastSentAt || order.createdAt).getTime();
 
 // @desc    Get all active orders for the kitchen (confirmed or preparing)
 // @route   GET /api/chef/orders
@@ -9,10 +23,12 @@ const getActiveOrders = asyncHandler(async (req, res) => {
   const orders = await Order.find({
     status: { $in: ['PENDING', 'RECEIVED', 'PREPARING', 'READY_FOR_DELIVERY', 'COOKED', 'PACKED'] }
   })
-  .populate('user', 'firstName lastName email')
-  .sort({ priority: 1, createdAt: 1 }); // Urgent and VIP first, then FIFO
+  .select(KITCHEN_FIELDS).populate('user', 'firstName lastName')
+  .sort({ createdAt: 1 }).lean();
 
-  res.json(orders);
+  // Urgent and VIP first, then the oldest.
+  const isNormal = (order) => (['urgent', 'vip'].includes(order.priority?.toLowerCase()) ? 0 : 1);
+  res.json(toCook(orders).sort((a, b) => isNormal(a) - isNormal(b)));
 });
 
 // @desc    Get single order details for chef
@@ -20,7 +36,7 @@ const getActiveOrders = asyncHandler(async (req, res) => {
 // @access  Private/Chef
 const getOrderById = asyncHandler(async (req, res) => {
   const order = await Order.findById(req.params.id)
-    .populate('user', 'firstName lastName email');
+    .select(KITCHEN_FIELDS).populate('user', 'firstName lastName');
 
   if (order) {
     res.json(order);
@@ -37,79 +53,27 @@ const getReadyOrders = asyncHandler(async (req, res) => {
   const orders = await Order.find({
     status: 'READY_FOR_DELIVERY'
   })
-  .populate('user', 'firstName lastName email')
-  .sort({ updatedAt: -1 });
+  .select(KITCHEN_FIELDS).populate('user', 'firstName lastName')
+  .sort({ updatedAt: -1 }).lean();
 
-  res.json(orders);
+  res.json(toCook(orders));
 });
 
 // @desc    Update order status in the kitchen workflow
 // @route   PATCH /api/chef/order/status
 // @access  Private/Chef
 const updateOrderStatus = asyncHandler(async (req, res) => {
-  const { id, status } = req.body;
-  if (!id || typeof status !== 'string' || !status.trim()) {
-    res.status(400);
-    throw new Error('Order id and status are required');
+  const { id } = req.body;
+  const status = normalizeStatus(req.body.status);
+  if (!id || !status) throw httpError(400, 'Order id and status are required');
+  if (!['PREPARING', 'READY_FOR_DELIVERY'].includes(status)) {
+    throw httpError(403, 'The kitchen can only mark orders as preparing or ready');
   }
-  const order = await Order.findById(id);
-
-  if (!order) {
-    res.status(404);
-    throw new Error('Order not found');
-  }
-
-  if (['DELIVERED', 'CANCELLED'].includes(order.status)) {
-    res.status(400);
-    throw new Error('Order is already completed or cancelled');
-  }
-
-  // Define allowed transitions for Chef
-  const allowedStatuses = ['PREPARING', 'READY_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'];
-  const normalizedStatus = status.toUpperCase();
-  
-  if (!allowedStatuses.includes(normalizedStatus)) {
-    res.status(400);
-    throw new Error('Invalid status transition for Chef');
-  }
-
-  // Update order status
-  order.status = normalizedStatus;
-  
-  if (normalizedStatus === 'PREPARING' && !order.preparationStartTime) {
-    order.preparationStartTime = Date.now();
-    // Also start preparing items if not already
-    order.orderItems.forEach(item => {
-      if (item.status === 'pending') item.status = 'preparing';
-    });
-  }
-  
-  if (normalizedStatus === 'READY_FOR_DELIVERY') {
-    order.preparationEndTime = Date.now();
-    order.readyAt = Date.now();
-    order.dispatchReadyAt = Date.now();
-    // Mark all items as ready if order is ready
-    order.orderItems.forEach(item => {
-      item.status = 'ready';
-    });
-    // Specific event for Rider Dispatch
-    emitEvent('rider', 'orderDispatchReady', order);
-  }
-
-  // Record history
-  order.statusHistory.push({
-    status,
-    timestamp: Date.now()
+  const { order } = await transitionOrder(id, status, {
+    actor: req.user,
+    via: status === 'READY_FOR_DELIVERY' ? ['PREPARING'] : [],
   });
-
-  const updatedOrder = await order.save();
-
-  // Notify all relevant parties
-  emitEvent('kitchen', 'orderUpdate', updatedOrder);
-  emitEvent('admin', 'orderUpdate', updatedOrder);
-  emitEvent(order.user.toString(), 'orderUpdate', updatedOrder);
-
-  res.json(updatedOrder);
+  res.json(order);
 });
 
 // @desc    Update individual item status
@@ -121,79 +85,51 @@ const updateItemStatus = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error('Order id, item id and a valid item status are required');
   }
-  const order = await Order.findById(orderId);
 
-  if (!order) {
-    res.status(404);
-    throw new Error('Order not found');
-  }
-
-  if (['DELIVERED', 'CANCELLED'].includes(order.status)) {
-    res.status(400);
-    throw new Error('Order is already completed or cancelled');
-  }
-
-  const item = order.orderItems.id(itemId);
-  if (!item) {
-    res.status(404);
-    throw new Error('Item not found in order');
-  }
-
-  item.status = status;
-
-  // Auto-update order status if first item starts being prepared
-  if (status === 'preparing' && (order.status === 'confirmed' || order.status === 'placed')) {
-    order.status = 'preparing';
-    order.preparationStartTime = Date.now();
-    order.statusHistory.push({ status: 'preparing', timestamp: Date.now() });
-  }
-
-  // Auto-update order to 'READY_FOR_DELIVERY' if all items are 'ready'
-  const allReady = order.orderItems.every(i => i.status === 'ready');
-  if (allReady && order.status !== 'READY_FOR_DELIVERY') {
-    order.status = 'READY_FOR_DELIVERY';
-    order.preparationEndTime = Date.now();
-    order.readyAt = Date.now();
-    order.statusHistory.push({ status: 'READY_FOR_DELIVERY', timestamp: Date.now() });
-  }
-
-  const updatedOrder = await order.save();
-
-  // Notify
-  emitEvent('kitchen', 'orderUpdate', updatedOrder);
-  emitEvent('admin', 'orderUpdate', updatedOrder);
-  emitEvent(order.user.toString(), 'orderUpdate', updatedOrder);
-
-  res.json(updatedOrder);
+  const { order, moved } = await changeOrder(orderId, async (loaded) => {
+    const item = loaded.orderItems.id(itemId);
+    if (!item) throw httpError(404, 'Item not found in order');
+    if (item.status === 'served') throw httpError(409, 'This dish is already on the table');
+    if (!['PENDING', 'RECEIVED', 'PREPARING', 'COOKED'].includes(loaded.status)) {
+      throw httpError(409, `This order is already ${statusText(loaded.status)}`);
+    }
+    const before = loaded.status;
+    if (status !== 'pending' && ['PENDING', 'RECEIVED'].includes(before)) {
+      await moveOrder(loaded, 'PREPARING', { actor: req.user, oneItem: true });
+    }
+    item.status = status;
+    if (loaded.orderItems.every((i) => ['ready', 'served'].includes(i.status))) {
+      await moveOrder(loaded, 'READY_FOR_DELIVERY', { actor: req.user });
+    }
+    return { moved: loaded.status !== before };
+  });
+  (moved ? announceStatus : announceUpdate)(order);
+  res.json(order);
 });
 
 // @desc    Get kitchen analytics/stats
 // @route   GET /api/chef/stats
 // @access  Private/Chef
 const getKitchenStats = asyncHandler(async (req, res) => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const settings = await getSettings();
+  const today = dayStart(businessDate(new Date(), settings), settings);
+  const inKitchen = ['PENDING', 'RECEIVED', 'PREPARING', 'COOKED', 'PACKED'];
 
-  const ordersToday = await Order.find({
-    createdAt: { $gte: today }
-  });
+  const ordersToday = await Order.find({ createdAt: { $gte: today } });
+  // Including any left over from yesterday: they are the latest of all.
+  const open = await Order.find({ status: { $in: [...inKitchen, 'READY_FOR_DELIVERY'] } });
+  const count = (...statuses) => open.filter((o) => statuses.includes(o.status)).length;
 
+  const now = Date.now();
   const stats = {
     totalToday: ordersToday.length,
-    pending: ordersToday.filter(o => o.status === 'PENDING' || o.status === 'PLACED' || o.status === 'CONFIRMED' || o.status === 'confirmed' || o.status === 'placed').length,
-    preparing: ordersToday.filter(o => o.status === 'PREPARING' || o.status === 'preparing').length,
-    ready: ordersToday.filter(o => o.status === 'READY_FOR_DELIVERY' || o.status === 'ready').length,
-    delayed: 0,
+    pending: count('PENDING', 'RECEIVED'),
+    preparing: count('PREPARING', 'COOKED', 'PACKED'),
+    ready: count('READY_FOR_DELIVERY'),
+    delayed: open.filter((o) => inKitchen.includes(o.status)
+      && now > sentAt(o) + (o.estimatedPrepTime || 30) * 60000).length,
     avgPrepTime: 0
   };
-
-  // Calculate delayed orders based on estimatedPrepTime field
-  const now = new Date();
-  stats.delayed = ordersToday.filter(o => {
-    if (o.status === 'ready' || o.status === 'delivered' || o.status === 'cancelled') return false;
-    const prepLimit = new Date(o.createdAt.getTime() + (o.estimatedPrepTime || 30) * 60000);
-    return now > prepLimit;
-  }).length;
 
   // Calculate average prep time for completed orders today (in minutes)
   const readyOrdersToday = ordersToday.filter(o => o.readyAt && o.preparationStartTime);

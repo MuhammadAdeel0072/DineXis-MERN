@@ -1,9 +1,7 @@
-import React from 'react';
 import {
     User,
     MapPin,
     Navigation,
-    ChevronRight,
     CheckCircle2,
     Truck,
     PackageCheck,
@@ -12,6 +10,7 @@ import {
     Banknote
 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import FailedDelivery from './FailedDelivery';
 
 const OrderCard = ({
     order,
@@ -41,6 +40,7 @@ const OrderCard = ({
         if (s === 'ACCEPTED') return { label: 'Accepted', style: 'bg-indigo-400/10 text-indigo-400 border-indigo-400/20' };
         if (s === 'PICKED_UP') return { label: 'Out for Delivery', style: 'bg-orange-400/10 text-orange-400 border-orange-400/20' };
         if (s === 'ARRIVED') return { label: 'Arrived', style: 'bg-purple-400/10 text-purple-400 border-purple-400/20' };
+        if (s === 'DELIVERY_FAILED') return { label: 'Not delivered', style: 'bg-crimson/10 text-crimson border-crimson/20' };
         if (s === 'DELIVERED') return { label: 'Delivered', style: 'bg-green-500/10 text-green-500 border-green-500/20' };
         return { label: s, style: 'bg-white/5 text-white/40 border-white/10' };
     };
@@ -193,7 +193,7 @@ const OrderCard = ({
                         <MapPin className="w-4 h-4 text-soft-white/60 shrink-0 mt-1" />
                         <div className="flex-1 min-w-0">
                             <p className="text-sm font-bold text-soft-white leading-tight break-words">
-                                {order.shippingAddress?.address || 'Address not provided'}
+                                {[order.shippingAddress?.address, order.shippingAddress?.landmark].filter(Boolean).join(', ') || 'Address not provided'}
                             </p>
                             {order.shippingAddress?.area && (
                                 <p className="text-[11px] font-bold text-soft-white/60 mt-1 uppercase tracking-wide break-words">{order.shippingAddress.area}</p>
@@ -264,6 +264,7 @@ const OrderCard = ({
                                 <Navigation className="w-4 h-4" aria-hidden="true" /> Directions
                             </button>
                         )}
+                        {!cashCollected && <FailedDelivery order={order} />}
                         <button
                             type="button"
                             onClick={() => onAction(order._id, action.type)}

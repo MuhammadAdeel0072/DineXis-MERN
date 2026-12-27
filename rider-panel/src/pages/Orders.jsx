@@ -1,14 +1,13 @@
-import React, { useState, useMemo } from 'react';
-import { 
-    CheckCircle2, 
-    ShoppingBag, 
-    Navigation, 
+import { useState, useMemo } from 'react';
+import {
+    CheckCircle2,
+    ShoppingBag,
+    Navigation,
     Route as RouteIcon,
     Zap,
     Map as MapIcon,
     LayoutList,
     MapPin,
-    ExternalLink,
     Compass
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -102,9 +101,10 @@ const Orders = () => {
     };
 
     const activeOrders = useMemo(() => {
-        return myOrders.filter(o => o.status !== 'DELIVERED');
+        return myOrders.filter(o => !['DELIVERED', 'DELIVERY_FAILED'].includes(o.status));
     }, [myOrders]);
 
+    const failedOrders = myOrders.filter(o => o.status === 'DELIVERY_FAILED');
     const completedOrders = myOrders.filter(o => o.status === 'DELIVERED');
 
     const navigableOrders = activeOrders.filter(
@@ -184,6 +184,12 @@ const Orders = () => {
                     ))}
                 </div>
             </header>
+
+            {failedOrders.length > 0 && (
+                <div role="status" className="dx-alert-error">
+                    <p className="text-sm">Bring back to the restaurant: <strong>{failedOrders.map((o) => `#${o.orderNumber || o._id.slice(-6).toUpperCase()}`).join(', ')}</strong>. A manager decides what happens next.</p>
+                </div>
+            )}
 
             <AnimatePresence mode="wait">
                 {tab === 'new' && (

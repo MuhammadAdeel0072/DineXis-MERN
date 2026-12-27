@@ -1,12 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { createReservation, getMyReservations } from '../services/reservationService';
+import { useState, useEffect } from 'react';
+import { createReservation, getMyReservations, getAvailability, cancelReservation } from '../services/reservationService';
 import { getPaymentConfig } from '../services/paymentService';
-import { Calendar, Clock, Users, Phone, CheckCircle, Loader2, AlertCircle, Smartphone, Landmark, ExternalLink, HelpCircle, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Calendar, Clock, Users, Phone, CheckCircle, Loader2, AlertCircle, Landmark, ChevronRight, ChevronLeft } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useSocket } from '../context/SocketContext';
+import { useSocket } from '../hooks/useSocket';
+import { useBranches, useBusinessSettings } from '../services/settingsService';
 
-const PAYMENT_ACCOUNT = import.meta.env.VITE_PAYMENT_ACCOUNT || '0312-3456789';
+const USUAL_TIMES = ['12:00', '13:00', '14:00', '18:00', '19:00', '20:00', '21:00', '22:00'];
+const clock = (time) => new Date(`2000-01-01T${time}:00Z`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
 
 const Reservations = () => {
     const [reservations, setReservations] = useState([]);
@@ -20,6 +22,11 @@ const Reservations = () => {
     const [paymentRef, setPaymentRef] = useState('');
     const [hasPaid, setHasPaid] = useState(false);
     const [showPaymentInfo, setShowPaymentInfo] = useState(false);
+    const [checked, setChecked] = useState(null); // the server's answer for one day, time and number of guests
+    const [cancelling, setCancelling] = useState(null);
+    const { settings } = useBusinessSettings();
+    const advance = settings?.reservationAdvance; // undefined until it is known
+    const advanceText = `Rs. ${(advance ?? 0).toLocaleString()}`;
 
     const [formData, setFormData] = useState({
         date: '',
@@ -35,6 +42,39 @@ const Reservations = () => {
         fetchReservations();
         fetchPaymentConfig();
     }, [siteUpdate]);
+
+    const branches = useBranches();
+    const [branchId, setBranchId] = useState('');
+    const { date, time, numberOfPeople } = formData;
+    useEffect(() => {
+        if (!date || !time || !numberOfPeople || (branches.length > 0 && !branchId)) return undefined;
+        let current = true;
+        const timer = setTimeout(() => {
+            getAvailability(date, time, numberOfPeople, branchId || undefined)
+                .then((answer) => { if (current) setChecked({ ...answer, branchId }); })
+                .catch((error) => { if (current) setChecked({ date, time, branchId, guests: Number(numberOfPeople), available: false, message: error.response?.data?.message || 'We could not check this time. Please try again.', times: [] }); });
+        }, 250);
+        return () => { current = false; clearTimeout(timer); };
+    }, [date, time, numberOfPeople, branchId, branches.length]);
+    const sameDay = checked && checked.branchId === branchId && checked.date === date && checked.guests === Number(numberOfPeople);
+    const answer = sameDay && checked.time === time ? checked : null;
+    // The opening hours decide, once the restaurant has entered them.
+    const offered = sameDay && checked.hoursKnown ? checked.times : USUAL_TIMES.filter((t) => !sameDay || checked.times.includes(t));
+    const times = [...new Set([...offered, time])].sort();
+
+    const handleCancel = async (reservation) => {
+        if (cancelling || !window.confirm(`Cancel your table on ${new Date(reservation.reservationDate).toLocaleDateString(undefined, { timeZone: 'UTC' })} at ${reservation.reservationTime}?${reservation.paymentStatus === 'Paid' ? ' Please call the restaurant about your advance.' : ''}`)) return;
+        setCancelling(reservation._id);
+        try {
+            await cancelReservation(reservation._id);
+            toast.success('Reservation cancelled');
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Could not cancel. Please try again.');
+        } finally {
+            setCancelling(null);
+            fetchReservations();
+        }
+    };
 
     const fetchReservations = async () => {
         try {
@@ -76,7 +116,7 @@ const Reservations = () => {
 
     const handleBooking = async (e) => {
         e.preventDefault();
-        if (!hasPaid) {
+        if (advance !== 0 && !hasPaid) {
             toast.error('Please complete payment verification first');
             return;
         }
@@ -85,10 +125,12 @@ const Reservations = () => {
         try {
             await createReservation({
                 ...formData,
+                branchId: branchId || undefined,
                 reservationDate: formData.date,
                 reservationTime: formData.time,
                 numberOfGuests: formData.numberOfPeople,
-                paymentReference: paymentRef
+                paymentMethod: advance ? formData.paymentMethod : undefined,
+                paymentReference: advance ? paymentRef : undefined
             });
             setShowPaymentInfo(true);
             setFormData({
@@ -127,6 +169,8 @@ const Reservations = () => {
         switch (status) {
             case 'Confirmed': return 'dx-badge-success';
             case 'Cancelled': return 'dx-badge-error';
+            case 'No-show': return 'dx-badge-error';
+            case 'Seated': return 'dx-badge-success';
             case 'Completed': return 'dx-badge-info';
             default: return 'dx-badge-warning';
         }
@@ -205,6 +249,16 @@ const Reservations = () => {
                                                 className="space-y-6"
                                             >
                                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6">
+                                                    {branches.length > 0 && (
+                                                        <div className="space-y-2">
+                                                            <label htmlFor="booking-branch" className="dx-label">Branch</label>
+                                                            <select id="booking-branch" required value={branchId} onChange={(e) => setBranchId(e.target.value)} className="dx-input">
+                                                                <option value="">Choose a branch</option>
+                                                                {branches.map((b) => <option key={b._id} value={b._id}>{b.name}{b.address && `, ${b.address}`}</option>)}
+                                                            </select>
+                                                        </div>
+                                                    )}
+
                                                     {/* Date */}
                                                     <div className="space-y-2">
                                                         <label className="text-[10px] font-black uppercase tracking-widest text-gold/60 ml-1 flex items-center gap-2">
@@ -231,14 +285,7 @@ const Reservations = () => {
                                                             value={formData.time}
                                                             onChange={(e) => setFormData({ ...formData, time: e.target.value })}
                                                         >
-                                                            <option value="12:00">12:00 PM</option>
-                                                            <option value="13:00">1:00 PM</option>
-                                                            <option value="14:00">2:00 PM</option>
-                                                            <option value="18:00">6:00 PM</option>
-                                                            <option value="19:00">7:00 PM</option>
-                                                            <option value="20:00">8:00 PM</option>
-                                                            <option value="21:00">9:00 PM</option>
-                                                            <option value="22:00">10:00 PM</option>
+                                                            {times.map((t) => <option key={t} value={t}>{clock(t)}</option>)}
                                                         </select>
                                                     </div>
 
@@ -286,10 +333,13 @@ const Reservations = () => {
                                                     />
                                                 </div>
 
-                                                <div className="pt-6">
+                                                <p role="status" className={`min-h-[1.5rem] text-sm font-bold ${answer && !answer.available ? 'text-error' : 'text-success'}`}>
+                                                    {answer && (answer.available ? 'A table is free at this time.' : answer.message)}
+                                                </p>
+                                                <div className="pt-2">
                                                     <button
                                                         type="button"
-                                                        disabled={!formData.date || !formData.time || !formData.numberOfPeople}
+                                                        disabled={!answer?.available}
                                                         onClick={() => setBookingStep(2)}
                                                         className="w-full sm:w-1/2 ml-auto bg-gold hover:bg-gold/90 text-charcoal font-black py-4 rounded-2xl flex items-center justify-center gap-2 shadow-[0_0_30px_rgba(212,175,55,0.2)] hover:shadow-[0_0_40px_rgba(212,175,55,0.4)] active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed text-xs tracking-widest uppercase"
                                                     >
@@ -323,6 +373,7 @@ const Reservations = () => {
                                                         {phoneError && <p className="text-red-500 text-[10px] ml-1 font-bold">{phoneError}</p>}
                                                     </div>
                                                     
+                                                    {advance > 0 && <>
                                                     {/* Payment Method */}
                                                     <div className="space-y-2">
                                                         <label className="text-[10px] font-black uppercase tracking-widest text-gold/60 ml-1 flex items-center gap-2">
@@ -345,24 +396,24 @@ const Reservations = () => {
                                                         <div className="flex flex-col gap-5 relative z-10">
                                                             <div className="space-y-2">
                                                                 <div className="flex items-center gap-2 text-gold font-bold text-sm uppercase tracking-widest">
-                                                                    <AlertCircle className="w-4 h-4" /> Advance (Rs. 1,000)
+                                                                    <AlertCircle className="w-4 h-4" /> Advance ({advanceText})
                                                                 </div>
                                                                 <p className="text-muted text-xs">
-                                                                    Send <strong className="text-white">Rs. 1,000</strong> to verify booking:
+                                                                    Send <strong className="text-white">{advanceText}</strong> to verify booking:
                                                                 </p>
                                                                 {formData.paymentMethod === 'EasyPaisa' && (
                                                                     <div className="text-base sm:text-lg font-black text-gold tracking-wide sm:tracking-widest font-mono bg-black/20 p-3 rounded-xl border border-white/5 block max-w-full dx-break">
-                                                                        {paymentConfig?.easypaisaNumber || 'Not configured — please choose Cash on Delivery'}
+                                                                        {paymentConfig?.easypaisaNumber || 'Not available. Please choose another method or call us.'}
                                                                     </div>
                                                                 )}
                                                                 {formData.paymentMethod === 'JazzCash' && (
                                                                     <div className="text-base sm:text-lg font-black text-gold tracking-wide sm:tracking-widest font-mono bg-black/20 p-3 rounded-xl border border-white/5 block max-w-full dx-break">
-                                                                        {paymentConfig?.jazzcashNumber || 'Not configured — please choose Cash on Delivery'}
+                                                                        {paymentConfig?.jazzcashNumber || 'Not available. Please choose another method or call us.'}
                                                                     </div>
                                                                 )}
                                                                 {formData.paymentMethod === 'Bank Transfer' && (
                                                                     <div className="text-base font-bold text-gold bg-black/20 p-3 rounded-xl border border-white/5 block max-w-full dx-break">
-                                                                        {paymentConfig?.bankName || 'HBL'} - {paymentConfig?.bankAccount || '1234...'}
+                                                                        {paymentConfig?.bankAccount ? `${paymentConfig.bankName} - ${paymentConfig.bankAccount} (${paymentConfig.accountTitle})` : 'Not available. Please choose another method or call us.'}
                                                                     </div>
                                                                 )}
                                                             </div>
@@ -378,6 +429,11 @@ const Reservations = () => {
                                                                 <button 
                                                                     type="button"
                                                                     onClick={() => {
+                                                                        const account = { EasyPaisa: 'easypaisaNumber', JazzCash: 'jazzcashNumber' }[formData.paymentMethod] || 'bankAccount';
+                                                                        if (!paymentConfig?.[account]) {
+                                                                            toast.error('This payment method is not available');
+                                                                            return;
+                                                                        }
                                                                         if (!paymentRef.trim()) {
                                                                             toast.error('Please enter payment reference');
                                                                             return;
@@ -392,6 +448,7 @@ const Reservations = () => {
                                                             </div>
                                                         </div>
                                                     </div>
+                                                    </>}
                                                 </div>
 
                                                 <div className="flex flex-col-reverse sm:flex-row gap-3 sm:gap-4 pt-4 dx-sticky-action sm:static bg-charcoal/95 sm:bg-transparent -mx-2 px-2 pt-3 sm:mx-0 sm:px-0 rounded-t-3xl sm:rounded-none sm:pb-0">
@@ -404,10 +461,10 @@ const Reservations = () => {
                                                     </button>
                                                     <button
                                                         type="submit"
-                                                        disabled={isBooking || !!phoneError || !hasPaid}
+                                                        disabled={isBooking || !!phoneError || advance === undefined || (advance !== 0 && !hasPaid)}
                                                         className="flex-1 min-h-[52px] bg-gold hover:bg-gold/90 text-charcoal font-black py-4 rounded-2xl flex items-center justify-center gap-2 shadow-[0_0_30px_rgba(212,175,55,0.2)] hover:shadow-[0_0_40px_rgba(212,175,55,0.4)] active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed text-xs tracking-widest uppercase"
                                                     >
-                                                        {isBooking ? <Loader2 className="w-5 h-5 animate-spin" /> : hasPaid ? 'Confirm Booking' : 'Complete Payment'}
+                                                        {isBooking ? <Loader2 className="w-5 h-5 animate-spin" /> : hasPaid || advance === 0 ? 'Confirm Booking' : 'Complete Payment'}
                                                     </button>
                                                 </div>
                                             </motion.div>
@@ -457,10 +514,10 @@ const Reservations = () => {
                                             {/* Date block */}
                                             <div className="w-14 h-14 bg-gradient-to-br from-gold/20 to-gold/5 border border-gold/10 rounded-2xl flex flex-col items-center justify-center shrink-0 shadow-inner">
                                                 <span className="text-gold font-black text-lg leading-none">
-                                                    {new Date(res.reservationDate).getDate()}
+                                                    {new Date(res.reservationDate).getUTCDate()}
                                                 </span>
                                                 <span className="text-gold/60 text-[10px] uppercase font-black tracking-widest mt-0.5">
-                                                    {new Date(res.reservationDate).toLocaleString('default', { month: 'short' })}
+                                                    {new Date(res.reservationDate).toLocaleString('default', { month: 'short', timeZone: 'UTC' })}
                                                 </span>
                                             </div>
 
@@ -478,12 +535,16 @@ const Reservations = () => {
                                                     <span className="flex items-center gap-1.5 bg-black/20 px-2.5 py-1 rounded-lg">
                                                         <Users className="w-3.5 h-3.5 text-gold" /> {res.numberOfGuests} Guests
                                                     </span>
+                                                    {res.tableNumber && <span className="bg-black/20 px-2.5 py-1 rounded-lg">Table {res.tableNumber}</span>}
                                                 </div>
                                             </div>
                                         </div>
 
                                         <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-center w-full sm:w-auto gap-3 shrink-0 pt-4 sm:pt-0 border-t border-white/5 sm:border-none">
-                                            {res.paymentStatus === 'Pending' ? (
+                                            {['Pending', 'Confirmed'].includes(res.status) && (!res.startsAt || new Date(res.startsAt) > new Date()) && (
+                                                <button type="button" disabled={cancelling === res._id} onClick={() => handleCancel(res)} className="dx-btn-ghost text-xs">Cancel booking</button>
+                                            )}
+                                            {!res.advanceAmount ? null : res.paymentStatus === 'Pending' ? (
                                                 <div className="flex items-center gap-1.5 text-[10px] text-amber-400 font-bold uppercase tracking-widest bg-amber-400/10 px-3 py-1.5 rounded-full border border-amber-400/20">
                                                     <AlertCircle className="w-3 h-3" /> Advance Pending
                                                 </div>
@@ -516,7 +577,7 @@ const Reservations = () => {
                             </div>
                             <h2 className="text-2xl sm:text-3xl font-serif font-black text-white mb-3">Booking Requested!</h2>
                             <p className="text-muted text-sm mb-8 leading-relaxed">
-                                Your reservation has been placed successfully. Please ensure your advance payment is completed.
+                                Your reservation has been placed successfully. The restaurant will confirm it soon.
                             </p>
 
                             <button

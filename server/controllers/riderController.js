@@ -1,22 +1,35 @@
 const asyncHandler = require('express-async-handler');
 const Order = require('../models/Order');
 const { emitEvent } = require('../services/socketService');
+const { transitionOrder, changeOrder, announceUpdate, sameId } = require('../services/orderService');
+const { recordCash } = require('../services/paymentRecordService');
+const { isCash } = require('../services/paymentRules');
+const { httpError } = require('../services/httpError');
+const { getSettings } = require('../services/settingsService');
+const { businessDate, dayStart } = require('../services/businessDay');
+const RiderSettlement = require('../models/RiderSettlement');
+const { setRider, addressForRider, failDelivery, cashHeldBy } = require('../services/riderService');
 const { 
     calculateDistance, 
     isPointNearRoute, 
     optimizeRouteSequence 
 } = require('../services/routeService');
 
+// Ready orders no rider has taken. Pickup and counter orders never leave by rider.
+const WAITING_FOR_RIDER = {
+    status: { $in: ['READY_FOR_DELIVERY', 'DISPATCHED'] },
+    rider: null,
+    orderType: { $ne: 'pickup' },
+    source: { $ne: 'counter' },
+};
+
 // @desc    Get all available orders for riders
 // @route   GET /api/rider/available
 // @access  Private/Rider
 const getAvailableOrders = asyncHandler(async (req, res) => {
     // Only show orders ready for delivery that aren't assigned to anyone yet
-    const orders = await Order.find({
-        status: { $in: ['READY_FOR_DELIVERY', 'DISPATCHED'] },
-        rider: { $exists: false }
-    })
-    .populate('user', 'firstName lastName email')
+    const orders = await Order.find(WAITING_FOR_RIDER)
+    .populate('user', 'firstName lastName')
     .sort({ createdAt: 1 });
 
     res.json(orders);
@@ -29,10 +42,7 @@ const getNearbyOrders = asyncHandler(async (req, res) => {
     const { lat, lng } = req.query; // Current rider location
     
     // 1. Get all ready orders
-    const readyOrders = await Order.find({
-        status: { $in: ['READY_FOR_DELIVERY', 'DISPATCHED'] },
-        rider: { $exists: false }
-    }).populate('user', 'firstName lastName email');
+    const readyOrders = await Order.find(WAITING_FOR_RIDER).populate('user', 'firstName lastName');
 
     // 2. Get rider's current active mission to check route
     const activeMission = await Order.findOne({
@@ -83,9 +93,9 @@ const getMyOrders = asyncHandler(async (req, res) => {
     
     const orders = await Order.find({
         rider: req.user._id,
-        status: { $in: ['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED', 'DELIVERED'] }
+        status: { $in: ['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED', 'DELIVERY_FAILED', 'DELIVERED'] }
     })
-    .populate('user', 'firstName lastName email')
+    .populate('user', 'firstName lastName')
     .sort({ deliveredAt: -1, sequenceNumber: 1, updatedAt: -1 });
 
     const ordersWithDistance = orders.map(order => {
@@ -95,6 +105,7 @@ const getMyOrders = asyncHandler(async (req, res) => {
         }
         return {
             ...order.toObject(),
+            shippingAddress: addressForRider(order.toObject()),
             distance: dist
         };
     });
@@ -102,64 +113,39 @@ const getMyOrders = asyncHandler(async (req, res) => {
     res.json(ordersWithDistance);
 });
 
+const ownOrder = (req) => (order) => {
+    if (!sameId(order.rider, req.user._id)) throw httpError(403, 'This order is not assigned to you');
+};
+
+const claim = (req, orderId, to, extra = {}) => transitionOrder(orderId, to, {
+    actor: req.user,
+    guard: (order) => {
+        if (order.rider && !sameId(order.rider, req.user._id)) {
+            throw httpError(409, 'Another rider has already taken this order');
+        }
+    },
+    prepare: (order) => {
+        setRider(order, req.user);
+        Object.assign(order, extra);
+    },
+});
+
 // @desc    Add order to current route (Batching)
 // @route   POST /api/rider/add-to-route/:orderId
 // @access  Private/Rider
 const addToRoute = asyncHandler(async (req, res) => {
     const { lat, lng } = req.body; // Rider's current location for optimization
-    const activeMissions = await Order.find({
-        rider: req.user._id,
-        status: { $in: ['ACCEPTED', 'PICKED_UP', 'ARRIVED'] }
-    });
+    const onRoute = { rider: req.user._id, status: { $in: ['ACCEPTED', 'PICKED_UP', 'ARRIVED'] } };
+    const activeMissions = await Order.find(onRoute);
+    if (activeMissions.length >= 6) throw httpError(400, 'Mission Capacity Reached (Max 6 orders)');
 
-    if (activeMissions.length >= 6) { // Increased capacity to 6 for "One trip should cover as many as possible"
-        res.status(400);
-        throw new Error('Mission Capacity Reached (Max 6 orders)');
-    }
-
-    // Assign to current route group or create new
     const routeGroupId = activeMissions[0]?.routeGroupId || `ROUTE-${Date.now()}`;
-
-    // Atomic claim: only succeeds while the order is still unassigned, so
-    // two riders cannot both take the same order.
-    const order = await Order.findOneAndUpdate(
-        {
-            _id: req.params.orderId,
-            status: { $in: ['READY_FOR_DELIVERY', 'DISPATCHED'] },
-            $or: [{ rider: { $exists: false } }, { rider: null }],
-        },
-        {
-            $set: {
-                rider: req.user._id,
-                status: 'ACCEPTED',
-                routeGroupId,
-                acceptedAt: Date.now(),
-            },
-            $push: { statusHistory: { status: 'ACCEPTED', timestamp: Date.now() } },
-        },
-        { new: true }
-    );
-    if (!order) {
-        res.status(400);
-        throw new Error('Order unavailable for batching');
-    }
-
-    // Re-optimize sequence for all orders in this route
-    const allRouteOrders = await Order.find({
-        rider: req.user._id,
-        status: { $in: ['ACCEPTED', 'PICKED_UP', 'ARRIVED'] }
-    });
+    const { order } = await claim(req, req.params.orderId, 'ACCEPTED', { routeGroupId });
 
     if (lat && lng) {
-        const optimized = optimizeRouteSequence({ lat, lng }, allRouteOrders);
-        
-        // Update sequence numbers in DB
-        await Promise.all(optimized.map((o, idx) => {
-            return Order.findByIdAndUpdate(o._id, { sequenceNumber: idx + 1 });
-        }));
+        const optimized = optimizeRouteSequence({ lat, lng }, await Order.find(onRoute));
+        await Promise.all(optimized.map((o, idx) => Order.updateOne({ _id: o._id }, { $set: { sequenceNumber: idx + 1 } })));
     }
-
-    emitEvent(null, 'orderUpdate', order);
     res.json(order);
 });
 
@@ -167,187 +153,65 @@ const addToRoute = asyncHandler(async (req, res) => {
 // @route   POST /api/rider/claim/:orderId
 // @access  Private/Rider
 const claimOrder = asyncHandler(async (req, res) => {
-    // Atomic claim: only succeeds while the order is still unassigned.
-    const updatedOrder = await Order.findOneAndUpdate(
-        {
-            _id: req.params.orderId,
-            status: { $in: ['READY_FOR_DELIVERY', 'DISPATCHED'] },
-            $or: [{ rider: { $exists: false } }, { rider: null }],
-        },
-        {
-            $set: {
-                rider: req.user._id,
-                riderName: `${req.user.firstName} ${req.user.lastName || ''}`,
-                riderPhone: req.user.phoneNumber || req.user.phone || '',
-                status: 'ASSIGNED',
-                assignedAt: Date.now(),
-            },
-            $push: { statusHistory: { status: 'ASSIGNED', timestamp: Date.now() } },
-        },
-        { new: true }
-    );
-    if (!updatedOrder) {
-        res.status(400);
-        throw new Error('Mission already assigned or not ready');
-    }
-    const order = updatedOrder;
-    
-    // Broadcast to relevant rooms
-    emitEvent(null, 'riderAssigned', updatedOrder);
-    emitEvent(order.user.toString(), 'riderAssigned', updatedOrder);
-    emitEvent('admin', 'orderUpdate', updatedOrder);
-    emitEvent(order.user.toString(), 'orderUpdate', updatedOrder);
+    const { order } = await claim(req, req.params.orderId, 'ASSIGNED');
+    res.json(order);
+});
 
-    res.json(updatedOrder);
+const riderStep = (to) => asyncHandler(async (req, res) => {
+    const { order } = await transitionOrder(req.params.orderId, to, { actor: req.user, guard: ownOrder(req) });
+    res.json(order);
 });
 
 // @desc    Rider accepts the assignment
-const acceptOrder = asyncHandler(async (req, res) => {
-    const order = await Order.findById(req.params.orderId);
-
-    if (!order || order.rider?.toString() !== req.user._id.toString()) {
-        res.status(403);
-        throw new Error('Unauthorized');
-    }
-
-    if (['DELIVERED', 'CANCELLED'].includes(order.status)) {
-        res.status(400);
-        throw new Error('Order is already completed or cancelled');
-    }
-    order.status = 'ACCEPTED';
-    order.acceptedAt = Date.now();
-    order.statusHistory.push({ status: 'ACCEPTED', timestamp: Date.now() });
-
-    const updatedOrder = await order.save();
-    emitEvent(null, 'orderUpdate', updatedOrder);
-    emitEvent(order.user.toString(), 'orderUpdate', updatedOrder);
-    res.json(updatedOrder);
-});
-
+const acceptOrder = riderStep('ACCEPTED');
 // @desc    Rider picks up order from restaurant
-const pickupOrder = asyncHandler(async (req, res) => {
-    const order = await Order.findById(req.params.orderId);
-
-    if (!order || order.rider?.toString() !== req.user._id.toString()) {
-        res.status(403);
-        throw new Error('Unauthorized');
-    }
-
-    if (['DELIVERED', 'CANCELLED'].includes(order.status)) {
-        res.status(400);
-        throw new Error('Order is already completed or cancelled');
-    }
-    order.status = 'PICKED_UP';
-    order.pickedUpAt = Date.now();
-    order.statusHistory.push({ status: 'PICKED_UP', timestamp: Date.now() });
-
-    const updatedOrder = await order.save();
-    
-    emitEvent(null, 'orderOutForDelivery', updatedOrder);
-    emitEvent(order.user.toString(), 'orderOutForDelivery', updatedOrder);
-    emitEvent('admin', 'orderUpdate', updatedOrder);
-    emitEvent(order.user.toString(), 'orderUpdate', updatedOrder);
-    
-    res.json(updatedOrder);
-});
-
+const pickupOrder = riderStep('PICKED_UP');
 // @desc    Rider reaches customer location
-const arrivedAtDestination = asyncHandler(async (req, res) => {
-    const order = await Order.findById(req.params.orderId);
-    if (!order) {
-        res.status(404);
-        throw new Error('Order not found');
-    }
-    if (order.rider?.toString() !== req.user._id.toString()) {
-        res.status(403);
-        throw new Error('Unauthorized');
-    }
-
-    if (['DELIVERED', 'CANCELLED'].includes(order.status)) {
-        res.status(400);
-        throw new Error('Order is already completed or cancelled');
-    }
-    order.status = 'ARRIVED';
-    order.arrivedAt = Date.now();
-    order.statusHistory.push({ status: 'ARRIVED', timestamp: Date.now() });
-
-    const updatedOrder = await order.save();
-    emitEvent(null, 'orderUpdate', updatedOrder);
-    emitEvent(order.user.toString(), 'orderUpdate', updatedOrder);
-    res.json(updatedOrder);
-});
+const arrivedAtDestination = riderStep('ARRIVED');
 
 // @desc    Rider confirms COD collection
 const collectCash = asyncHandler(async (req, res) => {
-    const order = await Order.findById(req.params.orderId);
-    if (!order) {
-        res.status(404);
-        throw new Error('Order not found');
-    }
-
-    if (order.rider?.toString() !== req.user._id.toString()) {
-        res.status(403);
-        throw new Error('Unauthorized collection attempt');
-    }
-    if (order.status === 'CANCELLED') {
-        res.status(400);
-        throw new Error('Order is cancelled');
-    }
-
-    order.codCollected = true;
-    order.isPaid = true;
-    order.paidAt = Date.now();
-    order.statusHistory.push({ status: 'CASH_COLLECTED', timestamp: Date.now() });
-
-    const updatedOrder = await order.save();
-    emitEvent(null, 'orderUpdate', updatedOrder);
-    emitEvent(order.user.toString(), 'orderUpdate', updatedOrder);
-    res.json(updatedOrder);
+    const { order } = await changeOrder(req.params.orderId, async (loaded) => {
+        ownOrder(req)(loaded);
+        if (loaded.isPaid && loaded.codCollected) return; // already recorded
+        if (!['PICKED_UP', 'ARRIVED'].includes(loaded.status)) {
+            throw httpError(409, 'Cash can be collected only while you are delivering the order');
+        }
+        await recordCash(loaded, { actor: req.user });
+        loaded.statusHistory.push({ status: 'CASH_COLLECTED', timestamp: new Date(), by: req.user._id, role: req.user.role });
+    });
+    announceUpdate(order);
+    res.json(order);
 });
 
 // @desc    Rider confirms delivery
 const confirmDelivery = asyncHandler(async (req, res) => {
-    const order = await Order.findById(req.params.orderId);
-    if (!order) {
-        res.status(404);
-        throw new Error('Order not found');
-    }
-    if (order.rider?.toString() !== req.user._id.toString()) {
-        res.status(403);
-        throw new Error('Unauthorized');
-    }
+    const { order } = await transitionOrder(req.params.orderId, 'DELIVERED', {
+        actor: req.user,
+        guard: ownOrder(req),
+        prepare: async (loaded) => {
+            if (loaded.isPaid || !isCash(loaded)) return;
+            if (!req.body.cashCollected) {
+                throw httpError(400, 'Cash collection confirmation required for COD');
+            }
+            await recordCash(loaded, { actor: req.user });
+        },
+    });
+    res.json({ ...order.toObject(), shippingAddress: addressForRider(order) });
+});
 
-    if (order.status === 'CANCELLED') {
-        res.status(400);
-        throw new Error('Order is cancelled');
-    }
+// @desc    The order could not be handed over
+// @route   POST /api/rider/failed/:orderId {reason, note}
+const reportFailure = asyncHandler(async (req, res) => {
+    res.json(await failDelivery(req.params.orderId, req.body, { actor: req.user, guard: ownOrder(req) }));
+});
 
-    const { cashCollected } = req.body;
-
-    const isCOD = order.paymentMethod?.toLowerCase() === 'cod';
-    if (isCOD && !cashCollected && !order.codCollected) {
-        res.status(400);
-        throw new Error('Cash collection confirmation required for COD');
-    }
-
-    order.status = 'DELIVERED';
-    order.deliveredAt = Date.now();
-    order.statusHistory.push({ status: 'DELIVERED', timestamp: Date.now() });
-
-    if (order.paymentMethod === 'cod') {
-        order.isPaid = true;
-        order.paidAt = Date.now();
-        order.codCollected = true;
-    }
-
-    const updatedOrder = await order.save();
-    
-    emitEvent(null, 'orderDelivered', updatedOrder);
-    emitEvent(order.user.toString(), 'orderDelivered', updatedOrder);
-    emitEvent(order.user.toString(), 'orderUpdate', updatedOrder);
-    emitEvent('admin', 'orderUpdate', updatedOrder);
-    
-    res.json(updatedOrder);
+// @desc    Cash I hold, and what I handed in before
+// @route   GET /api/rider/cash
+const getMyCash = asyncHandler(async (req, res) => {
+    const settlements = await RiderSettlement.find({ rider: req.user._id }).sort({ createdAt: -1 }).limit(20)
+        .populate('receivedBy', 'firstName lastName').select('-shift -approvalNote').lean();
+    res.json({ ...(await cashHeldBy(req.user._id)), settlements });
 });
 
 // @desc    Update rider live location
@@ -366,16 +230,12 @@ const updateRiderLocation = asyncHandler(async (req, res) => {
     if (orderId) {
         const order = await Order.findById(orderId);
         if (order && order.rider?.toString() === req.user._id.toString()) {
-            order.riderLocation = {
-                lat,
-                lng,
-                updatedAt: Date.now()
-            };
-            await order.save();
+            // Only this field, so a status change at the same moment is not undone.
+            await Order.updateOne({ _id: orderId }, { $set: { riderLocation: { lat, lng, updatedAt: new Date() } } });
             
             // Broadcast location to customer and admin
             const payload = { orderId, lat, lng, updatedAt: Date.now() };
-            emitEvent(order.user.toString(), 'riderLocationUpdated', payload);
+            if (order.user) emitEvent(order.user.toString(), 'riderLocationUpdated', payload);
             emitEvent('admin', 'riderLocationUpdated', payload);
         }
     }
@@ -385,8 +245,8 @@ const updateRiderLocation = asyncHandler(async (req, res) => {
 
 // @desc    Get rider performance stats
 const getRiderStats = asyncHandler(async (req, res) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const settings = await getSettings();
+    const today = dayStart(businessDate(new Date(), settings), settings);
 
     const completedToday = await Order.countDocuments({
         rider: req.user._id,
@@ -422,6 +282,8 @@ module.exports = {
     arrivedAtDestination,
     confirmDelivery,
     collectCash,
+    reportFailure,
+    getMyCash,
     getRiderStats,
     updateRiderLocation
 };

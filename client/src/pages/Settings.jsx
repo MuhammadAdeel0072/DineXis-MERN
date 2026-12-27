@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import { User, Camera, X, AlertTriangle, Shield, Zap, Wallet, Loader2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import apiClient from '../services/apiClient';
@@ -60,8 +60,10 @@ const Settings = () => {
     const { user, loading: isLoading, logout, updateProfile, refreshProfile } = useAuth();
     const navigate = useNavigate();
 
-    const [firstName, setFirstName] = useState('');
-    const [lastName, setLastName] = useState('');
+    const [typedFirstName, setFirstName] = useState(null); // null: not typed yet
+    const firstName = typedFirstName ?? user?.firstName ?? '';
+    const [typedLastName, setLastName] = useState(null); // null: not typed yet
+    const lastName = typedLastName ?? user?.lastName ?? '';
     const [nameError, setNameError] = useState('');
     const [isSavingName, setIsSavingName] = useState(false);
     const [showSignOutModal, setShowSignOutModal] = useState(false);
@@ -82,16 +84,6 @@ const Settings = () => {
     const [isToppingUp, setIsToppingUp] = useState(false);
 
     const fileInputRef = useRef(null);
-
-    // The profile loads asynchronously; seed the form once it arrives
-    // (previously the fields stayed empty and saving could blank the name).
-    useEffect(() => {
-        if (user) {
-            setFirstName(user.firstName || '');
-            setLastName(user.lastName || '');
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user?._id]);
 
     if (isLoading) {
         return (
@@ -193,7 +185,9 @@ const Settings = () => {
         setPasswordError('');
         setIsChangingPassword(true);
         try {
-            await apiClient.post('/auth/change-password', { currentPassword, newPassword });
+            const { data } = await apiClient.post('/auth/change-password', { currentPassword, newPassword });
+            // Other sessions were signed out; keep this one with its new token.
+            if (data?.token) localStorage.setItem('dinexis_token', data.token);
             toast.success('Password updated');
             setCurrentPassword('');
             setNewPassword('');
@@ -451,7 +445,7 @@ const Settings = () => {
                 </div>
                 <h2 id="settings-delete-title" className="text-3xl font-serif font-black text-white mb-3">Delete account?</h2>
                 <p className="dx-help mb-6">
-                    This permanently deletes your account and cannot be undone.
+                    This deletes your profile, addresses and notifications, with any points and wallet balance, and cannot be undone. The restaurant keeps its records of past orders and bookings, without your name. An open order, booking or meal plan has to be finished or cancelled first.
                     Your order history and meal plans will no longer be available.
                 </p>
                 {deleteError && <div role="alert" className="dx-alert-error mb-5 text-left"><p>{deleteError}</p></div>}
