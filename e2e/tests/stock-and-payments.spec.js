@@ -53,6 +53,8 @@ test.describe('Payments', () => {
     await manager.getByRole('group', { name: 'Show' }).getByRole('button', { name: /refund|all/i }).last().click();
     await manager.getByRole('button', { name: 'Refund', exact: true }).first().click();
     const dialog = manager.getByRole('dialog');
+    await expect(dialog.getByLabel('Amount (Rs.)')).toHaveValue('500'); // everything, unless a part is chosen
+    await dialog.getByRole('button', { name: 'A part' }).click();
     await dialog.getByLabel('Amount (Rs.)').fill('900'); // more than was paid
     await dialog.getByLabel('Reason').fill('Order cancelled');
     await dialog.locator('button[type=submit]').click();
