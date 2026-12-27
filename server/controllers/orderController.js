@@ -115,10 +115,10 @@ const getOrderReceipt = asyncHandler(async (req, res) => {
 
   const ownerId = order?.user?._id?.toString();
   if (order && (ownerId === req.user._id.toString() || mayDo(req, 'orders.view'))) {
-    const payments = await Payment.find({ order: order._id, live: true, paidAt: { $exists: true } }).sort({ part: 1 }).select('method amount').lean();
+    const payments = await Payment.find({ order: order._id, live: true, paidAt: { $exists: true } }).sort({ part: 1 }).select('method amount tendered change').lean();
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename=receipt-${order.orderNumber}.pdf`);
-    generateReceipt(order, res, payments);
+    generateReceipt(order, res, payments, await getSettings(), { size: req.query.size });
   } else {
     res.status(404);
     throw new Error('Order not found');
