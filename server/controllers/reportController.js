@@ -9,7 +9,8 @@ const { expenseFigures } = require('../services/expenseService');
 const { startOf, endOf, rangeOf } = require('../services/dayService');
 const { round } = require('../services/money');
 const { getSettings } = require('../services/settingsService');
-const { businessDate, attendanceDay } = require('../services/businessDay');
+const { businessDate } = require('../services/businessDay');
+const { workBetween } = require('../services/workTime');
 const { httpError } = require('../services/httpError');
 
 const FINANCE_NOTE = 'This is sales less recorded expenses, not profit. Salaries, food costs and other bills count only if they were entered as expenses.';
@@ -81,16 +82,12 @@ const staffReport = async (range) => {
   const staffList = await User.find({ role: { $in: ['chef', 'rider'] } }).select('firstName lastName email role').lean();
   const orders = await Order.find({ ...inRange('createdAt', range), status: { $ne: 'CANCELLED' } }).select('chef rider totalPrice').lean();
   const records = await Staff.find({ email: { $in: staffList.map((s) => s.email) } }).lean();
+  const work = await workBetween(records, range?.from || '2000-01-01', range?.to || businessDate(new Date(), await getSettings()));
   return staffList.map((member) => {
     const id = String(member._id);
     const handled = orders.filter((o) => String(o.rider) === id || String(o.chef) === id);
-    const attendance = { Present: 0, Absent: 0, Late: 0, total: 0 };
-    for (const { date, status } of records.find((s) => s.email === member.email)?.attendance || []) {
-      const day = attendanceDay(date);
-      if ((range?.from && day < range.from) || (range?.to && day > range.to)) continue;
-      attendance[status] += 1;
-      attendance.total += 1;
-    }
+    const { days = 0, absences = 0, late = 0 } = work.find((w) => w.staff.email === member.email)?.totals || {};
+    const attendance = { Present: days - late, Absent: absences, Late: late, total: days + absences };
     return {
       id: member._id,
       name: `${member.firstName || ''} ${member.lastName || ''}`.trim(),

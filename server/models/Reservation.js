@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
+const { byBranch } = require('../services/branchScope');
 
 const reservationSchema = new mongoose.Schema({
+    branch: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' }, // none: the main branch
     user: {
         type: mongoose.Schema.Types.ObjectId,
         required: function () { return this.source !== 'staff'; }, // booked by phone: no account
@@ -86,5 +88,7 @@ reservationSchema.pre('deleteOne', { document: true, query: false }, refuse);
 reservationSchema.pre('bulkWrite', async (operations) => {
     if (operations.some((op) => op.deleteOne || op.deleteMany || op.replaceOne)) await refuse();
 });
+
+byBranch(reservationSchema);
 
 module.exports = mongoose.model('Reservation', reservationSchema);

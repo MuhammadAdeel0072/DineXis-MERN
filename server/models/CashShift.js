@@ -1,7 +1,9 @@
 const mongoose = require('mongoose');
+const { byBranch } = require('../services/branchScope');
 
 // One person's cash drawer, from opening float to final count.
 const cashShiftSchema = new mongoose.Schema({
+    branch: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' }, // none: the main branch
     cashier: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     // review: closed with a difference that nobody has approved yet.
     status: { type: String, enum: ['open', 'review', 'closed'], default: 'open' },
@@ -36,5 +38,7 @@ const cashShiftSchema = new mongoose.Schema({
 
 cashShiftSchema.index({ cashier: 1 }, { unique: true, partialFilterExpression: { status: 'open' } });
 cashShiftSchema.index({ openedAt: -1 });
+
+byBranch(cashShiftSchema);
 
 module.exports = mongoose.model('CashShift', cashShiftSchema);

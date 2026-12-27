@@ -13,9 +13,10 @@ if (!process.env.VERCEL) {
 let connectionPromise = null;
 
 // Rules the database no longer keeps: one payment per order, before bills could
-// be split, and one stock movement per dish, before tables ordered in rounds.
+// be split, one stock movement per dish, before tables ordered in rounds, and
+// one table of each number, before there were branches.
 // Mongoose adds the new indexes but never removes an old one.
-const OLD_INDEXES = [['payments', 'order_1'], ['stockmovements', 'order_1_product_1_type_1']];
+const OLD_INDEXES = [['payments', 'order_1'], ['stockmovements', 'order_1_product_1_type_1'], ['diningtables', 'key_1']];
 const dropOldIndexes = async (connection) => {
     for (const [collection, index] of OLD_INDEXES) {
         try {

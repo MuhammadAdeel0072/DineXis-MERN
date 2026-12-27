@@ -9,6 +9,7 @@ const { httpError } = require('./httpError');
 const { assertPaidBefore } = require('./paymentRules');
 const { takeStock, releaseStock, announceStock } = require('./inventoryService');
 const { noteStatus, sendNotices } = require('./notificationService');
+const { awardPoints } = require('./LoyaltyService');
 const { isDelivery, canMove, canReassign, statusText, NOT_STARTED } = require('./orderRules');
 
 const sameId = (a, b) => Boolean(a && b) && String(a) === String(b);
@@ -113,6 +114,7 @@ const ON_ENTER = {
   ARRIVED: (order, now) => { order.arrivedAt = now; },
   DELIVERED: async (order, now) => {
     order.deliveredAt = now;
+    await awardPoints(order);
     // The guests who had booked have left, once their last bill is finished.
     if (order.reservation && !await Order.exists({ reservation: order.reservation, _id: { $ne: order._id }, status: { $nin: ['DELIVERED', 'CANCELLED'] } })) {
       await Reservation.updateOne({ _id: order.reservation, status: 'Seated' }, { $set: { status: 'Completed' }, $push: { history: { status: 'Completed', at: now, note: 'The bill was finished' } } });

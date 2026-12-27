@@ -9,6 +9,15 @@ const { mayDo } = require('../middleware/authMiddleware');
 const { runInTransaction } = require('../services/transaction');
 const { recordAudit } = require('../services/auditService');
 const { httpError } = require('../services/httpError');
+const { inBranch, currentBranch } = require('../services/branchScope');
+const { readBranch, hasBranches } = require('../services/branchService');
+
+// Staff book for their own branch; guests and the owner say which one.
+const atBranch = async (branchId, work) => {
+  if (currentBranch() !== undefined) return work();
+  if (!branchId && await hasBranches()) throw httpError(400, 'Choose a branch');
+  return inBranch(await readBranch(branchId), work);
+};
 
 const announce = (reservation) => {
   emitEvent(null, 'reservationUpdated', reservation);
@@ -23,15 +32,15 @@ const DESK_DAYS = 365;
 // @route   GET /api/reservations/availability?date&time&guests
 // @access  Private
 const getAvailability = asyncHandler(async (req, res) => {
-  const { date, time, guests } = req.query;
-  res.json(await reservations.availability({ date, time, guests: Number(guests), daysAhead: mayDo(req, 'reservations.manage') ? DESK_DAYS : ONLINE_DAYS }));
+  const { date, time, guests, branchId } = req.query;
+  res.json(await atBranch(branchId, () => reservations.availability({ date, time, guests: Number(guests), daysAhead: mayDo(req, 'reservations.manage') ? DESK_DAYS : ONLINE_DAYS })));
 });
 
 // @desc    Create a reservation
 // @route   POST /api/reservations
 // @access  Private
 const createReservation = asyncHandler(async (req, res) => {
-  const { reservation, created } = await reservations.createReservation(req.body, req.user, { by: 'online', daysAhead: ONLINE_DAYS });
+  const { reservation, created } = await atBranch(req.body.branchId, () => reservations.createReservation(req.body, req.user, { by: 'online', daysAhead: ONLINE_DAYS }));
   if (created) announce(reservation);
   res.status(created ? 201 : 200).json(reservation);
 });
@@ -40,7 +49,7 @@ const createReservation = asyncHandler(async (req, res) => {
 // @route   POST /api/reservations/desk
 // @access  Private: managers and cashiers
 const createAtDesk = asyncHandler(async (req, res) => {
-  const { reservation, created } = await reservations.createReservation(req.body, req.user, { by: 'staff', daysAhead: DESK_DAYS });
+  const { reservation, created } = await atBranch(req.body.branchId, () => reservations.createReservation(req.body, req.user, { by: 'staff', daysAhead: DESK_DAYS }));
   if (created) announce(reservation);
   res.status(created ? 201 : 200).json(reservation);
 });

@@ -6,10 +6,10 @@ const Payment = require('../models/Payment');
 const Review = require('../models/Review');
 const { generateReceipt } = require('../services/pdfService');
 const { calculateETA } = require('../services/ETAService');
-const { awardPoints } = require('../services/LoyaltyService');
 const { priceOrderItems, computeOrderTotals } = require('../services/pricingService');
 const { getSettings } = require('../services/settingsService');
 const { checkDelivery } = require('../services/zoneService');
+const { branchForOrder } = require('../services/branchService');
 const { readPaymentMethod, isCash, paymentKind } = require('../services/paymentRules');
 const { priceOptions } = require('../services/menuRules');
 const { assertMethodAvailable } = require('../services/paymentConfigService');
@@ -62,7 +62,7 @@ const readAddress = (address, user, delivery, area) => {
 
 // What a basket costs, from our own menu, taxes and delivery zones. `problem`
 // is why it cannot be ordered like this yet.
-const priceBasket = async ({ orderItems, orderType: type, paymentMethod: method, area }) => {
+const priceBasket = async ({ orderItems, orderType: type, paymentMethod: method, area, branchId }) => {
   validateItems(orderItems);
   const settings = await getSettings();
   const orderType = readOrderType(type, settings);
@@ -70,12 +70,14 @@ const priceBasket = async ({ orderItems, orderType: type, paymentMethod: method,
   const { items, itemsPrice } = await priceOrderItems(orderItems);
   const delivery = orderType === 'delivery';
   const place = delivery ? await checkDelivery(area, itemsPrice, settings) : { settings };
+  const { branch, problem } = await branchForOrder({ delivery, zone: place.zone, branchId });
+  Object.assign(place, { branch, problem: place.problem || problem });
   const totals = computeOrderTotals(itemsPrice, place.settings || settings, delivery, paymentKind({ paymentMethod }));
   return { items, totals, place, orderType, delivery, paymentMethod };
 };
 
 // @desc    What this basket costs now. The order is charged the same way.
-// @route   POST /api/orders/quote {orderItems, orderType, area, paymentMethod}
+// @route   POST /api/orders/quote {orderItems, orderType, area, branchId, paymentMethod}
 // @access  Private
 const quoteOrder = asyncHandler(async (req, res) => {
   const { items, totals, place } = await priceBasket(req.body);
@@ -111,6 +113,7 @@ const addOrderItems = asyncHandler(async (req, res) => {
   const { order, created } = await createOrder({
     orderItems: items,
     user: req.user._id,
+    ...(place.branch && { branch: place.branch }),
     orderType,
     specialInstructions: cleanText(specialInstructions, 500),
     shippingAddress: readAddress(shippingAddress, req.user, delivery, place.area),
@@ -131,7 +134,6 @@ const addOrderItems = asyncHandler(async (req, res) => {
 
   calculateETA(order._id).catch((err) => console.error('ETA Calculation Failure:', err));
   try {
-    await awardPoints(req.user._id, totals.totalPrice);
     announceNewOrder(order);
     await Cart.findOneAndDelete({ user: req.user._id });
   } catch (error) {
@@ -203,6 +205,7 @@ const getOrderById = asyncHandler(async (req, res) => {
       paymentNote: order.paymentNote,
       refundedAmount: order.refundedAmount,
       orderType: isDelivery(order) ? 'delivery' : order.orderType,
+      branch: order.branch,
       specialInstructions: order.specialInstructions,
       cancelReason: order.cancelReason,
       createdAt: order.createdAt
@@ -260,9 +263,6 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
   });
 
   if (changed) {
-    if (status === 'DELIVERED') {
-      if (order.user) awardPoints(order.user, order.totalPrice).catch((err) => console.error('Loyalty Award Failure:', err));
-    }
     if (!['DELIVERED', 'CANCELLED'].includes(status)) {
       calculateETA(order._id).catch((err) => console.error('ETA Recalculation Failure:', err));
     }

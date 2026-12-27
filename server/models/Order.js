@@ -1,10 +1,12 @@
 const mongoose = require('mongoose');
+const { byBranch } = require('../services/branchScope');
 const { ORDER_STATUSES, FAILURE_REASONS } = require('../services/orderRules');
 
 // Someone collecting an order, or a walk-in guest, has no delivery address.
 const isForDelivery = function () { return this.orderType === 'delivery'; };
 
 const orderSchema = new mongoose.Schema({
+    branch: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' }, // none: the main branch
     user: {
         type: mongoose.Schema.Types.ObjectId,
         required: function () { return this.source !== 'counter'; }, // walk-in guests have no account
@@ -190,8 +192,11 @@ const orderSchema = new mongoose.Schema({
 orderSchema.index({ status: 1 });
 orderSchema.index({ user: 1 });
 orderSchema.index({ createdAt: -1 });
+orderSchema.index({ branch: 1, createdAt: -1 });
 orderSchema.index({ table: 1, status: 1 });
 orderSchema.index({ 'rounds.key': 1 }, { sparse: true });
 orderSchema.index({ isPaid: 1, paymentStatus: 1, paidAt: 1 });
+
+byBranch(orderSchema);
 
 module.exports = mongoose.model('Order', orderSchema);

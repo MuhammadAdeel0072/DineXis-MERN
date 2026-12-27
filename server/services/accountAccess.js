@@ -5,8 +5,7 @@ const Staff = require('../models/Staff');
 const AccessLock = require('../models/AccessLock');
 const { runInTransaction } = require('./transaction');
 
-// Waiter is a staff record without a login.
-const LOGIN_ROLES = ['chef', 'rider', 'cashier', 'manager', 'admin'];
+const LOGIN_ROLES = ['chef', 'rider', 'waiter', 'cashier', 'manager', 'admin'];
 const loginRoleFor = (staffRole) => {
   const role = typeof staffRole === 'string' ? staffRole.toLowerCase() : '';
   return LOGIN_ROLES.includes(role) ? role : null;
@@ -18,7 +17,7 @@ const findStaffRecord = async (email) => {
   const [record] = await Staff.aggregate([
     { $match: { email: String(email).toLowerCase() } },
     { $limit: 1 },
-    { $project: { role: 1, status: 1, isDeleted: 1 } },
+    { $project: { role: 1, status: 1, isDeleted: 1, branch: 1 } },
   ]);
   return record || null;
 };
@@ -26,7 +25,8 @@ const findStaffRecord = async (email) => {
 /**
  * allowed: may authenticate at all. onLeave: may authenticate, but must not
  * perform operational work. The staff record is read each time, so a status
- * change or removal applies to the very next request.
+ * change or removal applies to the very next request. `branch`: where they
+ * work (null: the main branch); an owner works everywhere and has none.
  */
 const resolveAccess = async (user) => {
   if (!user || user.isActive === false || user.isOnboarded === false) {
@@ -37,7 +37,9 @@ const resolveAccess = async (user) => {
   if (record && (record.isDeleted || record.status === 'Inactive')) {
     return { allowed: false, onLeave: false };
   }
-  return { allowed: true, onLeave: Boolean(record && record.status === 'On Leave') };
+  return {
+    allowed: true, onLeave: Boolean(record && record.status === 'On Leave'), ...(user.role !== 'admin' && { branch: record?.branch || null }),
+  };
 };
 
 // Tokens issued before tokenVersion existed carry no version and count as 0.

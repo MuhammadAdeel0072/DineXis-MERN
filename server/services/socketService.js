@@ -3,6 +3,7 @@ const socketIO = require('socket.io');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { resolveAccess, isTokenCurrent } = require('./accountAccess');
+const { can } = require('./permissions');
 
 let io;
 
@@ -30,6 +31,14 @@ const forRiders = (data) => {
   return { _id, orderNumber, status, rider: rider?._id || rider, statusHistory: statusHistory?.map((h) => ({ status: h.status, role: h.role })) };
 };
 
+// Staff also join a room for their branch. What belongs to one branch is not
+// sent to the others; an owner is in none of these rooms and hears it all.
+const placeOf = (branch) => `at:${branch || 'main'}`;
+const elsewhere = (data) => {
+  if (!data?.orderNumber && !data?.reservationDate) return [];
+  return [...io.sockets.adapter.rooms.keys()].filter((room) => room.startsWith('at:') && room !== placeOf(data.branch));
+};
+
 // Authenticate the handshake with the same JWT the frontends send to the
 // REST API. Clients should connect with:
 //   io(SOCKET_URL, { auth: (cb) => cb({ token: localStorage.getItem('dinexis_token') }) })
@@ -53,13 +62,15 @@ const authenticateSocket = async (socket, next) => {
   }
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id).select('email role isActive isOnboarded tokenVersion').lean();
+    const user = await User.findById(decoded.id).select('email role isActive isOnboarded tokenVersion permissionChanges').lean();
     const access = await resolveAccess(user);
     if (!access.allowed || !isTokenCurrent(decoded, user)) {
       return next(new Error('Not authorized'));
     }
     // On leave: personal events only, no staff rooms or staff actions.
-    socket.data.user = { id: user._id.toString(), role: access.onLeave ? null : user.role };
+    socket.data.user = {
+      id: user._id.toString(), role: access.onLeave ? null : user.role, seesOrders: can(user, 'orders.view'), at: access.branch === undefined ? null : placeOf(access.branch),
+    };
     return next();
   } catch (error) {
     return next(new Error('Not authorized, token failed'));
@@ -91,7 +102,8 @@ const init = (server) => {
       socket.join(user.id);
       if (role === 'admin') { socket.join('admin'); socket.join('kitchen'); }
       // Managers and cashiers get order updates, not staff or salary ones.
-      if (role === 'manager' || role === 'cashier') socket.join('counter');
+      if (['manager', 'cashier', 'waiter'].includes(role) && user.seesOrders) socket.join('counter');
+      if (role && user.at) socket.join(user.at);
       if (role === 'chef') socket.join('kitchen');
       if (role === 'rider') socket.join('rider');
     }
@@ -164,13 +176,15 @@ const emitEvent = (room, event, data) => {
   if (!io) return;
   try {
     if (room) {
-      io.to(room).emit(event, room === 'kitchen' ? forKitchen(data) : data);
+      const staffRoom = [...FULL_ROOMS, 'kitchen', 'rider'].includes(room);
+      io.to(room).except(staffRoom ? elsewhere(data) : []).emit(event, room === 'kitchen' ? forKitchen(data) : data);
     } else if (PUBLIC_EVENTS.has(event)) {
       io.emit(event, data);
     } else {
-      io.to(FULL_ROOMS).emit(event, data);
-      io.to('kitchen').except(FULL_ROOMS).emit(event, forKitchen(data));
-      io.to('rider').except([...FULL_ROOMS, 'kitchen']).emit(event, forRiders(data));
+      const others = elsewhere(data);
+      io.to(FULL_ROOMS).except(others).emit(event, data);
+      io.to('kitchen').except([...FULL_ROOMS, ...others]).emit(event, forKitchen(data));
+      io.to('rider').except([...FULL_ROOMS, 'kitchen', ...others]).emit(event, forRiders(data));
     }
   } catch (error) {
     // Events are sent after a change is saved. A failed one must not make the

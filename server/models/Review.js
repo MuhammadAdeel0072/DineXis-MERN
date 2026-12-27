@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
+const { byBranch } = require('../services/branchScope');
 
 const reviewSchema = new mongoose.Schema({
+    branch: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' }, // none: the main branch
     user: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
@@ -32,5 +34,7 @@ const reviewSchema = new mongoose.Schema({
 }, {
     timestamps: true
 });
+
+byBranch(reviewSchema);
 
 module.exports = mongoose.model('Review', reviewSchema);

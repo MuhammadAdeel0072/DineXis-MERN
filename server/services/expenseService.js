@@ -42,7 +42,8 @@ const dateFor = async (wanted, { now, settings, paidFrom }) => {
   return { date: start, day: wanted };
 };
 
-const recordExpense = async (fields, { actor, requestId, day }) => {
+/** `within(draft)` may check or add something in the same transaction. */
+const recordExpense = async (fields, { actor, requestId, day, within }) => {
   assertMayRecord(fields, actor);
   const requestKey = requestId ? `${actor._id}:${requestId}` : undefined;
   const existing = () => (requestKey ? Expense.findOne({ requestKey }) : null);
@@ -53,6 +54,7 @@ const recordExpense = async (fields, { actor, requestId, day }) => {
       const now = await moneyTime();
       const when = await dateFor(day, { now, settings: await getSettings(), paidFrom: fields.paidFrom });
       const draft = new Expense({ ...fields, ...when, addedBy: actor._id, requestKey });
+      if (within) await within(draft);
       if (fields.paidFrom === 'drawer') {
         const shift = await useOwnShift(actor);
         shift.movements.push({
@@ -60,6 +62,7 @@ const recordExpense = async (fields, { actor, requestId, day }) => {
         });
         await shift.save();
         draft.shift = shift._id;
+        draft.branch = shift.branch;
       }
       await draft.save();
       await recordAudit(actor, auditAction(draft, 'expense.recorded'), `Recorded an expense of Rs ${draft.amount}: ${draft.title}`, {
@@ -94,6 +97,10 @@ const voidExpense = (id, { actor, reason, cashReturned }) => runInTransaction(as
   const expense = mongoose.isValidObjectId(id) && await Expense.findOne({ $and: [{ _id: id }, visibleTo(actor)] });
   if (!expense) throw httpError(404, 'Expense not found');
   if (expense.voidedAt) throw httpError(409, 'This expense was already cancelled');
+  // Loaded late: pay is recorded through this service.
+  if (expense.payKind === 'advance' && await require('./payrollService').advanceOwed(expense.payFor) < expense.amount) {
+    throw httpError(409, 'This advance was already held back from a pay slip. Reopen that slip first.');
+  }
   await returnCash(expense, { actor, now, cashReturned });
   const locked = await DayClose.exists({ start: { $lte: expense.date }, end: { $gt: expense.date } });
   Object.assign(expense, { voidedAt: now, voidCountsAt: locked ? now : expense.date, voidedBy: actor._id, voidReason: reason });

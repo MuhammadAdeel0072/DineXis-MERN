@@ -21,6 +21,7 @@ const { paymentsInQueue, queueTotals } = require('./paymentQueueService');
 const { ORDER_QUEUES, TRANSFERS } = require('./paymentRules');
 const { httpError } = require('./httpError');
 const { round } = require('./money');
+const { isOnePart } = require('./branchService');
 
 // Nothing here runs queries in parallel, so all of it can run in a transaction.
 
@@ -182,6 +183,11 @@ const stillMatches = async (closing) => {
 
 const closingFor = (closing, user) => ({ ...closing, status: 'closed', figures: forViewer(closing.figures, user) });
 
+// A day is closed, and accounts are matched, for all branches together.
+const needWhole = async () => {
+  if (await isOnePart()) throw httpError(403, 'This is done for all branches together, by the owner');
+};
+
 const viewDay = async (wanted, user) => {
   const settings = await getSettings();
   const now = new Date();
@@ -189,6 +195,12 @@ const viewDay = async (wanted, user) => {
   const openDay = await openDayAt(now, settings);
   const day = wanted === 'today' ? today : wanted;
   dayStart(day, settings);
+  if (await isOnePart()) {
+    const range = await rangeOf(day, day, settings);
+    const figures = await dayFigures(range);
+    const checks = (await findChecks(day, range, figures, [], user)).filter((c) => !['accounts_unmatched', 'account_differences'].includes(c.key));
+    return { day, today, openDay, notClosed: [], onePart: true, start: range.start, end: range.end, matches: [], checks, figures: forViewer(figures, user), closing: null };
+  }
   const shared = { day, today, openDay, notClosed: await daysNotClosed(today) };
   const matches = await currentMatches(day);
   const closing = await DayClose.findOne({ day }).lean();
@@ -212,6 +224,7 @@ const viewDay = async (wanted, user) => {
 // --- Matching a wallet or bank statement ---
 
 const matchAccount = ({ day, account, moneyIn, moneyOut, reason }, actor) => runInTransaction(async () => {
+  await needWhole();
   const now = await moneyTime();
   const settings = await getSettings();
   dayStart(day, settings);
@@ -238,6 +251,7 @@ const matchAccount = ({ day, account, moneyIn, moneyOut, reason }, actor) => run
 });
 
 const approveMatch = (id, { actor, note }) => runInTransaction(async () => {
+  await needWhole();
   const match = mongoose.isValidObjectId(id) && await AccountMatch.findById(id);
   if (!match) throw httpError(404, 'Not found');
   if (match.status !== 'review') throw httpError(409, 'This does not need approval');
@@ -255,6 +269,7 @@ const approveMatch = (id, { actor, note }) => runInTransaction(async () => {
 /** Lock a day. `reasons` explains each thing left open: { rider_cash: '...' }. */
 const closeDay = async (day, { actor, reasons, note }) => {
   const closing = await runInTransaction(async () => {
+    await needWhole();
     const now = await moneyTime();
     const settings = await getSettings();
     dayStart(day, settings);
@@ -281,6 +296,7 @@ const closeDay = async (day, { actor, reasons, note }) => {
 };
 
 const listClosings = async ({ page, limit }) => {
+  await needWhole();
   const total = await DayClose.countDocuments();
   const found = await DayClose.find().sort({ day: -1 }).skip((page - 1) * limit).limit(limit).lean();
   return {
@@ -302,6 +318,6 @@ const trend = async (days) => {
   }));
 };
 
-const getClosing = (day) => DayClose.findOne({ day }).lean();
+const getClosing = async (day) => { await needWhole(); return DayClose.findOne({ day }).lean(); };
 
 module.exports = { viewDay, matchAccount, approveMatch, closeDay, closingFor, listClosings, getClosing, trend, forViewer };

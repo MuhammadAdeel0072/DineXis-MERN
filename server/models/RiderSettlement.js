@@ -1,8 +1,10 @@
 const mongoose = require('mongoose');
+const { byBranch } = require('../services/branchScope');
 
 // A rider hands in the cash of finished deliveries. It goes into the open
 // drawer of the person receiving it. Payments point here once handed in.
 const riderSettlementSchema = new mongoose.Schema({
+    branch: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' }, // none: the main branch
     rider: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     receivedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     shift: { type: mongoose.Schema.Types.ObjectId, ref: 'CashShift', required: true },
@@ -23,5 +25,7 @@ const riderSettlementSchema = new mongoose.Schema({
 riderSettlementSchema.index({ createdAt: -1 });
 riderSettlementSchema.index({ rider: 1, createdAt: -1 });
 riderSettlementSchema.index({ shift: 1 });
+
+byBranch(riderSettlementSchema);
 
 module.exports = mongoose.model('RiderSettlement', riderSettlementSchema);

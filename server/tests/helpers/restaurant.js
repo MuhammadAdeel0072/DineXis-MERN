@@ -18,7 +18,13 @@ const person = async (role, name = role) => {
 };
 person.count = 0;
 
-const as = (who, method, url, body) => app.request(method, url, { token: who?.token, body });
+const as = (who, method, url, body) => app.request(method, url, { token: who?.token, body, ...(who?.branch && { headers: { 'x-branch': who.branch } }) });
+
+/** The staff record behind a login, as staff who were invited have. */
+const employ = async (who, role, fields = {}) => {
+  const staff = await app.Staff.create({ name: who.name, email: who.email, phone: '03001234567', role, ...fields });
+  return { ...who, staffId: String(staff._id) };
+};
 
 const open = async () => {
   await app.reset();
@@ -65,4 +71,4 @@ const tally = (responses) => {
   return counts;
 };
 
-module.exports = { ...app, real, skipNote, TRANSFER, person, as, open, ok, status, load, cook, deliver, tally };
+module.exports = { ...app, real, skipNote, TRANSFER, person, as, employ, open, ok, status, load, cook, deliver, tally };

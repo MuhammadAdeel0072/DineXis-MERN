@@ -195,7 +195,7 @@ const sendToTable = async (tableId, { orderItems, orderId, guests, customerName,
     const now = new Date();
     try {
       const { order, created } = await createOrder({
-        source: 'counter', orderType: 'dine-in', table: tableId, tableLabel: '-', guests,
+        source: 'counter', orderType: 'dine-in', branch: (await DiningTable.findById(tableId).select('branch').lean())?.branch, table: tableId, tableLabel: '-', guests,
         orderItems: items, itemsPrice, taxPrice: taxOn(itemsPrice, settings.taxRates.cash), shippingPrice: 0,
         totalPrice: itemsPrice + taxOn(itemsPrice, settings.taxRates.cash), taxRates: settings.taxRates,
         rounds: [{ key: requestKey, at: now, by: actor._id }], lastSentAt: now,
@@ -308,7 +308,7 @@ const splitBill = (orderId, wanted, actor) => withOrderNumber(async (orderNumber
   });
   if (!from.orderItems.length) throw httpError(400, 'Leave at least one dish on the first bill');
   const order = new Order({
-    ...Object.fromEntries(['source', 'orderType', 'table', 'tableLabel', 'reservation', 'shippingAddress', 'specialInstructions', 'taxRates', 'status', 'preparationStartTime', 'readyAt', 'lastSentAt', 'stockOnItems', 'priority']
+    ...Object.fromEntries(['branch', 'source', 'orderType', 'table', 'tableLabel', 'reservation', 'shippingAddress', 'specialInstructions', 'taxRates', 'status', 'preparationStartTime', 'readyAt', 'lastSentAt', 'stockOnItems', 'priority']
       .map((key) => [key, from.get(key)])),
     orderNumber, orderItems: parts, shippingPrice: 0, totalPrice: 0, paymentMethod: 'cod', paymentStatus: 'unpaid', isPaid: false,
     rounds: from.rounds.map(({ at, by }) => ({ at, by })), // the keys stay with the first bill

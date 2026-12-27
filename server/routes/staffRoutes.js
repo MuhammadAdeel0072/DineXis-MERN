@@ -13,6 +13,9 @@ const {
   updateSalary,
   updateShifts,
   updatePerformance,
+  getPermissions,
+  setPermissions,
+  signOutEverywhere,
   inviteStaff
 } = require('../controllers/staffController');
 const { protect } = require('../middleware/authMiddleware');
@@ -44,6 +47,10 @@ router.route('/:id')
   .get(getStaffById)
   .put(updateStaff)
   .delete(deleteStaff);
+
+// Access of one person
+router.route('/:id/permissions').get(getPermissions).put(setPermissions);
+router.post('/:id/signout', signOutEverywhere);
 
 // Attendance
 router.post('/:id/attendance', onlyAdmin, markAttendance);

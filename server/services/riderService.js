@@ -11,6 +11,7 @@ const { runInTransaction } = require('./transaction');
 const { changeOrder, moveOrder, transitionOrder, announceStatus, sameId, cleanText } = require('./orderService');
 const { RIDER_STATUSES, FAILURE_REASONS } = require('./orderRules');
 const { httpError } = require('./httpError');
+const { currentBranch, sameBranch } = require('./branchScope');
 const { round } = require('./money');
 
 const fullName = (user) => `${user.firstName || ''} ${user.lastName || ''}`.trim();
@@ -26,18 +27,19 @@ const setRider = (order, rider) => {
 const addressForRider = (order) => (['DELIVERED', 'CANCELLED'].includes(order.status)
   ? { area: order.shippingAddress?.area } : order.shippingAddress);
 
-const findWorkingRider = async (riderId) => {
+const findWorkingRider = async (riderId, branch) => {
   const rider = mongoose.isValidObjectId(riderId) && await User.findById(riderId);
   if (!rider || rider.role !== 'rider') throw httpError(400, 'Choose a rider');
   const access = await resolveAccess(rider);
   if (!access.allowed || access.onLeave) throw httpError(409, `${fullName(rider)} is not working at the moment`);
+  if (!sameBranch(access.branch, branch)) throw httpError(409, `${fullName(rider)} works at another branch`);
   return rider;
 };
 
 /** Give an order to a rider, move it to another one, or (null) take it back. */
 const assignRider = async (orderId, riderId, { actor, reason }) => {
   const { order, changed } = await changeOrder(orderId, async (loaded) => {
-    const rider = riderId === null ? null : await findWorkingRider(riderId);
+    const rider = riderId === null ? null : await findWorkingRider(riderId, loaded.branch);
     if (rider && sameId(loaded.rider, rider._id) && RIDER_STATUSES.includes(loaded.status)) return { changed: false };
     if (!rider && !loaded.rider && ['READY_FOR_DELIVERY', 'DISPATCHED'].includes(loaded.status)) return { changed: false };
     const before = loaded.riderName;
@@ -108,6 +110,7 @@ const listRiders = async () => {
     const access = await resolveAccess(user);
     const cash = heldBy.get(String(user._id));
     if (!access.allowed && !cash) continue;
+    if (!cash && currentBranch() !== undefined && !sameBranch(access.branch, currentBranch())) continue;
     riders.push({
       _id: user._id,
       name: fullName(user) || user.email,
@@ -135,7 +138,7 @@ const settleRider = (riderId, { actor, expectedCash, receivedCash, reason }) => 
   if (difference !== 0 && reason.length < 3) throw httpError(400, 'Please give a reason for the difference');
   const rider = await User.findById(riderId).select('firstName lastName').lean();
   const [settlement] = await RiderSettlement.create([{
-    rider: riderId, receivedBy: actor._id, shift: shift._id, payments: payments.length,
+    branch: shift.branch, rider: riderId, receivedBy: actor._id, shift: shift._id, payments: payments.length,
     expectedCash: cashInHand, receivedCash, difference,
     reason: difference === 0 ? undefined : reason, status: difference === 0 ? 'done' : 'review',
   }]);

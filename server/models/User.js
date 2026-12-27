@@ -13,7 +13,7 @@ const userSchema = new mongoose.Schema({
     avatar: { type: String },
     role: {
         type: String,
-        enum: ['customer', 'admin', 'manager', 'cashier', 'chef', 'rider'],
+        enum: ['customer', 'admin', 'manager', 'cashier', 'waiter', 'chef', 'rider'],
         default: 'customer'
     },
     // Rider specific fields
@@ -62,6 +62,8 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: true
     },
+    // What the owner changed for this person, on top of their role.
+    permissionChanges: { added: { type: [String], default: undefined }, removed: { type: [String], default: undefined } },
     // True while a staff invitation waits for the mailbox owner to accept it.
     staffInvitePending: { type: Boolean, default: false },
     // Embedded in every JWT; raising it invalidates all earlier tokens.

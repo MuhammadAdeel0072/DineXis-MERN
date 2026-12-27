@@ -11,9 +11,9 @@ const reset = async () => {
   await ready; ip += 1; mail.working = true; outbox.length = 0; disconnected.length = 0;
   for (const m of Object.values(mongoose.models)) await m.collection.deleteMany({});
 };
-const request = async (method, url, { token, body } = {}) => {
+const request = async (method, url, { token, body, headers } = {}) => {
   const res = await fetch(base + url, {
-    method, headers: { ...(body !== null && { 'content-type': 'application/json' }), connection: 'close', 'x-forwarded-for': `10.0.${ip >> 8}.${ip & 255}`, ...(token && { authorization: `Bearer ${token}` }) },
+    method, headers: { ...(body !== null && { 'content-type': 'application/json' }), connection: 'close', 'x-forwarded-for': `10.0.${ip >> 8}.${ip & 255}`, ...(token && { authorization: `Bearer ${token}` }), ...headers },
     body: method === 'GET' || body === null ? undefined : JSON.stringify(body || {}), // null: no body at all
   });
   const text = await res.text();

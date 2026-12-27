@@ -3,6 +3,10 @@ const asyncHandler = require('express-async-handler');
 const User = require('../models/User');
 const { resolveAccess, isTokenCurrent } = require('../services/accountAccess');
 const { can } = require('../services/permissions');
+const { continueIn } = require('../services/branchScope');
+
+// Loaded late: the branch service uses models that use this middleware's services.
+const readBranch = (...args) => require('../services/branchService').readBranch(...args);
 
 // Protect routes
 const protect = asyncHandler(async (req, res, next) => {
@@ -39,7 +43,14 @@ const protect = asyncHandler(async (req, res, next) => {
       }
       req.staffOnLeave = access.onLeave;
 
-      next();
+      // Staff reach their own branch only; an owner chooses one, or all.
+      let { branch } = access;
+      const chosen = req.user.role === 'admin' && req.headers['x-branch'];
+      if (chosen && chosen !== 'all') {
+        branch = await readBranch(chosen, { active: false }).catch(() => undefined); // removed since: all
+      }
+      if (branch === undefined) next();
+      else continueIn(branch, next);
     } catch (error) {
       console.error(error);
       res.status(401);

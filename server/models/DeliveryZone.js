@@ -1,9 +1,11 @@
 const mongoose = require('mongoose');
+const { byBranch } = require('../services/branchScope');
 
 // Areas with one delivery fee. There are no defaults for the figures: the
 // owner enters them. Until the first zone exists, the single fee in the
 // business settings applies everywhere.
 const deliveryZoneSchema = new mongoose.Schema({
+    branch: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' }, // none: the main branch
     name: { type: String, required: true },
     key: { type: String, required: true, unique: true }, // the name in lower case
     areas: { type: [String], required: true },
@@ -18,5 +20,7 @@ const deliveryZoneSchema = new mongoose.Schema({
 }, {
     timestamps: true
 });
+
+byBranch(deliveryZoneSchema);
 
 module.exports = mongoose.model('DeliveryZone', deliveryZoneSchema);

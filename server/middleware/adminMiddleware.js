@@ -4,7 +4,7 @@ const { can } = require('../services/permissions');
 // 401 is kept for the roles that always got it. Managers and cashiers use the
 // admin app, which signs out on 401, so they get 403.
 const refuse = (req, res) => {
-  res.status(['manager', 'cashier'].includes(req.user?.role) ? 403 : 401);
+  res.status(['manager', 'cashier', 'waiter'].includes(req.user?.role) ? 403 : 401);
   throw new Error('Not authorized as an admin');
 };
 

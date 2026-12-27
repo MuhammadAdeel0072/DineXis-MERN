@@ -119,6 +119,10 @@ const tableRoutes = require('./routes/tableRoutes');
 const menuRoutes = require('./routes/menuRoutes');
 const zoneRoutes = require('./routes/zoneRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
+const branchRoutes = require('./routes/branchRoutes');
+const workRoutes = require('./routes/workRoutes');
+const payrollRoutes = require('./routes/payrollRoutes');
+const checklistRoutes = require('./routes/checklistRoutes');
 
 // Diagnostic: Verify all routes are correctly loaded
 console.log('--- Initializing Dynamic Route Protocols ---');
@@ -182,6 +186,10 @@ app.use('/api/tables', tableRoutes);
 app.use('/api/menus', menuRoutes);
 app.use('/api/zones', zoneRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/branches', branchRoutes);
+app.use('/api/work', workRoutes);
+app.use('/api/payroll', payrollRoutes);
+app.use('/api/checklists', checklistRoutes);
 
 // ======================
 // 🏠 ROOT ROUTE

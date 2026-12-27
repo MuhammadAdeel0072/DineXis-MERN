@@ -101,7 +101,7 @@ const getAllUsers = asyncHandler(async (req, res) => {
 // @access  Private/Admin
 const updateUserRole = asyncHandler(async (req, res) => {
   const { role } = req.body;
-  if (!['customer', 'admin', 'manager', 'cashier', 'chef', 'rider'].includes(role)) {
+  if (!['customer', 'admin', 'manager', 'cashier', 'waiter', 'chef', 'rider'].includes(role)) {
     res.status(400);
     throw new Error('Invalid role');
   }
@@ -126,6 +126,7 @@ const updateUserRole = asyncHandler(async (req, res) => {
         const before = user.role;
         user.role = role;
         user.staffInvitePending = false;
+        user.permissionChanges = undefined; // they were for the old role
         revokeTokens(user);
         await user.save();
         await recordAudit(req.user, 'access.role', `Changed the role of ${user.email} from ${before} to ${role}`, { entity: 'user', entityId: user._id });

@@ -350,12 +350,12 @@ describe('Tokens after a change', () => {
     assert.equal((await Staff.findOne({ email: CHEF })).role, 'Rider');
   });
 
-  test('moving a chef to Waiter ends staff access', async () => {
+  test('moving a chef to Waiter ends access to the kitchen', async () => {
     const token = await onboard(CHEF, 'Chef');
     await editStaff(CHEF, { role: 'Waiter' });
     assert.equal((await kitchen(token)).status, 401);
     const again = await login(CHEF, 'staff-password');
-    assert.equal((await kitchen(again.body.token)).status, 401);
+    assert.equal((await kitchen(again.body.token)).status, 403);
   });
 
   test('tokens issued before this fix work until the next change', async () => {

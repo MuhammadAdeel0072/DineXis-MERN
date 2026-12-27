@@ -5,6 +5,7 @@ const { runInTransaction } = require('./transaction');
 const { recordAudit } = require('./auditService');
 const { httpError } = require('./httpError');
 const { menuIsOn, menuHours } = require('./menuRules');
+const { readBranch, MAIN } = require('./branchService');
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const clean = (value, max) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').slice(0, max) : '');
@@ -59,6 +60,7 @@ const saveZone = (body, { id, actor }) => runInTransaction(async () => {
   const zone = id ? await find(id) : new DeliveryZone();
   const before = id && inWords(zone.toObject());
   zone.set(readZone(body, id ? zone.toObject() : null));
+  if (body.branchId !== undefined) zone.branch = (await readBranch(body.branchId)) || undefined; // who cooks for it
   await zone.save();
   const after = inWords(zone.toObject());
   if (before !== after) await recordAudit(actor, id ? 'zone.changed' : 'zone.added', id ? `Delivery zone ${zone.name}: from ${before}; to ${after}` : `Added the delivery zone ${zone.name}: ${after}`, { entity: 'zone', entityId: zone._id });
@@ -101,4 +103,7 @@ const checkDelivery = async (area, itemsPrice, settings) => {
   return found;
 };
 
-module.exports = { listZones, saveZone, removeZone, forVisitors, checkDelivery };
+/** For staff: everything, with the branch that cooks for it. */
+const forStaff = (zone, settings) => ({ ...zone, ...forVisitors(zone, settings), branchId: zone.branch ? String(zone.branch) : MAIN });
+
+module.exports = { forStaff, listZones, saveZone, removeZone, forVisitors, checkDelivery };

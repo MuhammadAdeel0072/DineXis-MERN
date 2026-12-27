@@ -1,5 +1,5 @@
 const asyncHandler = require('express-async-handler');
-const { listZones, saveZone, removeZone, forVisitors } = require('../services/zoneService');
+const { listZones, saveZone, removeZone, forVisitors, forStaff } = require('../services/zoneService');
 const { getSettings } = require('../services/settingsService');
 const { emitEvent } = require('../services/socketService');
 
@@ -16,7 +16,7 @@ const readZones = asyncHandler(async (req, res) => {
 // @route   GET /api/zones/all
 const readAllZones = asyncHandler(async (req, res) => {
   const [zones, settings] = [await listZones(), await getSettings()];
-  res.json({ zones: zones.map((zone) => ({ ...zone, ...forVisitors(zone, settings) })) });
+  res.json({ zones: zones.map((zone) => forStaff(zone, settings)) });
 });
 
 // @desc    Areas and fees are the owner's decision

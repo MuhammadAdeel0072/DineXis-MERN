@@ -4,11 +4,15 @@ const OTP = require('../models/OTP');
 const { emitEvent, disconnectUser } = require('../services/socketService');
 const { sendOTPEmail } = require('../services/emailService');
 const crypto = require('crypto');
-const { mayInvite } = require('../services/permissions');
+const permissions = require('../services/permissions');
+const { currentBranch, inBranch, sameBranch } = require('../services/branchScope');
+const { readBranch } = require('../services/branchService');
+const { openWorkOf, moveWork } = require('../services/staffMove');
 const { recordAudit } = require('../services/auditService');
 const { runInTransaction } = require('../services/transaction');
 const { getSettings } = require('../services/settingsService');
-const { businessDate, attendanceDay, attendanceDate } = require('../services/businessDay');
+const { businessDate, addDays, attendanceDay, attendanceDate } = require('../services/businessDay');
+const { workBetween } = require('../services/workTime');
 const {
   changeStaffAccess, loginRoleFor, findStaffRecord, resolveAccess, revokeTokens, hasAnotherAdmin,
 } = require('../services/accountAccess');
@@ -20,6 +24,8 @@ const notFound = () => Object.assign(new Error('Staff member not found'), { stat
 
 const refuse = (message) => Object.assign(new Error(message), { status: 403 });
 
+const { mayInvite } = permissions;
+
 // Salaries and ratings are for the owner only.
 const forViewer = (req, staff) => {
   const data = staff.toObject ? staff.toObject() : staff;
@@ -27,6 +33,9 @@ const forViewer = (req, staff) => {
   const { salary, performance, ...rest } = data;
   return rest;
 };
+
+// Staff of the branch the viewer works at, or has chosen.
+const here = () => (currentBranch() === undefined ? {} : { branch: currentBranch() });
 
 const sendError = (res, error) => {
   if (error.status) return res.status(error.status).json({ message: error.message });
@@ -78,6 +87,7 @@ const prepareInvitation = async ({ user, name, email, phone, loginRole }) => {
     user.isOnboarded = false;
     user.isActive = false;
     user.password = undefined;
+    user.permissionChanges = undefined;
     revokeTokens(user);
   }
   // An existing customer keeps using their account normally until they accept.
@@ -102,7 +112,7 @@ const getAllStaff = async (req, res) => {
 
     const { search, role, status } = req.query;
 
-    let query = { isDeleted: { $ne: true } };
+    let query = { isDeleted: { $ne: true }, ...here() };
 
     if (search && typeof search === 'string') {
       const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -153,34 +163,30 @@ const getAllStaff = async (req, res) => {
 // @access  Private/Admin
 const getStaffStats = async (req, res) => {
   try {
-    const totalStaff = await Staff.countDocuments({ isDeleted: { $ne: true } });
-    const activeStaff = await Staff.countDocuments({ isDeleted: { $ne: true }, status: 'Active' });
-    const onLeave = await Staff.countDocuments({ isDeleted: { $ne: true }, status: 'On Leave' });
-    
+    const everyone = { isDeleted: { $ne: true }, ...here() };
+    const totalStaff = await Staff.countDocuments(everyone);
+    const activeStaff = await Staff.countDocuments({ ...everyone, status: 'Active' });
+    const onLeave = await Staff.countDocuments({ ...everyone, status: 'On Leave' });
+
     // Attendance of the last 7 business days, oldest first
-    const today = attendanceDate(businessDate(new Date(), await getSettings()));
+    const today = businessDate(new Date(), await getSettings());
     const week = new Map([6, 5, 4, 3, 2, 1, 0].map((ago) => {
-      const date = new Date(today.getTime() - ago * 24 * 3600 * 1000);
-      return [attendanceDay(date), { day: date.toUTCString().slice(0, 3), present: 0, late: 0, absent: 0 }];
+      const day = addDays(today, -ago);
+      return [day, { day: new Date(day).toUTCString().slice(0, 3), present: 0, late: 0, absent: 0 }];
     }));
-    const marked = await Staff.find({ isDeleted: { $ne: true } }).select('attendance').lean();
-    for (const { attendance = [] } of marked) {
-      for (const { date, status } of attendance) {
-        const day = week.get(attendanceDay(date));
-        if (day) day[status.toLowerCase()] += 1;
+    const people = await Staff.find(everyone).select('name attendance').lean();
+    for (const { days } of await workBetween(people, addDays(today, -6), today)) {
+      for (const { day, came, absent, lateBy, mark } of days) {
+        if (came) week.get(day)[lateBy > 0 || mark === 'Late' ? 'late' : 'present'] += 1;
+        else if (absent) week.get(day).absent += 1;
       }
     }
     const attendanceOverview = [...week.values()];
-    const { present: presentToday, absent: absentToday } = attendanceOverview.at(-1);
+    const { present, late, absent: absentToday } = attendanceOverview.at(-1);
+    const presentToday = present + late;
 
-    const pendingSalaries = await Staff.countDocuments({
-      isDeleted: { $ne: true },
-      'salary.isPaid': false
-    });
-
-    // 4. Role Distribution Aggregation
     const roleDistribution = await Staff.aggregate([
-      { $match: { isDeleted: { $ne: true } } },
+      { $match: everyone },
       { $group: { _id: '$role', count: { $sum: 1 } } }
     ]);
 
@@ -190,7 +196,6 @@ const getStaffStats = async (req, res) => {
       onLeave,
       presentToday,
       absentToday,
-      pendingSalaries,
       roleDistribution,
       attendanceOverview,
       attendanceRate: totalStaff > 0 ? Math.round((presentToday / totalStaff) * 100) : 0
@@ -210,6 +215,8 @@ const createStaff = async (req, res) => {
     const isAdmin = req.user.role === 'admin';
     const salary = isAdmin ? req.body.salary : undefined;
     const status = isAdmin ? req.body.status : 'Active';
+    // A manager adds people where they work; the owner chooses.
+    const branch = (isAdmin && req.body.branchId ? await readBranch(req.body.branchId) : currentBranch()) || undefined;
 
     if (typeof name !== 'string' || !name.trim()
         || typeof email !== 'string' || !EMAIL_PATTERN.test(email)
@@ -225,6 +232,7 @@ const createStaff = async (req, res) => {
       email: cleanEmail,
       phone,
       role,
+      branch,
       salary: { base: salary || 0, bonus: 0, deductions: 0, isPaid: false },
       status: status || 'Active',
       joiningDate: joiningDate || new Date(),
@@ -276,6 +284,7 @@ const createStaff = async (req, res) => {
               status: draft.status,
               joiningDate: draft.joiningDate,
               isDeleted: false,
+              branch: branch || null,
               ...(salary !== undefined && { 'salary.base': salary || 0 }),
               ...(shifts !== undefined && { shifts })
             }
@@ -319,7 +328,7 @@ const createStaff = async (req, res) => {
 const inviteStaff = async (req, res) => {
   try {
     const staff = await changeStaffAccess(async () => {
-      const staff = await Staff.findOne({ _id: req.params.id, isDeleted: { $ne: true } });
+      const staff = await Staff.findOne({ _id: req.params.id, isDeleted: { $ne: true }, ...here() });
       if (!staff) throw notFound();
       if (!mayInvite(req.user, staff.role)) throw refuse('Only the owner can invite someone with this role');
       const loginRole = loginRoleFor(staff.role);
@@ -364,6 +373,8 @@ const updateStaff = async (req, res) => {
       throw badRequest('A valid email is required');
     }
 
+    const branch = req.body.branchId === undefined ? undefined : await readBranch(req.body.branchId);
+
     const { staff, old, statusChanged, needsInvitation, disconnect } = await changeStaffAccess(async () => {
       const staff = await Staff.findOne({ _id: req.params.id, isDeleted: { $ne: true } });
       if (!staff) throw notFound();
@@ -380,6 +391,14 @@ const updateStaff = async (req, res) => {
       const emailChanged = staff.email !== old.email;
       const roleChanged = staff.role !== old.role;
       const statusChanged = staff.status !== old.status;
+      const moved = branch !== undefined && !sameBranch(branch, staff.branch);
+      if (moved) {
+        const open = await inBranch(undefined, () => openWorkOf(staff));
+        if (open) throw Object.assign(new Error(`${staff.name} ${open}. Finish that first.`), { status: 409 });
+        await inBranch(undefined, () => moveWork(staff, branch));
+        staff.branch = branch || undefined;
+        await inBranch(undefined, () => recordAudit(req.user, 'staff.moved', `Moved ${staff.name} to another branch`, { entity: 'staff', entityId: staff._id, details: { branch: branch ? String(branch) : 'main' } }));
+      }
       const deactivated = statusChanged && staff.status === 'Inactive';
       const loginRole = loginRoleFor(staff.role);
 
@@ -417,6 +436,7 @@ const updateStaff = async (req, res) => {
       } else if (hasStaffLogin && (roleChanged || deactivated)) {
         if (roleChanged && loginRole) {
           user.role = loginRole;
+          user.permissionChanges = undefined; // they were for the old role
         } else if (roleChanged) {
           // Moved to a role without a login: only the staff access ends.
           user.staffInvitePending = false;
@@ -436,7 +456,7 @@ const updateStaff = async (req, res) => {
         old,
         statusChanged,
         needsInvitation,
-        disconnect: hasStaffLogin && (roleChanged || statusChanged || emailChanged) && user._id
+        disconnect: hasStaffLogin && (roleChanged || statusChanged || emailChanged || moved) && user._id
       };
     }, req.user);
 
@@ -629,6 +649,71 @@ const updateShifts = async (req, res) => {
   }
 };
 
+// The login of someone whose access an owner looks after.
+const loginOfStaff = async (id) => {
+  const staff = await Staff.findOne({ _id: id, isDeleted: { $ne: true } });
+  if (!staff) throw notFound();
+  const user = await User.findOne({ email: staff.email });
+  if (!user || user.role === 'customer') throw Object.assign(new Error(`${staff.name} does not sign in yet`), { status: 409 });
+  return { staff, user };
+};
+const permissionView = (user) => ({
+  role: user.role,
+  permissions: permissions.choicesFor(user.role).map((key) => ({
+    key, label: permissions.LABELS[key], needs: permissions.NEEDS[key], usual: permissions.usualOf(user.role).includes(key), allowed: permissions.can(user, key),
+  })),
+});
+
+// GET /staff/:id/permissions — What this person may do
+const getPermissions = async (req, res) => {
+  try {
+    res.json(permissionView((await loginOfStaff(req.params.id)).user));
+  } catch (error) { sendError(res, error); }
+};
+
+// PUT /staff/:id/permissions {allowed: [...]} — Counts from the next request
+const setPermissions = async (req, res) => {
+  try {
+    const { allowed } = req.body;
+    const { user } = await changeStaffAccess(async () => {
+      const { staff, user } = await loginOfStaff(req.params.id);
+      const choices = permissions.choicesFor(user.role);
+      if (user.role === 'admin') throw badRequest('An owner may do everything');
+      if (!Array.isArray(allowed) || allowed.some((key) => !choices.includes(key))) throw badRequest('This role cannot have one of these permissions');
+      const lacking = allowed.find((key) => permissions.NEEDS[key] && !allowed.includes(permissions.NEEDS[key]));
+      if (lacking) throw badRequest(`“${permissions.LABELS[lacking]}” also needs “${permissions.LABELS[permissions.NEEDS[lacking]]}”`);
+      const usual = permissions.usualOf(user.role);
+      const before = choices.filter((key) => permissions.can(user, key));
+      const changes = { added: allowed.filter((key) => !usual.includes(key)), removed: usual.filter((key) => !allowed.includes(key)) };
+      user.permissionChanges = changes.added.length || changes.removed.length ? changes : undefined;
+      await user.save();
+      const say = (keys) => keys.map((key) => permissions.LABELS[key].toLowerCase()).join(', ');
+      const [given, taken] = [allowed.filter((key) => !before.includes(key)), before.filter((key) => !allowed.includes(key))];
+      if (given.length || taken.length) {
+        await recordAudit(req.user, 'access.permissions', `${staff.name}: ${[given.length && `may now ${say(given)}`, taken.length && `may no longer ${say(taken)}`].filter(Boolean).join('; ')}`, { entity: 'user', entityId: user._id });
+      }
+      return { user };
+    }, req.user);
+    disconnectUser(user._id); // the app connects again with the new rights
+    res.json(permissionView(user));
+  } catch (error) { sendError(res, error); }
+};
+
+// POST /staff/:id/signout — End every session, for example after a lost phone
+const signOutEverywhere = async (req, res) => {
+  try {
+    const { user, staff } = await changeStaffAccess(async () => {
+      const found = await loginOfStaff(req.params.id);
+      revokeTokens(found.user);
+      await found.user.save();
+      await recordAudit(req.user, 'access.signout', `Signed ${found.staff.name} out on every device`, { entity: 'user', entityId: found.user._id });
+      return found;
+    }, req.user);
+    disconnectUser(user._id);
+    res.json({ message: `${staff.name} is signed out on every device` });
+  } catch (error) { sendError(res, error); }
+};
+
 // PUT /staff/:id/performance — Update performance
 const updatePerformance = async (req, res) => {
   try {
@@ -663,5 +748,8 @@ module.exports = {
   updateSalary,
   updateShifts,
   updatePerformance,
+  getPermissions,
+  setPermissions,
+  signOutEverywhere,
   inviteStaff
 };

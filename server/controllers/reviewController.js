@@ -94,7 +94,7 @@ const submitReview = asyncHandler(async (req, res) => {
     if (order.reviewedAt || await Review.exists({ order: order._id, user: req.user._id })) throw httpError(409, 'You have already rated this order');
     order.reviewedAt = new Date(); // also makes a second tap at the same moment wait and see this
     await order.save();
-    const [saved] = await Review.create([{ user: req.user._id, order: order._id, onceKey: String(order._id), rating, comment: comment.trim().slice(0, 2000), isPublic: mayPublish }]);
+    const [saved] = await Review.create([{ branch: order.branch, user: req.user._id, order: order._id, onceKey: String(order._id), rating, comment: comment.trim().slice(0, 2000), isPublic: mayPublish }]);
     return saved;
   });
   res.status(201).json({ _id: review._id, order: review.order, rating: review.rating, comment: review.comment, mayPublish: review.isPublic, createdAt: review.createdAt });

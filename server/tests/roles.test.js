@@ -119,9 +119,10 @@ describe('Roles', { skip: real ? false : skipNote }, () => {
       assert.equal(await status(invite(place.admin)), 400, 'already signs in');
     });
 
-    test('a role without a login cannot be invited', async () => {
-      const { staff } = await ok(as(place.admin, 'POST', '/api/staff', { ...NEW, role: 'Waiter' }));
-      assert.equal(await status(as(place.admin, 'POST', `/api/staff/${staff._id}/invite`)), 400);
+    test('a waiter recorded before waiters could sign in is invited like anyone', async () => {
+      const { insertedId } = await mongoose.connection.collection('staffs').insertOne({ ...NEW, role: 'Waiter', status: 'Active', isDeleted: false, createdAt: new Date() });
+      await ok(as(manager, 'POST', `/api/staff/${insertedId}/invite`));
+      assert.equal((await accept(NEW.email)).role, 'waiter');
     });
   });
 

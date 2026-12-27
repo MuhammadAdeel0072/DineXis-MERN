@@ -1,7 +1,9 @@
 const mongoose = require('mongoose');
+const { byBranch } = require('../services/branchScope');
 
 // Money for one order: one record for each way the guest paid. Only services/paymentRecordService.js writes this.
 const paymentSchema = new mongoose.Schema({
+    branch: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' }, // none: the main branch
     order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true },
     method: { type: String, required: true, enum: ['cash', 'EasyPaisa', 'JazzCash', 'Bank', 'other'] },
     amount: { type: Number, required: true, min: 0 },
@@ -54,5 +56,11 @@ paymentSchema.index({ paidAt: 1 });
 paymentSchema.index({ 'refunds.at': 1 });
 paymentSchema.index({ shift: 1 });
 paymentSchema.index({ collectedBy: 1, settlement: 1 });
+
+// Money belongs to the branch that sold the food, whoever records it.
+paymentSchema.pre('validate', async function () {
+    if (this.isNew && this.branch === undefined) this.branch = (await mongoose.model('Order').findById(this.order).select('branch').lean())?.branch;
+});
+byBranch(paymentSchema);
 
 module.exports = mongoose.model('Payment', paymentSchema);
