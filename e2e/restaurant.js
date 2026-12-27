@@ -27,7 +27,7 @@ const site = (name, app) => {
 };
 const listen = (server) => new Promise((r) => { server.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${server.address().port}`)); });
 
-const HOME = { admin: '/admin', manager: '/admin', cashier: '/admin', chef: '/chef', rider: '/rider' };
+const HOME = { admin: '/admin', manager: '/admin', cashier: '/admin', waiter: '/admin', chef: '/chef', rider: '/rider' };
 let visitor = 0;
 
 const test = base.test.extend({
