@@ -21,6 +21,26 @@ export const useBusinessSettings = () => {
   return { settings, failed, reload: () => setAttempt((n) => n + 1) };
 };
 
+/** The branches, when there is more than one to choose from. */
+export const useBranches = () => {
+  const [branches, setBranches] = useState([]);
+  useEffect(() => {
+    let current = true;
+    apiClient.get('/branches')
+      .then(({ data }) => { if (current && data.branches.length > 1) setBranches(data.branches); })
+      .catch((error) => console.error('Failed to load branches', error));
+    return () => { current = false; };
+  }, []);
+  return branches;
+};
+
+/** Where a pickup order waits. */
+export const useCollectAt = (order) => {
+  const branches = useBranches();
+  const branch = branches.find((b) => b._id === (order?.branch || 'main'));
+  return branch ? `Collect at ${branch.name}${branch.address ? `, ${branch.address}` : ''}` : 'Collect at the restaurant';
+};
+
 /** The same sum the server does. The server's total is the one charged. The tax can depend on the way to pay. */
 export const orderTotals = (subtotal, settings, delivery = true, method = 'cod') => {
   if (!settings) return { tax: null, deliveryFee: null, total: null };

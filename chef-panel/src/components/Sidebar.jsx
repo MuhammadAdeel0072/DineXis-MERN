@@ -9,6 +9,7 @@ import {
   Bell,
   Ban,
   Boxes,
+  CalendarRange,
   Settings
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
@@ -34,6 +35,7 @@ const Sidebar = ({ isOpen, onClose }) => {
     { title: 'Ready Queue', path: '/ready', icon: CheckCircle },
     { title: 'Sold Out', path: '/availability', icon: Ban },
     { title: 'Stock', path: '/stock', icon: Boxes },
+    { title: 'My Work', path: '/my-work', icon: CalendarRange },
     { title: 'Alerts', path: '/alerts', icon: Bell },
     { title: 'Settings', path: '/settings', icon: Settings },
   ];

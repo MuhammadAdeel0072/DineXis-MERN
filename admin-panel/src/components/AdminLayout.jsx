@@ -2,6 +2,7 @@ import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import ThemeToggle from './ThemeToggle';
 import NotificationTray from './NotificationTray';
+import BranchPicker from './BranchPicker';
 import { socket } from '../services/api';
 import { useEffect, useRef, useState } from 'react';
 import { Menu as MenuIcon } from 'lucide-react';
@@ -12,7 +13,7 @@ const AdminLayout = () => {
   const toggleRef = useRef(null);
   const { user } = useAuth();
   const name = [user?.firstName, user?.lastName].filter(Boolean).join(' ') || user?.email || '';
-  const role = { admin: 'Owner', manager: 'Manager', cashier: 'Cashier' }[user?.role] || '';
+  const role = { admin: 'Owner', manager: 'Manager', cashier: 'Cashier', waiter: 'Waiter' }[user?.role] || '';
 
   useEffect(() => {
     socket.emit('joinAdmin');
@@ -50,6 +51,7 @@ const AdminLayout = () => {
           >
             <MenuIcon className="w-5 h-5" aria-hidden="true" />
           </button>
+          <BranchPicker />
         </div>
 
         <div className="flex items-center gap-3 sm:gap-6 min-w-0 shrink-0">

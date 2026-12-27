@@ -73,7 +73,7 @@ const Finance = () => {
           <div className="flex flex-wrap items-center justify-between gap-3 glass rounded-2xl border border-white/10 px-5 py-4">
             <p className="text-soft-white"><strong>{dayName(data.day)}</strong> <span className={`dx-badge ml-2 ${data.closing ? 'dx-badge-success' : 'dx-badge-info'}`}>{data.closing ? 'Closed' : 'Open'}</span></p>
             {data.checks.length > 0 && <p className="text-sm text-gold">{data.checks.length} {data.checks.length === 1 ? 'thing needs' : 'things need'} attention before closing.</p>}
-            {can('day.close') && <Link to={`/closing?day=${data.day}`} className="dx-btn-ghost">{data.closing ? 'Closing report' : 'Close the day'}</Link>}
+            {can('day.close') && !data.onePart && <Link to={`/closing?day=${data.day}`} className="dx-btn-ghost">{data.closing ? 'Closing report' : 'Close the day'}</Link>}
           </div>
           <DayFigures figures={data.figures} />
           {trend && <Trend days={trend} onDay={setDay} />}

@@ -17,8 +17,18 @@ export const PAGE_PERMISSION = {
   '/menu': 'menu.manage',
   '/stock': 'stock.manage',
   '/staff': 'staff.invite',
+  '/roster': 'staff.schedule',
+  '/hours': 'staff.hours',
+  '/clock': 'clock.use',
+  '/branches': 'ordering.pause',
+  '/checklists': 'checklists.use',
   '/reports': 'reports.sales',
   '/activity': 'audit.view',
 };
 
-export const mayOpen = (can, path) => can(PAGE_PERMISSION[path] || 'owner');
+// Everyone's own page.
+const MY_WORK = '/my-work';
+
+export const mayOpen = (can, path) => path === MY_WORK || can(PAGE_PERMISSION[path] || 'owner');
+/** Where someone lands who may not open the page they asked for. */
+export const firstPage = (can) => ['/orders', '/tables', '/counter'].find((path) => mayOpen(can, path)) || MY_WORK;

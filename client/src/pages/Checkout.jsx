@@ -4,7 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
 import { createOrder } from '../services/orderService';
 import { getPaymentConfig } from '../services/paymentService';
-import { useBusinessSettings } from '../services/settingsService';
+import { useBranches, useBusinessSettings } from '../services/settingsService';
 import { addAddress } from '../services/userService';
 import { useZones, zoneOf } from '../hooks/useZones';
 import { useQuote } from '../hooks/useQuote';
@@ -68,6 +68,10 @@ const Checkout = () => {
   const { settings } = useBusinessSettings();
   const zones = useZones();
   const isPickup = orderType === 'pickup';
+  const branches = useBranches();
+  const [branchId, setBranchId] = useState('');
+  const pickupBranch = branches.find((b) => b._id === branchId);
+  const collectAt = pickupBranch ? `Collect at ${pickupBranch.name}` : 'Collect at the restaurant';
 
   const methods = [
     { id: 'cod', icon: Truck, label: isPickup ? 'Cash at counter' : 'Cash on delivery', account: true },
@@ -77,7 +81,7 @@ const Checkout = () => {
   ].filter((m) => m.account); // only accounts the restaurant has set up
   const method = methods.find((m) => m.id === paymentMethod) || methods[0];
   const isTransfer = method.id !== 'cod';
-  const { quote, error: quoteError, reload: reloadQuote } = useQuote({ cartItems, orderType, area: isPickup ? undefined : shippingAddress.area, paymentMethod: method.id });
+  const { quote, error: quoteError, reload: reloadQuote } = useQuote({ cartItems, orderType, area: isPickup ? undefined : shippingAddress.area, branchId: isPickup && branchId ? branchId : undefined, paymentMethod: method.id });
   const total = quote?.totalPrice ?? null;
   const pricesChanged = quote && quote.itemsPrice !== subtotal;
   const problem = quoteError || quote?.problem;
@@ -122,10 +126,11 @@ const Checkout = () => {
           ...(!isPickup && { address: shippingAddress.address, area: shippingAddress.area, city: chosen?.city, landmark: chosen?.landmark }),
         },
         orderType,
+        branchId: isPickup && branchId ? branchId : undefined,
         specialInstructions: orderNote,
         paymentMethod: method.id,
         paymentReference: isTransfer ? paymentRef.trim() : '',
-        requestId: checkoutId(JSON.stringify([profile?._id, orderType, cartItems.map((item) => [item.product, item.qty, item.variantName, item.selectedOptions])])),
+        requestId: checkoutId(JSON.stringify([profile?._id, orderType, branchId, cartItems.map((item) => [item.product, item.qty, item.variantName, item.selectedOptions])])),
         expectedTotal: total,
       };
 
@@ -227,6 +232,16 @@ const Checkout = () => {
                       <p id="checkout-phone-hint" className="text-xs text-muted ml-1">11-digit mobile number, e.g. 03001234567. We call this number {isPickup ? 'when your food is ready' : 'for delivery'}.</p>
                     </div>
 
+                    {isPickup && branches.length > 0 && (
+                      <div className="space-y-3">
+                        <label htmlFor="checkout-branch" className="dx-label">Where will you collect it?</label>
+                        <select id="checkout-branch" value={branchId} aria-invalid={!!deliveryError && !branchId} onChange={(e) => { setBranchId(e.target.value); setDeliveryError(''); }} className="dx-input">
+                          <option value="">Choose a branch</option>
+                          {branches.map((b) => <option key={b._id} value={b._id}>{b.name}{b.address && `, ${b.address}`}{b.isPaused && ' (no online orders now)'}</option>)}
+                        </select>
+                      </div>
+                    )}
+
                     {!isPickup && <AddressPicker saved={saved} zones={zones} value={shippingAddress} invalid={!!deliveryError} onChange={changeAddress} />}
 
                     <div className="space-y-3">
@@ -260,6 +275,11 @@ const Checkout = () => {
                       const phoneRegex = /^03\d{9}$/;
                       if (!phoneRegex.test(phoneNumber.replace(/\s/g, ''))) {
                         setDeliveryError('Please enter a valid 11-digit phone number (e.g., 03001234567).');
+                        return;
+                      }
+
+                      if (isPickup && branches.length > 0 && !branchId) {
+                        setDeliveryError('Please choose where you will collect your order.');
                         return;
                       }
 
@@ -387,7 +407,7 @@ const Checkout = () => {
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-gold/60 font-black uppercase tracking-[0.2em] text-[10px] mb-2 opacity-80">{isPickup ? 'Pickup' : 'Delivery Address'}</p>
-                        <p className="text-white font-serif font-bold text-xl sm:text-2xl dx-break mb-1">{isPickup ? 'Collect at the restaurant' : addressText({ ...(chosen || { address: shippingAddress.address }), area: shippingAddress.area })}</p>
+                        <p className="text-white font-serif font-bold text-xl sm:text-2xl dx-break mb-1">{isPickup ? collectAt : addressText({ ...(chosen || { address: shippingAddress.address }), area: shippingAddress.area })}</p>
                         <p className="text-muted text-sm">Phone: {shippingAddress.phoneNumber}</p>
                         <p className="text-muted text-sm">Payment: {method.label}{isTransfer ? `, reference ${paymentRef.trim()}` : ''}</p>
                         {orderNote && <p className="text-muted text-sm dx-break">Note: {orderNote}</p>}
@@ -439,7 +459,7 @@ const Checkout = () => {
               <p className="text-sm font-black uppercase tracking-[0.3em] text-gold/60 mb-2">Total Amount</p>
               <p className="text-4xl sm:text-6xl font-serif font-black text-gold tracking-tighter leading-none dx-break">{total === null ? '…' : `Rs. ${total.toFixed(0)}`}</p>
               {pricesChanged && <p role="status" className="text-sm text-warning mt-2">Prices have changed since you filled your cart. This is the new total.</p>}
-              {problem && (quoteError || shippingAddress.area) && (
+              {problem && (quoteError || (isPickup ? branchId || !branches.length : shippingAddress.area)) && (
                 <div role="alert" className="dx-alert-error mt-4">
                   <p className="flex-1">{problem}</p>
                   {quoteError && <button type="button" onClick={reloadQuote} className="dx-btn-ghost shrink-0">Try again</button>}

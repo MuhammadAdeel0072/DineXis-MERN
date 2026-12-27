@@ -70,7 +70,7 @@ const Closing = () => {
   const load = useCallback(async () => {
     const request = ++latest.current;
     try {
-      const [view, list] = await Promise.all([api.get(`/finance/days/${day}`), api.get('/finance/closings', { params: { page, limit: 10 } })]);
+      const [view, list] = await Promise.all([api.get(`/finance/days/${day}`), api.get('/finance/closings', { params: { page, limit: 10 } }).catch((err) => { if (err.response?.status === 403) return { data: null }; throw err; })]);
       if (request !== latest.current) return;
       setData(view.data);
       setHistory(list.data);
@@ -136,7 +136,9 @@ const Closing = () => {
 
       {!data ? (!error && <div role="status" className="dx-skeleton h-72"><span className="sr-only">Loading…</span></div>) : (
         <>
-          {data.closing ? (
+          {data.onePart ? (
+            <Panel title={dayName(data.day)}><p className="text-sm text-soft-white">These are the figures of one branch. The day is closed for all branches together, by the owner with “All branches” chosen at the top.</p></Panel>
+          ) : data.closing ? (
             <Panel title={`${dayName(data.day)} is closed`}>
               {!data.stillMatches && <p role="alert" className="dx-alert-error mb-4">The records of this day no longer add up to the figures that were locked. Someone may have changed the database directly. The locked figures are shown.</p>}
               <Line label="Closed by">{data.closing.closedByName}, {new Date(data.closing.closedAt).toLocaleString()}</Line>

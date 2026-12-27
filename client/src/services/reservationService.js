@@ -6,8 +6,8 @@ export const createReservation = async (reservationData) => {
 };
 
 /** Whether a time can be booked, and which others that day can. */
-export const getAvailability = async (date, time, guests) => {
-  const response = await apiClient.get('/reservations/availability', { params: { date, time, guests } });
+export const getAvailability = async (date, time, guests, branchId) => {
+  const response = await apiClient.get('/reservations/availability', { params: { date, time, guests, branchId } });
   return response.data;
 };
 

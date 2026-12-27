@@ -4,6 +4,7 @@ import PaymentRetry from './PaymentRetry';
 import { methodText, paymentText } from '../utils/paymentText';
 import { X, Clock, MapPin, CreditCard, ShoppingBag } from 'lucide-react';
 import { createPortal } from 'react-dom';
+import { useCollectAt } from '../services/settingsService';
 import { statusLabel } from '../utils/statusLabel';
 
 const STATUS_BADGE = {
@@ -27,6 +28,7 @@ const STATUS_BADGE = {
 
 const OrderDetailModal = ({ order, isOpen, onClose }) => {
   const closeRef = useRef(null);
+  const collectAt = useCollectAt(order);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -124,7 +126,7 @@ const OrderDetailModal = ({ order, isOpen, onClose }) => {
             </h3>
             <div className="p-4 bg-white/5 rounded-2xl border border-white/5">
               {address.fullName && <p className="text-white font-bold text-sm mb-1">{address.fullName}</p>}
-              <p className="text-muted text-sm leading-relaxed dx-break">{order.orderType === 'pickup' ? 'Collect at the restaurant' : addressLine || 'Address not recorded'}</p>
+              <p className="text-muted text-sm leading-relaxed dx-break">{order.orderType === 'pickup' ? collectAt : addressLine || 'Address not recorded'}</p>
               {address.phoneNumber && <p className="text-muted text-sm mt-1">Phone: {address.phoneNumber}</p>}
               {order.specialInstructions && <p className="text-muted text-sm mt-1 dx-break">Note: {order.specialInstructions}</p>}
               {order.status === 'CANCELLED' && order.cancelReason && <p className="text-error text-sm mt-1 dx-break">Cancelled: {order.cancelReason}</p>}

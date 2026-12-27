@@ -5,7 +5,7 @@ import { Calendar, Clock, Users, Phone, CheckCircle, Loader2, AlertCircle, Landm
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSocket } from '../hooks/useSocket';
-import { useBusinessSettings } from '../services/settingsService';
+import { useBranches, useBusinessSettings } from '../services/settingsService';
 
 const USUAL_TIMES = ['12:00', '13:00', '14:00', '18:00', '19:00', '20:00', '21:00', '22:00'];
 const clock = (time) => new Date(`2000-01-01T${time}:00Z`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
@@ -43,18 +43,20 @@ const Reservations = () => {
         fetchPaymentConfig();
     }, [siteUpdate]);
 
+    const branches = useBranches();
+    const [branchId, setBranchId] = useState('');
     const { date, time, numberOfPeople } = formData;
     useEffect(() => {
-        if (!date || !time || !numberOfPeople) return undefined;
+        if (!date || !time || !numberOfPeople || (branches.length > 0 && !branchId)) return undefined;
         let current = true;
         const timer = setTimeout(() => {
-            getAvailability(date, time, numberOfPeople)
-                .then((answer) => { if (current) setChecked(answer); })
-                .catch((error) => { if (current) setChecked({ date, time, guests: Number(numberOfPeople), available: false, message: error.response?.data?.message || 'We could not check this time. Please try again.', times: [] }); });
+            getAvailability(date, time, numberOfPeople, branchId || undefined)
+                .then((answer) => { if (current) setChecked({ ...answer, branchId }); })
+                .catch((error) => { if (current) setChecked({ date, time, branchId, guests: Number(numberOfPeople), available: false, message: error.response?.data?.message || 'We could not check this time. Please try again.', times: [] }); });
         }, 250);
         return () => { current = false; clearTimeout(timer); };
-    }, [date, time, numberOfPeople]);
-    const sameDay = checked && checked.date === date && checked.guests === Number(numberOfPeople);
+    }, [date, time, numberOfPeople, branchId, branches.length]);
+    const sameDay = checked && checked.branchId === branchId && checked.date === date && checked.guests === Number(numberOfPeople);
     const answer = sameDay && checked.time === time ? checked : null;
     // The opening hours decide, once the restaurant has entered them.
     const offered = sameDay && checked.hoursKnown ? checked.times : USUAL_TIMES.filter((t) => !sameDay || checked.times.includes(t));
@@ -123,6 +125,7 @@ const Reservations = () => {
         try {
             await createReservation({
                 ...formData,
+                branchId: branchId || undefined,
                 reservationDate: formData.date,
                 reservationTime: formData.time,
                 numberOfGuests: formData.numberOfPeople,
@@ -246,6 +249,16 @@ const Reservations = () => {
                                                 className="space-y-6"
                                             >
                                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6">
+                                                    {branches.length > 0 && (
+                                                        <div className="space-y-2">
+                                                            <label htmlFor="booking-branch" className="dx-label">Branch</label>
+                                                            <select id="booking-branch" required value={branchId} onChange={(e) => setBranchId(e.target.value)} className="dx-input">
+                                                                <option value="">Choose a branch</option>
+                                                                {branches.map((b) => <option key={b._id} value={b._id}>{b.name}{b.address && `, ${b.address}`}</option>)}
+                                                            </select>
+                                                        </div>
+                                                    )}
+
                                                     {/* Date */}
                                                     <div className="space-y-2">
                                                         <label className="text-[10px] font-black uppercase tracking-widest text-gold/60 ml-1 flex items-center gap-2">

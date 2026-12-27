@@ -3,13 +3,11 @@ import api, { socket } from '../services/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
+import { useBranches } from '../hooks/useBranches';
+import AccessDialog from '../components/AccessDialog';
 import {
     Users,
     UserPlus,
-    ClipboardList,
-    DollarSign,
-    TrendingUp,
-    Clock,
     BarChart3,
     Search,
     Filter,
@@ -17,10 +15,8 @@ import {
     Trash2,
     Eye,
     X,
-    Check,
     AlertCircle,
     Calendar,
-    Star,
     Briefcase,
     Phone,
     Mail,
@@ -32,7 +28,10 @@ import {
     Activity,
     Download,
     FileText,
-    ChevronDown
+    ChevronDown,
+    ShieldCheck,
+    Building2,
+    CalendarCheck
 } from 'lucide-react';
 import {
   PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend
@@ -44,8 +43,6 @@ import { exportToPDF, exportToExcel } from '../services/exportService';
 // ═══════════════════════════════════════════
 const ROLES = ['Chef', 'Rider', 'Waiter', 'Manager', 'Cashier', 'Admin'];
 const STATUSES = ['Active', 'Inactive', 'On Leave'];
-const SHIFTS = ['Morning', 'Evening', 'Night', 'Off'];
-const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 const LOGIN_TEXT = { active: 'Can sign in', invited: 'Invited', none: 'No sign-in' };
 
@@ -53,10 +50,6 @@ const TABS = [
   { id: 'dashboard', label: 'Analytics', icon: BarChart3 },
   { id: 'list', label: 'Staff List', icon: Users },
   { id: 'add', label: 'Add Staff', icon: UserPlus },
-  { id: 'attendance', label: 'Attendance', icon: ClipboardList },
-  { id: 'salaries', label: 'Salaries', icon: DollarSign },
-  { id: 'performance', label: 'Performance', icon: TrendingUp },
-  { id: 'shifts', label: 'Shifts', icon: Clock },
 ];
 
 const PIE_COLORS = ['#D4AF37', '#dc143c', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6'];
@@ -92,6 +85,8 @@ const StaffManagement = () => {
   const [selectedStaff, setSelectedStaff] = useState(null);
   const [showModal, setShowModal] = useState(null); // 'view' | 'edit' | 'delete' | null
   const [editForm, setEditForm] = useState({});
+  const [accessOf, setAccessOf] = useState(null);
+  const { branches, several, nameOf } = useBranches();
 
   // ── Fetch staff list ──
   const fetchStaff = useCallback(async () => {
@@ -180,8 +175,8 @@ const StaffManagement = () => {
       setSelectedStaff(null);
       fetchStaff();
       fetchStats();
-    } catch {
-      toast.error('Failed to delete staff member');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to delete staff member');
     } finally {
       setActionBusy(false);
     }
@@ -198,8 +193,8 @@ const StaffManagement = () => {
       setSelectedStaff(null);
       fetchStaff();
       fetchStats();
-    } catch {
-      toast.error('Failed to update staff member');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update staff member');
     } finally {
       setActionBusy(false);
     }
@@ -272,16 +267,13 @@ const StaffManagement = () => {
               page={page} setPage={setPage} totalPages={totalPages}
               limit={limit} setLimit={(v) => { setLimit(v); setPage(1); }} totalRecords={totalRecords}
               onView={s => { setSelectedStaff(s); setShowModal('view'); }}
-              onEdit={s => { setSelectedStaff(s); setEditForm({ name: s.name, email: s.email, phone: s.phone, role: s.role, status: s.status }); setShowModal('edit'); }}
+              onEdit={s => { setSelectedStaff(s); setEditForm({ name: s.name, email: s.email, phone: s.phone, role: s.role, status: s.status, branchId: s.branch || 'main' }); setShowModal('edit'); }}
+              onAccess={setAccessOf} nameOf={several ? nameOf : null}
               onDelete={s => { setSelectedStaff(s); setShowModal('delete'); }}
               fetchAllStaff={fetchAllStaff} isOwner={isOwner} onInvite={handleInvite} busy={actionBusy}
             />
           )}
-          {activeTab === 'add' && <AddStaffTab isOwner={isOwner} onSuccess={() => { fetchStaff(); fetchStats(); setActiveTab('list'); }} />}
-          {activeTab === 'attendance' && <AttendanceTab fetchAllStaff={fetchAllStaff} />}
-          {activeTab === 'salaries' && <SalariesTab fetchAllStaff={fetchAllStaff} />}
-          {activeTab === 'performance' && <PerformanceTab fetchAllStaff={fetchAllStaff} />}
-          {activeTab === 'shifts' && <ShiftsTab fetchAllStaff={fetchAllStaff} />}
+          {activeTab === 'add' && <AddStaffTab isOwner={isOwner} branches={isOwner && several ? branches : []} onSuccess={() => { fetchStaff(); fetchStats(); setActiveTab('list'); }} />}
         </motion.div>
       </AnimatePresence>
 
@@ -323,9 +315,9 @@ const StaffManagement = () => {
                     <InfoRow icon={Briefcase} label="Role" value={selectedStaff.role} />
                     <InfoRow icon={Mail} label="Email" value={selectedStaff.email} />
                     <InfoRow icon={Phone} label="Phone" value={selectedStaff.phone} />
-                    {isOwner && <InfoRow icon={DollarSign} label="Base Salary" value={`Rs. ${selectedStaff.salary?.base?.toLocaleString()}`} />}
+                    <InfoRow icon={ShieldCheck} label="Sign-in" value={LOGIN_TEXT[selectedStaff.login]} />
+                    {several && <InfoRow icon={Building2} label="Branch" value={nameOf(selectedStaff.branch)} />}
                     <InfoRow icon={Calendar} label="Joined" value={new Date(selectedStaff.joiningDate).toLocaleDateString('en-PK', { year: 'numeric', month: 'long', day: 'numeric' })} />
-                    {isOwner && <InfoRow icon={Star} label="Rating" value={`${selectedStaff.performance?.rating || 0} / 5`} />}
                   </div>
                 </>
               )}
@@ -343,6 +335,7 @@ const StaffManagement = () => {
                     <FormField label="Phone" value={editForm.phone} onChange={v => setEditForm(p => ({ ...p, phone: v }))} placeholder="03XX-XXXXXXX" />
                     <SelectField label="Role" value={editForm.role} onChange={v => setEditForm(p => ({ ...p, role: v }))} options={ROLES} icon={Briefcase} />
                     <SelectField label="Status" value={editForm.status} onChange={v => setEditForm(p => ({ ...p, status: v }))} options={STATUSES} icon={Activity} />
+                    {several && <BranchSelect branches={branches} value={editForm.branchId} onChange={v => setEditForm(p => ({ ...p, branchId: v }))} />}
                     <button type="button" onClick={handleEdit} disabled={actionBusy} className="btn-gold sticky bottom-0 z-20 min-h-[44px] mt-4 -mx-5 sm:-mx-6 px-5 py-3 flex items-center justify-center gap-2 shadow-[0_-12px_24px_rgba(0,0,0,0.45)]">
                       <Save className="w-4 h-4" aria-hidden="true" /> {actionBusy ? 'SAVING…' : 'UPDATE'}
                     </button>
@@ -370,6 +363,7 @@ const StaffManagement = () => {
           </motion.div>
         )}
       </AnimatePresence>
+      {accessOf && <AccessDialog staff={accessOf} onClose={() => setAccessOf(null)} />}
     </motion.div>
   );
 };
@@ -441,6 +435,18 @@ const SelectField = ({ label, value, onChange, options, error, icon: Icon }) => 
   );
 };
 
+const BranchSelect = ({ branches, value, onChange }) => {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="dx-label">Branch</label>
+      <select id={id} value={value} onChange={e => onChange(e.target.value)} className="dx-input">
+        {branches.map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
+      </select>
+    </div>
+  );
+};
+
 const StatusBadge = ({ status }) => {
   const colors = {
     Active: 'dx-badge-success',
@@ -466,7 +472,7 @@ const DashboardTab = ({ stats }) => {
     { title: 'Total Staff', value: stats.totalStaff, icon: Users, color: 'text-blue-400' },
     { title: 'Active Staff', value: stats.activeStaff, icon: CheckCircle, color: 'text-emerald-400' },
     { title: 'Absent Today', value: stats.absentToday, icon: XCircle, color: 'text-red-400' },
-    { title: 'Pending Salaries', value: stats.pendingSalaries, icon: DollarSign, color: 'text-yellow-400' },
+    { title: 'On Leave', value: stats.onLeave, icon: CalendarCheck, color: 'text-yellow-400' },
   ];
 
   return (
@@ -537,7 +543,7 @@ const DashboardTab = ({ stats }) => {
 // ═══════════════════════════════════════════
 // TAB 2: STAFF LIST
 // ═══════════════════════════════════════════
-const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, statusFilter, setStatusFilter, page, setPage, totalPages, limit, setLimit, totalRecords, onView, onEdit, onDelete, fetchAllStaff, isOwner, onInvite, busy }) => {
+const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, statusFilter, setStatusFilter, page, setPage, totalPages, limit, setLimit, totalRecords, onView, onEdit, onAccess, nameOf, onDelete, fetchAllStaff, isOwner, onInvite, busy }) => {
   const [exporting, setExporting] = useState(false);
 
   const handleExport = async (type) => {
@@ -560,13 +566,12 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
         filename: `Staff_List_${new Date().toISOString().split('T')[0]}`,
         title: 'Staff Directory Report',
         subtitle: `Filtered by: Role(${roleFilter}), Status(${statusFilter}), Search("${search || 'None'}")`,
-        columns: ['Name', 'Email', 'Role', 'Status', ...(isOwner ? ['Salary'] : []), 'Joined'],
+        columns: ['Name', 'Email', 'Role', 'Status', 'Joined'],
         data: filtered.map(s => [
           s.name,
           s.email,
           s.role,
           s.status,
-          ...(isOwner ? [`Rs. ${s.salary?.base?.toLocaleString()}`] : []),
           new Date(s.joiningDate).toLocaleDateString()
         ])
       });
@@ -580,7 +585,6 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
           Phone: s.phone,
           Role: s.role,
           Status: s.status,
-          ...(isOwner && { Salary: s.salary?.base }),
           Joined: new Date(s.joiningDate).toLocaleDateString()
         }))
       });
@@ -661,7 +665,7 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
                 <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold rounded-tl-2xl">Name</th>
                 <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Role</th>
                 <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Status</th>
-                <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">{isOwner ? 'Salary' : 'Sign-in'}</th>
+                <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Sign-in</th>
                 <th className="text-right py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold rounded-tr-2xl">Actions</th>
               </tr>
             </thead>
@@ -682,15 +686,16 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
                         </div>
                       </div>
                     </td>
-                    <td className="py-4 px-4 sm:px-5 text-soft-white/70 break-words">{s.role}</td>
+                    <td className="py-4 px-4 sm:px-5 text-soft-white/70 break-words">{s.role}{nameOf && <span className="block text-xs text-muted">{nameOf(s.branch)}</span>}</td>
                     <td className="py-4 px-5"><StatusBadge status={s.status} /></td>
-                    <td className="py-4 px-4 sm:px-5 text-soft-white/70 font-semibold whitespace-nowrap">{isOwner ? `Rs. ${s.salary?.base?.toLocaleString()}` : LOGIN_TEXT[s.login]}</td>
+                    <td className="py-4 px-4 sm:px-5 text-soft-white/70 font-semibold whitespace-nowrap">{LOGIN_TEXT[s.login]}</td>
                     <td className="py-4 px-5">
                       <div className="flex items-center justify-end gap-1">
-                        {s.login !== 'active' && s.role !== 'Waiter' && s.status !== 'Inactive' && (isOwner || !['Manager', 'Admin'].includes(s.role)) && (
+                        {s.login !== 'active' && s.status !== 'Inactive' && (isOwner || !['Manager', 'Admin'].includes(s.role)) && (
                           <button type="button" disabled={busy} onClick={() => onInvite(s)} className="dx-btn-ghost text-xs whitespace-nowrap">{s.login === 'invited' ? 'Invite again' : 'Invite'}</button>
                         )}
                         <button type="button" onClick={() => onView(s)} aria-label={`View profile of ${s.name}`} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg transition-colors" title="View Profile"><Eye className="w-4 h-4 text-soft-white/40 hover:text-gold" aria-hidden="true" /></button>
+                        {isOwner && s.login === 'active' && <button type="button" onClick={() => onAccess(s)} aria-label={`Access of ${s.name}`} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg transition-colors" title="Access"><ShieldCheck className="w-4 h-4 text-soft-white/40 hover:text-gold" aria-hidden="true" /></button>}
                         {isOwner && <button type="button" onClick={() => onEdit(s)} aria-label={`Edit ${s.name}`} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg transition-colors" title="Edit"><Edit3 className="w-4 h-4 text-soft-white/40 hover:text-info" aria-hidden="true" /></button>}
                         {isOwner && <button type="button" onClick={() => onDelete(s)} aria-label={`Remove ${s.name}`} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg transition-colors" title="Remove"><Trash2 className="w-4 h-4 text-soft-white/40 hover:text-crimson" aria-hidden="true" /></button>}
                       </div>
@@ -781,8 +786,8 @@ const ListTab = ({ staffList, search, setSearch, roleFilter, setRoleFilter, stat
 // ═══════════════════════════════════════════
 // TAB 3: ADD STAFF
 // ═══════════════════════════════════════════
-const AddStaffTab = ({ onSuccess, isOwner }) => {
-  const [form, setForm] = useState({ name: '', email: '', phone: '', role: '', salary: '', shift: '', joiningDate: '', status: 'Active' });
+const AddStaffTab = ({ onSuccess, isOwner, branches }) => {
+  const [form, setForm] = useState({ name: '', email: '', phone: '', role: '', salary: '', branchId: 'main', joiningDate: '', status: 'Active' });
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -793,7 +798,7 @@ const AddStaffTab = ({ onSuccess, isOwner }) => {
     else if (!/\S+@\S+\.\S+/.test(form.email)) e.email = 'Invalid email format';
     if (!form.phone.trim()) e.phone = 'Phone is required';
     if (!form.role) e.role = 'Please select a role';
-    if (isOwner && (!form.salary || isNaN(form.salary) || Number(form.salary) <= 0)) e.salary = 'Enter a valid salary amount';
+    if (form.salary && !(Number(form.salary) > 0)) e.salary = 'Enter a valid salary amount';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -807,10 +812,10 @@ const AddStaffTab = ({ onSuccess, isOwner }) => {
         email: form.email.trim(),
         phone: form.phone.trim(),
         role: form.role,
-        ...(isOwner && { salary: Number(form.salary) }),
+        ...(isOwner && form.salary && { salary: Number(form.salary) }),
+        ...(branches.length > 0 && { branchId: form.branchId }),
         status: form.status,
-        joiningDate: form.joiningDate || new Date().toISOString(),
-        shifts: form.shift ? DAYS.map(d => ({ day: d, shift: form.shift })) : []
+        joiningDate: form.joiningDate || new Date().toISOString()
       });
       
       if (data.requiresOnboarding) {
@@ -826,7 +831,7 @@ const AddStaffTab = ({ onSuccess, isOwner }) => {
     }
   };
 
-  const isValid = form.name && form.email && form.phone && form.role && (form.salary || !isOwner);
+  const isValid = form.name && form.email && form.phone && form.role;
 
   return (
     <motion.div variants={containerVariants} initial="hidden" animate="visible" className="max-w-xl mx-auto">
@@ -851,8 +856,8 @@ const AddStaffTab = ({ onSuccess, isOwner }) => {
           <p className="text-[10px] font-bold uppercase tracking-widest text-soft-white/30 mb-4">Employment Details</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <SelectField label="Role" value={form.role} onChange={v => setForm(p => ({ ...p, role: v }))} options={isOwner ? ROLES : ROLES.filter(r => !['Manager', 'Admin'].includes(r))} error={errors.role} icon={Briefcase} />
-            {isOwner && <FormField label="Monthly Salary (Rs.)" value={form.salary} onChange={v => setForm(p => ({ ...p, salary: v }))} placeholder="e.g. 25000" type="number" error={errors.salary} />}
-            <SelectField label="Default Shift" value={form.shift} onChange={v => setForm(p => ({ ...p, shift: v }))} options={SHIFTS.filter(s => s !== 'Off')} icon={Clock} />
+            {isOwner && <FormField label="Monthly Salary (Rs.)" value={form.salary} onChange={v => setForm(p => ({ ...p, salary: v }))} placeholder="e.g. 25000" type="number" error={errors.salary} hint="Optional. You can set pay by day or hour under Pay." />}
+            {branches.length > 0 && <BranchSelect branches={branches} value={form.branchId} onChange={v => setForm(p => ({ ...p, branchId: v }))} />}
             {isOwner && <SelectField label="Status" value={form.status} onChange={v => setForm(p => ({ ...p, status: v }))} options={STATUSES} icon={Activity} />}
           </div>
         </div>
@@ -868,735 +873,6 @@ const AddStaffTab = ({ onSuccess, isOwner }) => {
             {submitting ? 'Processing...' : 'Add New Staff Member'}
           </button>
         </div>
-      </motion.div>
-    </motion.div>
-  );
-};
-
-// ═══════════════════════════════════════════
-// TAB 4: ATTENDANCE
-// ═══════════════════════════════════════════
-// The day a record is for: the nearest midnight UTC, as on the server.
-const attendanceDay = (date) => new Date(new Date(date).getTime() + 12 * 3600 * 1000).toISOString().slice(0, 10);
-
-const AttendanceTab = ({ fetchAllStaff }) => {
-  const [staff, setStaff] = useState([]);
-  const [selectedDate, setSelectedDate] = useState(''); // the restaurant's day, once known
-  const [attendanceMap, setAttendanceMap] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [isLocked, setIsLocked] = useState(false);
-  const [validationErrors, setValidationErrors] = useState([]); // IDs of unmarked staff
-  const [showValidationBanner, setShowValidationBanner] = useState(false);
-
-  useEffect(() => {
-    api.get('/settings')
-      .then(({ data }) => setSelectedDate((date) => date || data.businessDate))
-      .catch(() => { toast.error('Could not load today\'s date. Please choose a date.'); setLoading(false); });
-  }, []);
-
-  useEffect(() => {
-    if (!selectedDate) return;
-    const load = async () => {
-      setLoading(true);
-      setValidationErrors([]);
-      setShowValidationBanner(false);
-      const allStaff = await fetchAllStaff();
-      setStaff(allStaff);
-
-      // Build attendance map for selected date
-      const map = {};
-      let hasExistingRecords = false;
-      allStaff.forEach(s => {
-        const record = s.attendance?.find(a => attendanceDay(a.date) === selectedDate);
-        map[s._id] = record?.status || '';
-        if (record?.status) hasExistingRecords = true;
-      });
-      setAttendanceMap(map);
-      setIsLocked(hasExistingRecords);
-      setLoading(false);
-    };
-    load();
-  }, [selectedDate, fetchAllStaff]);
-
-  const handleMark = (staffId, status) => {
-    if (isLocked) return; // Prevent changes on locked dates
-    setAttendanceMap(prev => ({ ...prev, [staffId]: prev[staffId] === status ? '' : status }));
-    // Clear validation error for this staff member when they get marked
-    setValidationErrors(prev => prev.filter(id => id !== staffId));
-  };
-
-  const saveAttendance = async () => {
-    // Client-side validation: check ALL active staff are marked
-    const activeStaff = staff.filter(s => s.status === 'Active');
-    const unmarkedStaff = activeStaff.filter(s => !attendanceMap[s._id]);
-
-    if (unmarkedStaff.length > 0) {
-      setValidationErrors(unmarkedStaff.map(s => s._id));
-      setShowValidationBanner(true);
-      toast.error(`Please mark attendance for all ${activeStaff.length} employees. ${unmarkedStaff.length} remaining.`, {
-        duration: 5000,
-        icon: '⚠️'
-      });
-      // Scroll to first unmarked row
-      const firstUnmarked = document.getElementById(`attendance-row-${unmarkedStaff[0]._id}`);
-      if (firstUnmarked) {
-        firstUnmarked.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-      return;
-    }
-
-    setValidationErrors([]);
-    setShowValidationBanner(false);
-    setSaving(true);
-
-    try {
-      const records = Object.entries(attendanceMap)
-        .filter(([, status]) => status)
-        .map(([staffId, status]) => ({ staffId, status }));
-
-      await api.post('/staff/attendance/bulk', { date: selectedDate, records });
-      toast.success('Attendance saved & locked successfully!', { icon: '🔒', duration: 4000 });
-      setIsLocked(true);
-    } catch (err) {
-      const code = err.response?.data?.code;
-      const message = err.response?.data?.message;
-
-      if (code === 'ATTENDANCE_LOCKED') {
-        toast.error('This date\'s attendance is already saved and locked.', { icon: '🔒', duration: 5000 });
-        setIsLocked(true);
-      } else if (code === 'INCOMPLETE_ATTENDANCE') {
-        const missingIds = err.response?.data?.missingStaff?.map(s => s._id) || [];
-        setValidationErrors(missingIds);
-        setShowValidationBanner(true);
-        toast.error(message || 'Incomplete attendance', { icon: '⚠️', duration: 5000 });
-      } else {
-        toast.error(message || 'Failed to save attendance');
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const activeStaff = staff.filter(s => s.status === 'Active');
-  const markedCount = activeStaff.filter(s => attendanceMap[s._id]).length;
-  const totalCount = activeStaff.length;
-  const allMarked = markedCount === totalCount && totalCount > 0;
-
-  const attendanceBtn = (staffId, status) => {
-    const isActive = attendanceMap[staffId] === status;
-    const colors = {
-      Present: isActive ? 'bg-emerald-500 text-charcoal shadow-[0_0_15px_rgba(16,185,129,0.4)]' : 'border-emerald-500/20 text-emerald-500/60 hover:bg-emerald-500/10 hover:text-emerald-400',
-      Absent: isActive ? 'bg-red-500 text-white shadow-[0_0_15px_rgba(239,68,68,0.4)]' : 'border-red-500/20 text-red-500/60 hover:bg-red-500/10 hover:text-red-400',
-      Late: isActive ? 'bg-yellow-500 text-charcoal shadow-[0_0_15px_rgba(245,158,11,0.4)]' : 'border-yellow-500/20 text-yellow-500/60 hover:bg-yellow-500/10 hover:text-yellow-400',
-    };
-    return (
-      <button
-        onClick={() => handleMark(staffId, status)}
-        disabled={isLocked}
-        className={`min-h-[44px] px-3 sm:px-4 py-2 rounded-xl border text-[11px] font-black uppercase tracking-wider sm:tracking-widest transition-all duration-300 ${colors[status]} ${isLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
-      >{status}</button>
-    );
-  };
-
-  if (loading) return <div className="flex justify-center py-20"><div className="w-8 h-8 border-3 border-gold border-t-transparent rounded-full animate-spin" /></div>;
-
-  return (
-    <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-4">
-      {/* Locked Banner */}
-      {isLocked && (
-        <motion.div
-          initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
-          className="flex items-center gap-3 px-5 py-4 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400"
-        >
-          <div className="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center flex-shrink-0">
-            <Check className="w-4 h-4" />
-          </div>
-          <div>
-            <p className="text-sm font-bold">Attendance Locked</p>
-            <p className="text-xs text-blue-400/70">Attendance for <strong>{selectedDate}</strong> has been saved and cannot be modified.</p>
-          </div>
-        </motion.div>
-      )}
-
-      {/* Validation Error Banner */}
-      <AnimatePresence>
-        {showValidationBanner && validationErrors.length > 0 && !isLocked && (
-          <motion.div
-            initial={{ opacity: 0, y: -10, height: 0 }} animate={{ opacity: 1, y: 0, height: 'auto' }} exit={{ opacity: 0, y: -10, height: 0 }}
-            className="flex items-start gap-3 px-5 py-4 rounded-xl bg-crimson/10 border border-crimson/30"
-          >
-            <div className="w-8 h-8 rounded-full bg-crimson/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-              <AlertTriangle className="w-4 h-4 text-crimson" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-crimson break-words">Attendance Incomplete — {validationErrors.length} employee{validationErrors.length > 1 ? 's' : ''} unmarked</p>
-              <p className="text-xs text-crimson/70 mt-1 break-words">
-                {activeStaff.filter(s => validationErrors.includes(s._id)).map(s => s.name).join(', ')}
-              </p>
-            </div>
-            <button type="button" aria-label="Dismiss attendance warning" onClick={() => setShowValidationBanner(false)} className="dx-touch inline-flex items-center justify-center p-1 hover:bg-white/5 rounded-lg transition-colors flex-shrink-0">
-              <X className="w-4 h-4 text-crimson/50" />
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <motion.div variants={itemVariants} className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 sm:gap-4 w-full lg:w-auto min-w-0">
-          <Calendar className="w-6 h-6 shrink-0 text-gold" />
-          <input
-            type="date" value={selectedDate} onChange={e => setSelectedDate(e.target.value)}
-            className="flex-1 min-w-0 sm:flex-none bg-charcoal border border-white/10 rounded-xl px-4 sm:px-5 py-3 min-h-[44px] text-soft-white text-base font-bold focus:outline-none focus:border-gold/40 appearance-none"
-            style={{ colorScheme: 'inherit' }}
-          />
-          {/* Progress indicator */}
-          <div className="flex items-center gap-2">
-            <div className="w-20 sm:w-32 h-2 bg-white/5 rounded-full overflow-hidden">
-              <motion.div
-                className={`h-full rounded-full ${allMarked ? 'bg-emerald-500' : markedCount > 0 ? 'bg-yellow-500' : 'bg-white/10'}`}
-                initial={{ width: 0 }}
-                animate={{ width: totalCount > 0 ? `${(markedCount / totalCount) * 100}%` : '0%' }}
-                transition={{ duration: 0.5, ease: 'easeOut' }}
-              />
-            </div>
-            <span className={`text-xs font-bold ${allMarked ? 'text-emerald-400' : 'text-soft-white/40'}`}>
-              {markedCount}/{totalCount}
-            </span>
-            {allMarked && !isLocked && (
-              <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="text-emerald-400">
-                <CheckCircle className="w-4 h-4" />
-              </motion.span>
-            )}
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2 w-full lg:w-auto">
-          <button
-            onClick={() => {
-              exportToPDF({
-                filename: `Attendance_${selectedDate}`,
-                title: 'Daily Attendance Report',
-                subtitle: `Date: ${selectedDate}`,
-                columns: ['Name', 'Role', 'Status'],
-                data: staff.filter(s => s.status === 'Active').map(s => [s.name, s.role, attendanceMap[s._id] || 'Not Marked'])
-              });
-            }}
-            className="flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-[44px] px-4 sm:px-6 py-4 bg-crimson/10 border border-crimson/20 text-crimson rounded-xl text-xs font-bold hover:bg-crimson/20 transition-all shadow-lg"
-            title="Export PDF"
-          >
-            <Download className="w-4 h-4" /> PDF
-          </button>
-          <button
-            onClick={() => {
-              exportToExcel({
-                filename: `Attendance_${selectedDate}`,
-                sheetName: 'Attendance',
-                data: staff.filter(s => s.status === 'Active').map(s => ({
-                  Name: s.name,
-                  Role: s.role,
-                  Status: attendanceMap[s._id] || 'Not Marked'
-                }))
-              });
-            }}
-            className="flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-[44px] px-4 sm:px-6 py-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs font-bold hover:bg-emerald-500/20 transition-all shadow-lg"
-            title="Export Excel"
-          >
-            <FileText className="w-4 h-4" /> EXCEL
-          </button>
-          {!isLocked && (
-            <button
-              onClick={saveAttendance}
-              disabled={saving}
-              className={`flex w-full sm:w-auto items-center justify-center gap-2 text-sm px-6 py-3 min-h-[44px] transition-all duration-300 ${
-                allMarked
-                  ? 'btn-gold shadow-[0_0_20px_rgba(212,175,55,0.3)]'
-                  : 'btn-gold opacity-70'
-              }`}
-            >
-              {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              {saving ? 'Saving...' : 'Save Attendance'}
-            </button>
-          )}
-          {isLocked && (
-            <div className="flex w-full sm:w-auto items-center justify-center gap-2 text-sm px-6 py-3 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-soft-white/40 font-bold cursor-not-allowed">
-              <Check className="w-4 h-4" /> Saved & Locked
-            </div>
-          )}
-        </div>
-      </motion.div>
-
-      <motion.div variants={itemVariants} className="glass rounded-2xl border border-white/5 overflow-hidden">
-        <div className="dx-table-wrap">
-          <table className="w-full text-[13px]">
-            <thead>
-              <tr className="border-b border-white/5 bg-[#1A1A1A]">
-                <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold rounded-tl-2xl">Staff Member</th>
-                <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Role</th>
-                <th className="text-center py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold rounded-tr-2xl">Attendance Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {activeStaff.map(s => {
-                const hasError = validationErrors.includes(s._id);
-                return (
-                  <motion.tr
-                    key={s._id}
-                    id={`attendance-row-${s._id}`}
-                    animate={hasError ? { x: [0, -4, 4, -4, 4, 0] } : {}}
-                    transition={hasError ? { duration: 0.4 } : {}}
-                    className={`border-b transition-all duration-300 ${
-                      hasError
-                        ? 'border-crimson/40 bg-crimson/[0.06]'
-                        : 'border-white/5 hover:bg-white/[0.02]'
-                    }`}
-                  >
-                    <td className="py-4 px-5">
-                      <div className="flex items-center gap-3">
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold font-serif italic transition-all duration-300 ${
-                          hasError
-                            ? 'bg-crimson/10 border-2 border-crimson/40 text-crimson'
-                            : 'bg-gold/10 border border-gold/20 text-gold'
-                        }`}>
-                          {s.name?.charAt(0)}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 min-w-0">
-                          <span className="font-semibold text-soft-white break-words">{s.name}</span>
-                          {hasError && (
-                            <motion.span
-                              initial={{ opacity: 0, scale: 0 }} animate={{ opacity: 1, scale: 1 }}
-                              className="text-[10px] font-bold text-crimson bg-crimson/10 border border-crimson/20 px-2 py-0.5 rounded-full flex items-center gap-1"
-                            >
-                              <AlertCircle className="w-3 h-3" /> Not Marked
-                            </motion.span>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-4 px-4 sm:px-5 text-soft-white/50 break-words">{s.role}</td>
-                    <td className="py-4 px-5">
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                        {attendanceBtn(s._id, 'Present')}
-                        {attendanceBtn(s._id, 'Late')}
-                        {attendanceBtn(s._id, 'Absent')}
-                      </div>
-                    </td>
-                  </motion.tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </motion.div>
-
-      {/* Legend */}
-      <motion.div variants={itemVariants} className="flex flex-wrap items-center gap-3 sm:gap-6 text-[11px] font-bold uppercase tracking-widest text-soft-white/40 bg-white/5 p-4 rounded-xl border border-white/5">
-        <span className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" /> Present</span>
-        <span className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-yellow-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]" /> Late</span>
-        <span className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]" /> Absent</span>
-      </motion.div>
-    </motion.div>
-  );
-};
-
-// ═══════════════════════════════════════════
-// TAB 5: SALARIES
-// ═══════════════════════════════════════════
-const SalariesTab = ({ fetchAllStaff }) => {
-  const [staff, setStaff] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [editingSalary, setEditingSalary] = useState(null);
-  const [salaryForm, setSalaryForm] = useState({ bonus: 0, deductions: 0 });
-
-  useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      const allStaff = await fetchAllStaff();
-      setStaff(allStaff);
-      setLoading(false);
-    };
-    load();
-  }, [fetchAllStaff]);
-
-  const handleMarkPaid = async (staffId) => {
-    try {
-      await api.put(`/staff/${staffId}/salary`, { isPaid: true });
-      toast.success('Marked as paid!');
-      setStaff(prev => prev.map(s => s._id === staffId ? { ...s, salary: { ...s.salary, isPaid: true, paidDate: new Date() } } : s));
-    } catch {
-      toast.error('Failed to update payment status');
-    }
-  };
-
-  const handleSaveSalary = async (staffId) => {
-    try {
-      await api.put(`/staff/${staffId}/salary`, { bonus: Number(salaryForm.bonus), deductions: Number(salaryForm.deductions) });
-      toast.success('Salary updated!');
-      setStaff(prev => prev.map(s => s._id === staffId ? { ...s, salary: { ...s.salary, bonus: Number(salaryForm.bonus), deductions: Number(salaryForm.deductions) } } : s));
-      setEditingSalary(null);
-    } catch {
-      toast.error('Failed to update salary');
-    }
-  };
-
-  if (loading) return <div className="flex justify-center py-20"><div className="w-8 h-8 border-3 border-gold border-t-transparent rounded-full animate-spin" /></div>;
-
-  return (
-    <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-4">
-      <motion.div variants={itemVariants} className="flex flex-wrap justify-end gap-2">
-        <button
-          onClick={() => {
-            exportToPDF({
-              filename: `Salaries_${new Date().toISOString().split('T')[0]}`,
-              title: 'Monthly Salary Report',
-              subtitle: `Generated on: ${new Date().toLocaleDateString()}`,
-              columns: ['Name', 'Base', 'Bonus', 'Deductions', 'Final', 'Status'],
-              data: staff.map(s => {
-                const base = s.salary?.base || 0;
-                const bonus = s.salary?.bonus || 0;
-                const deductions = s.salary?.deductions || 0;
-                return [
-                  s.name,
-                  `Rs. ${base.toLocaleString()}`,
-                  `+${bonus.toLocaleString()}`,
-                  `-${deductions.toLocaleString()}`,
-                  `Rs. ${(base + bonus - deductions).toLocaleString()}`,
-                  s.salary?.isPaid ? 'Paid' : 'Pending'
-                ];
-              })
-            });
-          }}
-          className="flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-[44px] px-4 sm:px-6 py-4 bg-crimson/10 border border-crimson/20 text-crimson rounded-xl text-xs font-bold hover:bg-crimson/20 transition-all shadow-lg"
-          title="Export PDF"
-        >
-          <Download className="w-4 h-4" /> PDF
-        </button>
-        <button
-          onClick={() => {
-            exportToExcel({
-              filename: `Salaries_${new Date().toISOString().split('T')[0]}`,
-              sheetName: 'Salaries',
-              data: staff.map(s => {
-                const base = s.salary?.base || 0;
-                const bonus = s.salary?.bonus || 0;
-                const deductions = s.salary?.deductions || 0;
-                return {
-                  Name: s.name,
-                  Role: s.role,
-                  'Base Salary': base,
-                  Bonus: bonus,
-                  Deductions: deductions,
-                  'Final Salary': base + bonus - deductions,
-                  Status: s.salary?.isPaid ? 'Paid' : 'Pending'
-                };
-              })
-            });
-          }}
-          className="flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-[44px] px-4 sm:px-6 py-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs font-bold hover:bg-emerald-500/20 transition-all shadow-lg"
-          title="Export Excel"
-        >
-          <FileText className="w-4 h-4" /> EXCEL
-        </button>
-      </motion.div>
-      <motion.div variants={itemVariants} className="glass rounded-2xl border border-white/5 overflow-hidden">
-        <div className="dx-table-wrap">
-          <table className="w-full text-[13px]">
-            <thead>
-              <tr className="border-b border-white/5 bg-[#1A1A1A]">
-                <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold rounded-tl-2xl">Staff Member</th>
-                <th className="text-right py-4 sm:py-6 px-3 sm:px-4 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Base</th>
-                <th className="text-right py-4 sm:py-6 px-3 sm:px-4 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Bonus</th>
-                <th className="text-right py-4 sm:py-6 px-3 sm:px-4 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Deductions</th>
-                <th className="text-right py-4 sm:py-6 px-3 sm:px-4 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Final Salary</th>
-                <th className="text-center py-4 sm:py-6 px-3 sm:px-4 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold">Status</th>
-                <th className="text-right py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold rounded-tr-2xl">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {staff.map(s => {
-                const base = s.salary?.base || 0;
-                const bonus = s.salary?.bonus || 0;
-                const deductions = s.salary?.deductions || 0;
-                const finalSalary = base + bonus - deductions;
-                const isEditing = editingSalary === s._id;
-
-                return (
-                  <tr key={s._id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
-                    <td className="py-4 px-5">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-gold/10 border border-gold/20 flex items-center justify-center text-xs font-bold text-gold font-serif italic">{s.name?.charAt(0)}</div>
-                        <div>
-                          <p className="font-semibold text-soft-white">{s.name}</p>
-                          <p className="text-[12px] text-soft-white/40">{s.role}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="text-right py-4 px-3 sm:px-4 text-soft-white/70 font-mono whitespace-nowrap">Rs. {base.toLocaleString()}</td>
-                    <td className="text-right py-4 px-4">
-                      {isEditing ? (
-                        <input type="number" value={salaryForm.bonus} onChange={e => setSalaryForm(p => ({ ...p, bonus: e.target.value }))}
-                          className="w-24 min-h-[44px] bg-charcoal border border-gold/30 rounded-lg px-2 py-1 text-right text-emerald-400 focus:outline-none" />
-                      ) : <span className="text-emerald-400 font-mono">+{bonus.toLocaleString()}</span>}
-                    </td>
-                    <td className="text-right py-4 px-4">
-                      {isEditing ? (
-                        <input type="number" value={salaryForm.deductions} onChange={e => setSalaryForm(p => ({ ...p, deductions: e.target.value }))}
-                          className="w-24 min-h-[44px] bg-charcoal border border-crimson/30 rounded-lg px-2 py-1 text-right text-crimson focus:outline-none" />
-                      ) : <span className="text-crimson font-mono">-{deductions.toLocaleString()}</span>}
-                    </td>
-                    <td className="text-right py-4 px-3 sm:px-4 text-gold font-bold font-mono whitespace-nowrap">Rs. {finalSalary.toLocaleString()}</td>
-                    <td className="text-center py-4 px-4"><StatusBadge status={s.salary?.isPaid ? 'Paid' : 'Pending'} /></td>
-                    <td className="text-right py-4 px-5">
-                      <div className="flex items-center justify-end gap-1">
-                        {isEditing ? (
-                          <>
-                            <button type="button" aria-label={`Save salary for ${s.name}`} onClick={() => handleSaveSalary(s._id)} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg" title="Save"><Check className="w-4 h-4 text-emerald-400" /></button>
-                            <button type="button" aria-label="Cancel salary edit" onClick={() => setEditingSalary(null)} className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg" title="Cancel"><X className="w-4 h-4 text-soft-white/40" /></button>
-                          </>
-                        ) : (
-                          <>
-                            <button type="button" aria-label={`Edit salary for ${s.name}`} onClick={() => { setEditingSalary(s._id); setSalaryForm({ bonus: s.salary?.bonus || 0, deductions: s.salary?.deductions || 0 }); }}
-                              className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg" title="Edit Salary"><Edit3 className="w-4 h-4 text-soft-white/40 hover:text-blue-400" /></button>
-                            {!s.salary?.isPaid && (
-                              <button onClick={() => handleMarkPaid(s._id)}
-                                className="min-h-[44px] px-3 py-1.5 whitespace-nowrap bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-lg text-xs font-bold hover:bg-emerald-500/20 transition-all"
-                              >Mark Paid</button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </motion.div>
-
-      {/* Salary formula hint */}
-      <motion.div variants={itemVariants} className="text-xs text-soft-white/20 flex items-center gap-2">
-        <AlertCircle className="w-3 h-3" />
-        <span>Final Salary = Base Salary + Bonus − Deductions</span>
-      </motion.div>
-    </motion.div>
-  );
-};
-
-// ═══════════════════════════════════════════
-// TAB 6: PERFORMANCE
-// ═══════════════════════════════════════════
-const PerformanceTab = ({ fetchAllStaff }) => {
-  const [staff, setStaff] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      const allStaff = await fetchAllStaff();
-      setStaff(allStaff);
-      setLoading(false);
-    };
-    load();
-  }, [fetchAllStaff]);
-
-  if (loading) return <div className="flex justify-center py-20"><div className="w-8 h-8 border-3 border-gold border-t-transparent rounded-full animate-spin" /></div>;
-
-  const ProgressBar = ({ value, max, color = 'bg-gold', label, suffix = '' }) => {
-    const pct = max > 0 ? Math.min((value / max) * 100, 100) : 0;
-    return (
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-xs text-soft-white/50 min-w-0 break-words">{label}</span>
-          <span className="text-xs font-bold text-soft-white/70">{value}{suffix}</span>
-        </div>
-        <div className="h-2 bg-white/5 rounded-full overflow-hidden">
-          <motion.div
-            initial={{ width: 0 }}
-            animate={{ width: `${pct}%` }}
-            transition={{ duration: 1, delay: 0.3 }}
-            className={`h-full ${color} rounded-full`}
-          />
-        </div>
-      </div>
-    );
-  };
-
-  const RatingStars = ({ rating }) => (
-    <div className="flex items-center gap-0.5">
-      {[1, 2, 3, 4, 5].map(i => (
-        <Star key={i} className={`w-4 h-4 ${i <= rating ? 'text-gold fill-gold' : 'text-white/10'}`} />
-      ))}
-      <span className="text-xs text-soft-white/40 ml-2">{rating}/5</span>
-    </div>
-  );
-
-  return (
-    <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-4">
-      {staff.length === 0 ? (
-        <p className="dx-empty">No staff data available yet.</p>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {staff.map(s => (
-            <motion.div key={s._id} variants={itemVariants} className="bg-[#1A1A1A] p-5 sm:p-6 rounded-[2rem] border border-white/5 hover:border-gold/20 transition-all duration-500 shadow-2xl group min-w-0">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 shrink-0 rounded-full bg-gold/10 border border-gold/20 flex items-center justify-center text-sm font-bold text-gold font-serif italic">{s.name?.charAt(0)}</div>
-                <div className="min-w-0">
-                  <p className="font-semibold text-soft-white break-words">{s.name}</p>
-                  <p className="text-[12px] text-soft-white/40 font-bold uppercase tracking-wider">{s.role}</p>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <RatingStars rating={s.performance?.rating || 0} />
-
-                {(s.role === 'Chef' || s.role === 'Waiter') && (
-                  <>
-                    <ProgressBar label="Orders Completed" value={s.performance?.ordersCompleted || 0} max={200} color="bg-gold" />
-                    <ProgressBar label="Avg Prep Time" value={s.performance?.avgPrepTime || 0} max={60} color="bg-blue-400" suffix=" min" />
-                  </>
-                )}
-
-                {s.role === 'Rider' && (
-                  <>
-                    <ProgressBar label="Deliveries Completed" value={s.performance?.deliveriesCompleted || 0} max={200} color="bg-emerald-400" />
-                    <ProgressBar label="Avg Delivery Time" value={s.performance?.deliveryTime || 0} max={60} color="bg-orange-400" suffix=" min" />
-                  </>
-                )}
-
-                {s.role !== 'Chef' && s.role !== 'Rider' && s.role !== 'Waiter' && (
-                  <ProgressBar label="Tasks Completed" value={s.performance?.ordersCompleted || 0} max={100} color="bg-purple-400" />
-                )}
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      )}
-    </motion.div>
-  );
-};
-
-// ═══════════════════════════════════════════
-// TAB 7: SHIFTS
-// ═══════════════════════════════════════════
-const ShiftsTab = ({ fetchAllStaff }) => {
-  const [staff, setStaff] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [shiftMap, setShiftMap] = useState({});
-  const [saving, setSaving] = useState({});
-
-  useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      const allStaff = await fetchAllStaff();
-      setStaff(allStaff);
-
-      // Build shift map
-      const map = {};
-      allStaff.forEach(s => {
-        map[s._id] = {};
-        DAYS.forEach(day => {
-          const record = s.shifts?.find(sh => sh.day === day);
-          map[s._id][day] = record?.shift || 'Off';
-        });
-      });
-      setShiftMap(map);
-      setLoading(false);
-    };
-    load();
-  }, [fetchAllStaff]);
-
-  const handleShiftChange = (staffId, day, shift) => {
-    setShiftMap(prev => ({
-      ...prev,
-      [staffId]: { ...prev[staffId], [day]: shift }
-    }));
-  };
-
-  const saveShifts = async (staffId) => {
-    setSaving(prev => ({ ...prev, [staffId]: true }));
-    try {
-      const shifts = DAYS.map(day => ({ day, shift: shiftMap[staffId]?.[day] || 'Off' }));
-      await api.put(`/staff/${staffId}/shifts`, { shifts });
-      toast.success('Shifts updated!');
-    } catch {
-      toast.error('Failed to update shifts');
-    } finally {
-      setSaving(prev => ({ ...prev, [staffId]: false }));
-    }
-  };
-
-  const shiftColors = {
-    Morning: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-    Evening: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
-    Night: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
-    Off: 'bg-white/5 text-muted border-white/10',
-  };
-
-  if (loading) return <div className="flex justify-center py-20"><div className="w-8 h-8 border-3 border-gold border-t-transparent rounded-full animate-spin" /></div>;
-
-  return (
-    <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-4">
-      <motion.div variants={itemVariants} className="glass rounded-2xl border border-white/5 overflow-hidden">
-        <div className="dx-table-wrap">
-          <table className="w-full text-[13px]">
-            <thead>
-              <tr className="border-b border-white/5 bg-[#1A1A1A]">
-                <th className="text-left py-4 sm:py-6 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold sticky left-0 bg-[#1A1A1A] z-10 rounded-tl-2xl">Staff Member</th>
-                {DAYS.map(d => (
-                  <th key={d} className="text-center py-4 sm:py-6 px-2 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold min-w-[96px] sm:min-w-[110px]">{d.slice(0, 3)}</th>
-                ))}
-                <th className="text-center py-4 sm:py-6 px-3 sm:px-4 text-xs sm:text-sm font-black uppercase tracking-[0.12em] sm:tracking-[0.2em] text-gold rounded-tr-2xl">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {staff.filter(s => s.status === 'Active').map(s => (
-                <tr key={s._id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
-                  <td className="py-3 px-4 sm:px-5 sticky left-0 bg-[#121212] z-10">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-full bg-gold/10 border border-gold/20 flex items-center justify-center text-[10px] font-bold text-gold font-serif italic">{s.name?.charAt(0)}</div>
-                      <div>
-                        <p className="font-semibold text-soft-white text-xs break-words">{s.name}</p>
-                        <p className="text-[11px] text-soft-white/40 font-medium">{s.role}</p>
-                      </div>
-                    </div>
-                  </td>
-                  {DAYS.map(day => (
-                    <td key={day} className="py-3 px-2 text-center">
-                      <select
-                        value={shiftMap[s._id]?.[day] || 'Off'}
-                        onChange={e => handleShiftChange(s._id, day, e.target.value)}
-                        className={`w-full min-h-[44px] text-xs font-bold px-1 sm:px-2 py-2 rounded-lg border cursor-pointer focus:outline-none focus:ring-1 focus:ring-gold/30 appearance-none text-center ${shiftColors[shiftMap[s._id]?.[day] || 'Off']}`}
-                        style={{ backgroundColor: 'var(--color-charcoal)', colorScheme: 'inherit' }}
-                      >
-                        {SHIFTS.map(sh => <option key={sh} value={sh} className="bg-black text-white">{sh}</option>)}
-                      </select>
-                    </td>
-                  ))}
-                  <td className="py-3 px-3 text-center">
-                    <button
-                      type="button"
-                      aria-label={`Save shifts for ${s.name}`}
-                      onClick={() => saveShifts(s._id)}
-                      disabled={saving[s._id]}
-                      className="dx-touch inline-flex items-center justify-center p-2 hover:bg-white/5 rounded-lg transition-colors"
-                      title="Save Shifts"
-                    >
-                      {saving[s._id] ? <RefreshCw className="w-4 h-4 text-gold animate-spin" /> : <Save className="w-4 h-4 text-soft-white/40 hover:text-gold" />}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </motion.div>
-
-      {/* Legend */}
-      <motion.div variants={itemVariants} className="flex flex-wrap items-center gap-4 text-xs text-soft-white/30">
-        <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400" /> Morning</span>
-        <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-blue-400" /> Evening</span>
-        <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-purple-400" /> Night</span>
-        <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-white/20" /> Off</span>
       </motion.div>
     </motion.div>
   );

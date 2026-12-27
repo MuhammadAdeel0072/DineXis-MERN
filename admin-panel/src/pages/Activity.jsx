@@ -3,7 +3,7 @@ import api from '../services/api';
 import Pager from '../components/Pager';
 import { errorText } from '../utils/orderText';
 
-const AREAS = [['', 'Everything'], ['payment', 'Payments'], ['shift', 'Cash shifts'], ['rider', 'Riders'], ['expense', 'Expenses'], ['account', 'Wallets and bank'], ['day', 'Closed days'], ['table', 'Tables'], ['stock', 'Stock'], ['purchase', 'Buying'], ['order', 'Orders'], ['zone', 'Delivery areas'], ['feedback', 'Feedback'], ['reservation', 'Reservations'], ['staff', 'Staff'], ['access', 'Access'], ['menu', 'Prices'], ['settings', 'Settings']];
+const AREAS = [['', 'Everything'], ['payment', 'Payments'], ['shift', 'Cash shifts'], ['rider', 'Riders'], ['expense', 'Expenses'], ['account', 'Wallets and bank'], ['day', 'Closed days'], ['table', 'Tables'], ['stock', 'Stock'], ['purchase', 'Buying'], ['order', 'Orders'], ['zone', 'Delivery areas'], ['feedback', 'Feedback'], ['branch', 'Branches'], ['roster', 'Roster'], ['attendance', 'Hours'], ['leave', 'Leave'], ['checklist', 'Checklists'], ['reservation', 'Reservations'], ['staff', 'Staff'], ['access', 'Access'], ['menu', 'Prices'], ['settings', 'Settings']];
 
 /** What staff did to money, access and settings. Nobody can edit it. */
 const Activity = () => {

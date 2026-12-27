@@ -31,9 +31,9 @@ export const AuthProvider = ({ children }) => {
     const login = async (email, password) => {
         try {
             const { data } = await api.post('/auth/login', { email, password });
-            if (!['admin', 'manager', 'cashier'].includes(data.role)) {
+            if (!['admin', 'manager', 'cashier', 'waiter'].includes(data.role)) {
                 throw Object.assign(new Error('Wrong app'), {
-                    response: { data: { message: 'This app is for the owner, managers and cashiers.' } },
+                    response: { data: { message: 'This app is for the owner, managers, cashiers and waiters.' } },
                 });
             }
             localStorage.setItem('dinexis_token', data.token);
@@ -49,6 +49,7 @@ export const AuthProvider = ({ children }) => {
     const logout = () => {
         localStorage.removeItem('dinexis_token');
         localStorage.removeItem('dinexis_user');
+        localStorage.removeItem('dinexis_branch');
         setUser(null);
         socket.disconnect(); socket.connect(); // drop privileged socket rooms
         toast.success('Signed out');

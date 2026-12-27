@@ -26,7 +26,14 @@ import Finance from './pages/Finance';
 import Expenses from './pages/Expenses';
 import Closing from './pages/Closing';
 import Profit from './pages/Profit';
-import { mayOpen } from './utils/pageAccess';
+import Roster from './pages/Roster';
+import Hours from './pages/Hours';
+import TimeClock from './pages/TimeClock';
+import Pay from './pages/Pay';
+import Branches from './pages/Branches';
+import Checklists from './pages/Checklists';
+import MyWork from './pages/MyWork';
+import { firstPage, mayOpen } from './utils/pageAccess';
 import Login from './pages/Login';
 import StaffSetup from './pages/StaffSetup';
 import { AuthProvider } from './context/AuthContext';
@@ -47,10 +54,10 @@ const ProtectedRoute = ({ children }) => {
   return children;
 };
 
-// Managers and cashiers start at orders; the dashboard shows the owner's figures.
+// Staff start at the first page they may open; the dashboard shows the owner's figures.
 const Page = ({ path, children }) => {
   const { can } = useAuth();
-  return mayOpen(can, path) ? children : <Navigate to="/orders" replace />;
+  return mayOpen(can, path) ? children : <Navigate to={firstPage(can)} replace />;
 };
 
 function App() {
@@ -76,6 +83,13 @@ function App() {
               <Route path="/reservations" element={<Page path="/reservations"><ReservationManagement /></Page>} />
               <Route path="/payments" element={<Page path="/payments"><PaymentManagement /></Page>} />
               <Route path="/staff" element={<Page path="/staff"><StaffManagement /></Page>} />
+              <Route path="/roster" element={<Page path="/roster"><Roster /></Page>} />
+              <Route path="/hours" element={<Page path="/hours"><Hours /></Page>} />
+              <Route path="/clock" element={<Page path="/clock"><TimeClock /></Page>} />
+              <Route path="/pay" element={<Page path="/pay"><Pay /></Page>} />
+              <Route path="/branches" element={<Page path="/branches"><Branches /></Page>} />
+              <Route path="/checklists" element={<Page path="/checklists"><Checklists /></Page>} />
+              <Route path="/my-work" element={<MyWork />} />
               <Route path="/users" element={<Page path="/users"><UserManagement /></Page>} />
               <Route path="/reports" element={<Page path="/reports"><ReportManagement /></Page>} />
               <Route path="/stock" element={<Page path="/stock"><Stock /></Page>} />

@@ -9,6 +9,7 @@ import OrderProgress from '../components/OrderProgress';
 import PaymentRetry from '../components/PaymentRetry';
 import ReviewCard from '../components/ReviewCard';
 import { cancelOrder, downloadReceipt } from '../services/orderService';
+import { useCollectAt } from '../services/settingsService';
 import { statusLabel } from '../utils/statusLabel';
 import { methodText, paymentText } from '../utils/paymentText';
 
@@ -17,6 +18,7 @@ const Amount = ({ label, value, strong }) => <div className={`flex justify-betwe
 const TrackOrderPage = () => {
     const { id } = useParams();
     const { order, loading, error, missing, isLive, finished, refresh } = useOrderTracking(id);
+    const collectAt = useCollectAt(order);
     const [confirming, setConfirming] = useState(false);
     const [busy, setBusy] = useState(false);
 
@@ -156,7 +158,7 @@ const TrackOrderPage = () => {
                             {address.fullName && (
                                 <p className="text-lg font-serif font-black text-white mb-1 dx-break">{address.fullName}</p>
                             )}
-                            <p className="text-sm text-muted leading-relaxed dx-break">{isPickup ? 'Collect at the restaurant' : addressLine || 'Address not recorded'}</p>
+                            <p className="text-sm text-muted leading-relaxed dx-break">{isPickup ? collectAt : addressLine || 'Address not recorded'}</p>
                             {address.phoneNumber && (
                                 <p className="text-sm text-muted mt-2 dx-break">Phone: {address.phoneNumber}</p>
                             )}

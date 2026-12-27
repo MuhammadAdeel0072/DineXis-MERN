@@ -4,15 +4,16 @@ import Dialog from '../components/Dialog';
 import { useAuth } from '../hooks/useAuth';
 import { useLoad } from '../hooks/useLoad';
 import { useSave } from '../hooks/useSave';
+import { useBranches } from '../hooks/useBranches';
 import { Field, LoadError, Loading } from '../components/stock/parts';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const figure = (text) => (text === '' ? null : Number(text));
 
-const ZoneForm = ({ zone, busy, onSave, onRemove }) => {
+const ZoneForm = ({ zone, branches, busy, onSave, onRemove }) => {
   const [form, setForm] = useState({
     name: zone?.name || '', areas: zone?.areas.join('\n') || '', fee: zone?.fee ?? '', minOrder: zone?.minOrder || '', freeAbove: zone?.freeAbove ?? '',
-    days: zone?.days || [], from: zone?.from || '', to: zone?.to || '',
+    branchId: zone?.branchId || 'main', days: zone?.days || [], from: zone?.from || '', to: zone?.to || '',
   });
   const [removing, setRemoving] = useState(false);
   const set = (change) => setForm({ ...form, ...change });
@@ -28,6 +29,7 @@ const ZoneForm = ({ zone, busy, onSave, onRemove }) => {
       <Field id="zone-areas" label="Areas, one on each line" hint="Customers choose from these names.">
         <textarea id="zone-areas" required rows={4} value={form.areas} onChange={(e) => set({ areas: e.target.value })} className="dx-input" />
       </Field>
+      {branches.length > 1 && <Field id="zone-branch" label="Branch that cooks and delivers"><select id="zone-branch" value={form.branchId} onChange={(e) => set({ branchId: e.target.value })} className="dx-input">{branches.map((b) => <option key={b._id} value={b._id}>{b.name}</option>)}</select></Field>}
       <div className="grid sm:grid-cols-3 gap-4">
         <Field id="zone-fee" label="Delivery fee (Rs)">{input('fee', { ...rupees, required: true })}</Field>
         <Field id="zone-minOrder" label="Smallest order (Rs)" hint="Food only. Empty: none.">{input('minOrder', rupees)}</Field>
@@ -59,6 +61,7 @@ const DeliveryAreas = () => {
   const owner = can('owner');
   const { data, error, load } = useLoad('/zones/all', 'Delivery areas could not be loaded.');
   const { busy, save } = useSave();
+  const { branches, several, nameOf } = useBranches();
   const [open, setOpen] = useState(null);
   const saved = () => { setOpen(null); load(); };
   const zones = data?.zones || [];
@@ -81,7 +84,7 @@ const DeliveryAreas = () => {
               <div className="min-w-0 flex-1 basis-60 space-y-1">
                 <p className="font-bold text-soft-white break-words">{zone.name} <span className={`dx-badge ml-2 ${zone.isOpen ? 'dx-badge-success' : 'dx-badge-error'}`}>{zone.isOpen ? 'Delivering' : zone.isActive ? 'Outside its hours' : 'Paused'}</span></p>
                 <p className="text-sm text-muted break-words">{zone.areas.join(', ')}</p>
-                <p className="text-sm text-soft-white">{terms(zone)}</p>
+                <p className="text-sm text-soft-white">{terms(zone)}{several && `, from ${nameOf(zone.branchId)}`}</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={busy} aria-label={`${zone.isActive ? 'Pause' : 'Resume'} ${zone.name}`} onClick={() => save(() => api.patch(`/zones/${zone._id}/active`, { isActive: !zone.isActive }), zone.isActive ? 'Paused' : 'Delivering again', load)} className="dx-btn-ghost text-xs">{zone.isActive ? 'Pause' : 'Resume'}</button>
@@ -93,7 +96,7 @@ const DeliveryAreas = () => {
       )}
       {open && (
         <Dialog wide title={open._id ? `Change ${open.name}` : 'Add a zone'} onClose={() => setOpen(null)}>
-          <ZoneForm zone={open._id ? open : null} busy={busy} onSave={(body) => save(() => (open._id ? api.put(`/zones/${open._id}`, body) : api.post('/zones', body)), 'Zone saved', saved)} onRemove={() => save(() => api.delete(`/zones/${open._id}`), 'Zone removed', saved)} />
+          <ZoneForm zone={open._id ? open : null} branches={branches} busy={busy} onSave={(body) => save(() => (open._id ? api.put(`/zones/${open._id}`, body) : api.post('/zones', body)), 'Zone saved', saved)} onRemove={() => save(() => api.delete(`/zones/${open._id}`), 'Zone removed', saved)} />
         </Dialog>
       )}
     </div>

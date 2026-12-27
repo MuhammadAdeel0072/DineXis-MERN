@@ -5,12 +5,12 @@ import { quoteOrder } from '../services/orderService';
  * What the restaurant will charge for this basket. Asked again whenever
  * something that changes the price changes; `quote` is null until it is known.
  */
-export const useQuote = ({ cartItems, orderType, area, paymentMethod }) => {
+export const useQuote = ({ cartItems, orderType, area, branchId, paymentMethod }) => {
   const [answer, setAnswer] = useState({ key: '' });
   const [attempt, setAttempt] = useState(0);
   const body = JSON.stringify({
     orderItems: cartItems.map(({ product, qty, variantName, selectedVariant, selectedOptions }) => ({ product, qty, variantName: variantName || selectedVariant?.name, selectedOptions: selectedOptions || [] })),
-    orderType, area, paymentMethod,
+    orderType, area, branchId, paymentMethod,
   });
   const empty = cartItems.length === 0;
   const key = `${attempt} ${body}`;
