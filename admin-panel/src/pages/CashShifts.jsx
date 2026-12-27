@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../services/api';
 import { useAuth } from '../hooks/useAuth';
@@ -33,6 +34,7 @@ const ShiftDetails = ({ id }) => {
         {shift.expectedCash !== undefined && <Line label="Expected cash">{rupees(shift.expectedCash)}</Line>}
         {shift.countedCash !== undefined && <Line label="Counted cash">{rupees(shift.countedCash)}</Line>}
         {shift.difference !== undefined && <Line label="Difference">{differenceText(shift.difference)}</Line>}
+        {shift.closedBy && <Line label="Counted by">{person(shift.closedBy)}</Line>}
         {shift.reason && <Line label="Reason">{shift.reason}</Line>}
         {shift.approvedBy && <Line label="Approved by">{person(shift.approvedBy)}{shift.approvalNote ? `: ${shift.approvalNote}` : ''}</Line>}
       </div>
@@ -83,6 +85,7 @@ const CashShifts = () => {
       if (kind === 'in' || kind === 'out') { await api.post('/shifts/current/movements', { type: kind, amount, reason: form.reason }); toast.success('Recorded'); }
       if (kind === 'explain') { await api.post(`/shifts/${shift._id}/reason`, { reason: form.reason }); toast.success('Sent for approval'); }
       if (kind === 'approve') { await api.post(`/shifts/${shift._id}/approve`, { note: form.reason }); toast.success('Difference approved'); }
+      if (kind === 'count') { await api.post(`/shifts/${shift._id}/close`, { countedCash: amount, reason: form.reason }); toast.success('Drawer counted and closed'); }
       if (kind === 'close') {
         const { data } = await api.post('/shifts/current/close', { countedCash: amount });
         setForm({ amount: '', reason: '' });
@@ -96,8 +99,8 @@ const CashShifts = () => {
     }
   };
 
-  const AMOUNT = { open: 'Cash in the drawer now (Rs.)', close: 'Cash you counted (Rs.)', in: 'Amount (Rs.)', out: 'Amount (Rs.)' };
-  const TITLE = { open: 'Open my shift', close: 'Close my shift', in: 'Add cash', out: 'Take cash out', explain: 'Explain the difference', approve: 'Approve the difference', matches: 'Shift closed', details: 'Cash shift' };
+  const AMOUNT = { open: 'Cash in the drawer now (Rs.)', close: 'Cash you counted (Rs.)', count: 'Cash you counted (Rs.)', in: 'Amount (Rs.)', out: 'Amount (Rs.)' };
+  const TITLE = { open: 'Open my shift', close: 'Close my shift', count: 'Count this drawer', in: 'Add cash', out: 'Take cash out', explain: 'Explain the difference', approve: 'Approve the difference', matches: 'Shift closed', details: 'Cash shift' };
 
   return (
     <div className="space-y-6">
@@ -153,9 +156,10 @@ const CashShifts = () => {
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <button type="button" onClick={() => setOpen({ kind: 'details', shift })} className="dx-btn-ghost text-xs">Details</button>
-                      {isManager && shift.status === 'review' && !own && shift.reason && <button type="button" onClick={() => start('approve', shift)} className="dx-btn-primary text-xs">Approve</button>}
+                      {isManager && shift.status === 'open' && !own && <button type="button" onClick={() => start('count', shift)} className="dx-btn-ghost text-xs">Count and close</button>}
+                      {isManager && shift.status === 'review' && !own && shift.reason && shift.closedBy?._id !== user?._id && <button type="button" onClick={() => start('approve', shift)} className="dx-btn-primary text-xs">Approve</button>}
                       {shift.status === 'review' && !shift.reason && !own && <span className="text-xs text-muted self-center">Waiting for the cashier to explain</span>}
-                      {shift.status === 'review' && shift.reason && own && <span className="text-xs text-muted self-center">Waiting for someone else to approve</span>}
+                      {shift.status === 'review' && shift.reason && (own || shift.closedBy?._id === user?._id) && <span className="text-xs text-muted self-center">Waiting for someone else to approve</span>}
                     </div>
                   </li>
                 );
@@ -173,6 +177,8 @@ const CashShifts = () => {
           ) : (
             <form onSubmit={submit} className="space-y-4">
               {open.kind === 'close' && <p className="text-sm text-muted">Count all the cash in the drawer first. You cannot change the count afterwards.</p>}
+              {open.kind === 'count' && <p className="text-sm text-muted">Use this when {person(open.shift.cashier)} left without closing. If the count does not match, a third person must approve it.</p>}
+              {open.kind === 'out' && <p className="text-sm text-muted">Did you buy something? <Link to="/expenses" className="text-gold underline font-bold">Record it as an expense</Link> instead, so it counts in the reports.</p>}
               {['explain', 'approve'].includes(open.kind) && (
                 <div className="space-y-2">
                   <Line label="Expected">{rupees(open.shift.expectedCash)}</Line>
@@ -183,13 +189,13 @@ const CashShifts = () => {
               )}
               {AMOUNT[open.kind] && (
                 <div><label htmlFor="shift-amount" className="dx-label">{AMOUNT[open.kind]}</label>
-                  <input id="shift-amount" data-autofocus type="number" min={['open', 'close'].includes(open.kind) ? 0 : 0.01} step="0.01" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="dx-input" /></div>
+                  <input id="shift-amount" data-autofocus type="number" min={['open', 'close', 'count'].includes(open.kind) ? 0 : 0.01} step="0.01" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="dx-input" /></div>
               )}
-              {['in', 'out', 'explain', 'approve'].includes(open.kind) && (
-                <div><label htmlFor="shift-reason" className="dx-label">{open.kind === 'approve' ? 'Note (optional)' : 'Reason'}</label>
+              {['in', 'out', 'explain', 'approve', 'count'].includes(open.kind) && (
+                <div><label htmlFor="shift-reason" className="dx-label">{open.kind === 'approve' ? 'Note (optional)' : open.kind === 'count' ? 'Why are you counting it?' : 'Reason'}</label>
                   <input id="shift-reason" required={open.kind !== 'approve'} minLength={3} maxLength={300} value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} className="dx-input" /></div>
               )}
-              <button type="submit" disabled={busy} className="dx-btn-primary w-full">{busy ? 'Saving…' : { open: 'Open shift', close: 'Close shift', in: 'Record', out: 'Record', explain: 'Send for approval', approve: 'Approve' }[open.kind]}</button>
+              <button type="submit" disabled={busy} className="dx-btn-primary w-full">{busy ? 'Saving…' : { open: 'Open shift', close: 'Close shift', count: 'Close this shift', in: 'Record', out: 'Record', explain: 'Send for approval', approve: 'Approve' }[open.kind]}</button>
             </form>
           )}
         </Dialog>

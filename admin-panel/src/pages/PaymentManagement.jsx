@@ -19,6 +19,8 @@ const STATUS = {
   partly_refunded: ['Partly refunded', 'dx-badge-info'], refunded: ['Refunded', 'dx-badge-info'],
 };
 const METHOD = { cash: 'Cash', Bank: 'Bank transfer', other: 'Other' };
+const ACCOUNTS = ['EasyPaisa', 'JazzCash', 'Bank'];
+const leftOf = (row) => Math.round((row.amount - (row.refundedAmount || 0)) * 100) / 100;
 const person = (p) => (p ? [p.firstName, p.lastName].filter(Boolean).join(' ') : '');
 
 const PaymentManagement = () => {
@@ -71,7 +73,10 @@ const PaymentManagement = () => {
   };
 
   const start = (kind, row) => {
-    setForm({ reason: '', amount: String(row.amount - (row.refundedAmount || 0)), method: row.method === 'cash' ? 'cash' : 'transfer' });
+    setForm({
+      reason: '', whole: true, amount: String(leftOf(row)), method: row.method === 'cash' ? 'cash' : 'transfer', account: ACCOUNTS.includes(row.method) ? row.method : '', reference: '',
+      requestId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    });
     setOpen({ kind, row });
     if (kind === 'refund') {
       api.get('/shifts', { params: { status: 'open', limit: 100 } }).then((res) => setDrawers(res.data.shifts)).catch(() => setDrawers([]));
@@ -83,11 +88,16 @@ const PaymentManagement = () => {
     if (kind === 'verify') act(row, 'verify', {}, `Payment for ${orderName(row.order)} recorded`);
     if (kind === 'cash') act(row, 'switch-to-cash', {}, `${orderName(row.order)} will be paid in cash`);
     if (kind === 'reject') act(row, 'reject', { reason: form.reason }, 'The customer was told the payment was not found');
-    if (kind === 'refund') act(row, 'refund', { reason: form.reason, amount: Number(form.amount), method: form.method, ...(form.method === 'cash' && form.shiftId && { shiftId: form.shiftId }) }, 'Refund recorded');
+    if (kind === 'refund') {
+      act(row, 'refund', {
+        reason: form.reason, amount: form.whole ? leftOf(row) : Number(form.amount), method: form.method, requestId: form.requestId,
+        ...(form.method === 'cash' ? form.shiftId && { shiftId: form.shiftId } : { account: form.account, reference: form.reference }),
+      }, 'Refund recorded');
+    }
   };
 
   const current = TABS.find((t) => t.id === tab);
-  const canRefund = (row) => can('payments.refund') && ['verified', 'partly_refunded'].includes(row.status) && row.amount > (row.refundedAmount || 0);
+  const canRefund = (row) => can('payments.refund') && ['verified', 'partly_refunded'].includes(row.status) && leftOf(row) > 0;
 
   return (
     <div className="space-y-6">
@@ -138,7 +148,7 @@ const PaymentManagement = () => {
                         {row.paidAt && <p className="text-xs text-muted">Received {new Date(row.paidAt).toLocaleString()}{row.by ? ` · recorded by ${person(row.by)}` : ''}</p>}
                         {row.rejectionReason && <p className="text-xs text-error break-words">{row.rejectionReason}</p>}
                         {(row.refunds || []).map((r) => (
-                          <p key={r._id} className="text-xs text-muted break-words">Refunded {rupees(r.amount)} by {r.method} on {new Date(r.at).toLocaleString()}: {r.reason}</p>
+                          <p key={r._id} className="text-xs text-muted break-words">Refunded {rupees(r.amount)} by {r.account ? `${METHOD[r.account] || r.account}` : r.method} on {new Date(r.at).toLocaleString()}: {r.reason}</p>
                         ))}
                       </div>
                       <div className="flex flex-col items-end gap-3">
@@ -180,9 +190,14 @@ const PaymentManagement = () => {
             {open.kind === 'refund' && (
               <>
                 <p className="text-sm text-muted">This only records the refund. Give the money back yourself first.</p>
+                <div className="flex gap-2" role="group" aria-label="How much?">
+                  {[[true, `Everything, ${rupees(leftOf(open.row))}`], [false, 'A part']].map(([whole, label]) => (
+                    <button key={label} type="button" aria-pressed={form.whole === whole} onClick={() => setForm({ ...form, whole, amount: whole ? String(leftOf(open.row)) : '' })} className={`min-h-[44px] flex-1 px-4 rounded-xl text-sm font-bold border ${form.whole === whole ? 'bg-gold text-charcoal border-gold' : 'text-soft-white border-white/10'}`}>{label}</button>
+                  ))}
+                </div>
                 <div>
                   <label htmlFor="refund-amount" className="dx-label">Amount (Rs.)</label>
-                  <input id="refund-amount" data-autofocus type="number" min="0.01" step="0.01" max={open.row.amount - (open.row.refundedAmount || 0)} required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="dx-input" />
+                  <input id="refund-amount" data-autofocus type="number" min="0.01" step="0.01" max={leftOf(open.row)} readOnly={form.whole} required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="dx-input" />
                 </div>
                 <div>
                   <label htmlFor="refund-method" className="dx-label">Given back by</label>
@@ -191,6 +206,21 @@ const PaymentManagement = () => {
                     <option value="cash">Cash</option>
                   </select>
                 </div>
+                {form.method === 'transfer' && (
+                  <>
+                    <div>
+                      <label htmlFor="refund-account" className="dx-label">Sent from</label>
+                      <select id="refund-account" required value={form.account} onChange={(e) => setForm({ ...form, account: e.target.value })} className="dx-input">
+                        <option value="">Choose the account</option>
+                        {ACCOUNTS.map((a) => <option key={a} value={a}>{METHOD[a] || a}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="refund-reference" className="dx-label">Transfer number (optional)</label>
+                      <input id="refund-reference" maxLength={200} value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} className="dx-input" />
+                    </div>
+                  </>
+                )}
                 {form.method === 'cash' && (
                   <div>
                     <label htmlFor="refund-drawer" className="dx-label">From which drawer?</label>

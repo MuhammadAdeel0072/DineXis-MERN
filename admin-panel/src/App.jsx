@@ -18,6 +18,10 @@ import Activity from './pages/Activity';
 import Counter from './pages/Counter';
 import CashShifts from './pages/CashShifts';
 import Riders from './pages/Riders';
+import Finance from './pages/Finance';
+import Expenses from './pages/Expenses';
+import Closing from './pages/Closing';
+import Profit from './pages/Profit';
 import { mayOpen } from './utils/pageAccess';
 import Login from './pages/Login';
 import StaffSetup from './pages/StaffSetup';
@@ -74,6 +78,10 @@ function App() {
               <Route path="/counter" element={<Page path="/counter"><Counter /></Page>} />
               <Route path="/shifts" element={<Page path="/shifts"><CashShifts /></Page>} />
               <Route path="/riders" element={<Page path="/riders"><Riders /></Page>} />
+              <Route path="/finance" element={<Page path="/finance"><Finance /></Page>} />
+              <Route path="/expenses" element={<Page path="/expenses"><Expenses /></Page>} />
+              <Route path="/closing" element={<Page path="/closing"><Closing /></Page>} />
+              <Route path="/profit" element={<Page path="/profit"><Profit /></Page>} />
               <Route path="/activity" element={<Page path="/activity"><Activity /></Page>} />
               <Route path="/settings" element={<Page path="/settings"><Settings /></Page>} />
               <Route path="/subscriptions" element={<Page path="/subscriptions"><SubscriptionManagement /></Page>} />
