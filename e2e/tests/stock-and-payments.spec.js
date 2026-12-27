@@ -3,7 +3,7 @@ const { test, expect } = require('../restaurant');
 test.describe('Stock', () => {
   test('counted dishes run out, come back after a cancellation, and keep a history', async ({ place }) => {
     const manager = await place.signIn('manager');
-    await manager.goto('/admin/stock');
+    await manager.goto('/admin/stock?tab=dishes');
     await manager.getByRole('button', { name: 'Count this dish' }).click();
     await manager.getByLabel('How many are there now?').fill('2');
     await manager.getByLabel(/Warn when/).fill('1');

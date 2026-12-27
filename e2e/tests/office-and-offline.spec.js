@@ -65,8 +65,8 @@ test('attendance opens on the restaurant\'s day and locks once saved', async ({ 
 });
 
 const PAGES = {
-  admin: ['', 'menu', 'deals', 'orders', 'schedule', 'reservations', 'payments', 'staff', 'users', 'reports', 'stock', 'counter', 'tables', 'takeaway', 'shifts', 'riders', 'activity', 'settings', 'subscriptions'],
-  chef: ['', 'orders', 'ready', 'availability', 'alerts', 'settings'],
+  admin: ['', 'menu', 'deals', 'orders', 'schedule', 'reservations', 'payments', 'staff', 'users', 'reports', 'stock', 'stock?tab=recipes', 'stock?tab=buying', 'stock?tab=suppliers', 'stock?tab=waste', 'stock?tab=dishes', 'counter', 'tables', 'takeaway', 'shifts', 'riders', 'activity', 'settings', 'subscriptions'],
+  chef: ['', 'orders', 'ready', 'availability', 'stock', 'alerts', 'settings'],
   rider: ['', 'orders', 'cash', 'profile'],
 };
 for (const [role, paths] of Object.entries(PAGES)) {
