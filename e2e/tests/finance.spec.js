@@ -149,6 +149,86 @@ test.describe('Finance', () => {
     }
   });
 
+  test('one bill in two ways: paid, checked later, refunded and closed', async ({ place }) => {
+    const till = await place.token('cashier');
+    const { _id: drawer } = await place.api(till, 'POST', '/api/shifts', { openingFloat: 1000 });
+    const cashier = await place.signIn('cashier');
+    const split = async (reference, received) => {
+      await cashier.goto('/admin/counter');
+      await cashier.getByRole('button', { name: /^Karahi/ }).click();
+      await cashier.getByRole('button', { name: 'One more Karahi' }).click();
+      await cashier.getByRole('button', { name: 'Pay now' }).click();
+      const dialog = cashier.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'Split the bill' }).click();
+      const [first, second] = [dialog.getByRole('group', { name: 'Payment 1' }), dialog.getByRole('group', { name: 'Payment 2' })];
+      await first.getByLabel('Amount (Rs.)').fill('400');
+      await first.getByLabel(/Cash from the guest/).fill('500');
+      await expect(first.getByText('Give back')).toContainText('Rs. 100');
+      await expect(dialog.getByText('Rs. 600 still to divide')).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Record payments' })).toBeDisabled();
+      await second.getByRole('button', { name: /Use the rest/ }).click();
+      await second.getByLabel('Payment reference').fill(reference);
+      if (received) await second.getByRole('checkbox').check();
+      await picture(cashier, 'split');
+      await dialog.getByRole('button', { name: 'Record payments' }).click();
+      await expect(cashier.getByRole('button', { name: 'Next order' })).toBeVisible();
+      await expect(cashier.getByText('Give back Rs. 100')).toBeVisible();
+      return place.lastOrder();
+    };
+    const paid = await split('SPLIT-1', true);
+    expect([paid.isPaid, paid.paidAmount]).toEqual([true, 1000]);
+
+    // The second bill's transfer is checked later; until then only the cash counts.
+    const open = await split('SPLIT-2', false);
+    expect([open.isPaid, open.paidAmount]).toEqual([false, 400]);
+    await cashier.goto('/admin/payments');
+    const row = cashier.getByRole('listitem').filter({ hasText: 'SPLIT-2' });
+    await expect(row).toContainText('part of Rs. 1,000');
+    await row.getByRole('button', { name: 'Not found' }).click();
+    await cashier.getByLabel(/^Reason/).fill('Nothing arrived');
+    await cashier.getByRole('button', { name: 'Reject this payment' }).click();
+    await expect(cashier.getByRole('dialog')).toHaveCount(0);
+    await cashier.goto('/admin/counter');
+    await expect(cashier.getByText('Rs. 600 to pay')).toBeVisible();
+    await cashier.getByRole('button', { name: 'Take payment' }).click();
+    await cashier.getByLabel(/Cash from the guest/).fill('600');
+    await cashier.getByRole('button', { name: 'Record payment', exact: true }).click();
+    await expect.poll(async () => (await place.order(open)).isPaid).toBe(true);
+
+    // The whole first bill goes back: cash from the drawer, the rest by transfer.
+    const manager = await place.signIn('manager');
+    await manager.goto('/admin/payments');
+    await manager.getByRole('button', { name: /^All payments/ }).click();
+    await manager.getByRole('listitem').filter({ hasText: 'SPLIT-1' }).getByRole('button', { name: 'Refund', exact: true }).click();
+    const refund = manager.getByRole('dialog');
+    await expect(refund.getByRole('button', { name: 'Everything, Rs. 1,000' })).toHaveAttribute('aria-pressed', 'true');
+    await refund.getByRole('group', { name: /^Cash/ }).getByLabel('From which drawer?').selectOption(drawer);
+    await expect(refund.getByRole('group', { name: /^EasyPaisa/ }).getByLabel('Sent from')).toHaveValue('EasyPaisa');
+    await refund.getByLabel('Reason').fill('Guest was not happy');
+    await picture(manager, 'split-refund');
+    await refund.getByRole('button', { name: 'Record refund of Rs. 1,000' }).click();
+    await expect(refund).toHaveCount(0);
+    expect(await place.order(paid)).toMatchObject({ paymentStatus: 'refunded', refundedAmount: 1000 });
+
+    // Drawer: 1000 + 400 + 400 + 600 - 400. Wallet: 600 in, 600 out.
+    const shut = await place.api(till, 'POST', '/api/shifts/current/close', { countedCash: 2000 });
+    expect(shut.difference).toBe(0);
+    await manager.goto('/admin/closing');
+    await expect(manager.getByText('Recorded here: Rs. 600 in, Rs. 600 out')).toBeVisible();
+    await manager.getByRole('button', { name: 'Compare', exact: true }).click();
+    await manager.getByLabel('Money received (Rs.)').fill('600');
+    await manager.getByLabel('Money sent (Rs.)').fill('600');
+    await manager.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await expect(manager.getByText('Compared', { exact: true })).toBeVisible();
+    await manager.getByLabel(/To leave it open/).fill('Still being cooked');
+    await manager.getByRole('button', { name: 'Close the day' }).click();
+    await manager.getByRole('button', { name: 'Close and lock the day' }).click();
+    await expect(manager.getByRole('heading', { name: /is closed/ })).toBeVisible();
+    const [closing] = await place.db('DayClose').find().lean();
+    expect(closing.figures.sales).toMatchObject({ received: 2000, refunds: 1000, net: 1000 });
+    expect(closing.figures.cash.difference).toBe(0);
+  });
+
   test('the finance pages fit a phone', async ({ place }) => {
     const till = await place.token('cashier');
     await place.api(till, 'POST', '/api/shifts', { openingFloat: 500 });
