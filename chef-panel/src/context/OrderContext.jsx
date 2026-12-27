@@ -13,6 +13,11 @@ const COOKING = ['PREPARING', 'COOKED', 'PACKED'];
 const SEEN_KEY = 'chefSeenOrders';
 
 const nameOf = (order) => `#${order.orderNumber || order._id.slice(-6).toUpperCase()}`;
+const roundOf = (order) => order.rounds?.length || 1;
+// A table that orders more rings again, so each round is seen on its own.
+const ringKey = (order) => (roundOf(order) > 1 ? `${order._id}:${roundOf(order)}` : order._id);
+const hasNewDishes = (order) => WAITING.includes(order.status)
+    || (roundOf(order) > 1 && COOKING.includes(order.status) && (order.orderItems || []).some((item) => item.status === 'pending' && item.round === roundOf(order)));
 const isPriority = (order) => ['urgent', 'vip'].includes(order.priority?.toLowerCase());
 
 const readList = () => {
@@ -88,9 +93,10 @@ export const OrderProvider = ({ children }) => {
         if (!loadedOnce.current) return;
         const now = new Map(orders.map((order) => [order._id, order]));
         orders.forEach((order) => {
-            if (!WAITING.includes(order.status)) return;
-            addAlert({ id: `new-${order._id}`, type: 'new-order', title: 'New order', message: `Order ${nameOf(order)} is waiting.`, priority: order.priority || 'normal' });
-            if (Date.now() - new Date(order.createdAt).getTime() > 10 * 60000) {
+            if (!hasNewDishes(order)) return;
+            const more = roundOf(order) > 1;
+            addAlert({ id: `new-${ringKey(order)}`, type: 'new-order', title: more ? 'More dishes' : 'New order', message: more ? `Order ${nameOf(order)} has more dishes.` : `Order ${nameOf(order)} is waiting.`, priority: order.priority || 'normal' });
+            if (WAITING.includes(order.status) && Date.now() - new Date(order.lastSentAt || order.createdAt).getTime() > 10 * 60000) {
                 addAlert({ id: `late-${order._id}`, type: 'delayed', title: 'Order is waiting too long', message: `Order ${nameOf(order)} has not been started for 10 minutes.`, priority: 'urgent' });
             }
         });
@@ -99,7 +105,10 @@ export const OrderProvider = ({ children }) => {
         gone.forEach(async (order) => {
             try {
                 const { data } = await api.get(`/chef/orders/${order._id}`);
-                if (data.status === 'CANCELLED') {
+                if (data.mergedInto) {
+                    // Its dishes are still wanted, on another ticket.
+                    addAlert({ id: `joined-${order._id}`, type: 'new-order', title: 'Orders joined', message: `Order ${nameOf(order)}: ${data.cancelReason}. Keep cooking its dishes.`, priority: 'normal' });
+                } else if (data.status === 'CANCELLED') {
                     addAlert({ id: `cancelled-${order._id}`, type: 'cancelled', title: 'Order cancelled', message: `Stop work on order ${nameOf(order)}. ${data.cancelReason || ''}`, priority: 'urgent' });
                     if (readSettings().sound) soundService.playAlert();
                 }
@@ -110,7 +119,7 @@ export const OrderProvider = ({ children }) => {
     }, [orders, addAlert]);
 
     // New orders ring until someone says they have seen them.
-    const newOrders = orders.filter((order) => WAITING.includes(order.status) && !seen.includes(order._id));
+    const newOrders = orders.filter((order) => hasNewDishes(order) && !seen.includes(ringKey(order)));
     const ringing = newOrders.length > 0;
 
     useEffect(() => {
@@ -125,7 +134,7 @@ export const OrderProvider = ({ children }) => {
     }, [ringing]);
 
     const acknowledge = () => {
-        const list = [...seen, ...newOrders.map((order) => order._id)].slice(-300);
+        const list = [...seen, ...newOrders.map(ringKey)].slice(-300);
         localStorage.setItem(SEEN_KEY, JSON.stringify(list));
         setSeen(list);
         soundService.unlock();
@@ -154,7 +163,7 @@ export const OrderProvider = ({ children }) => {
             {ringing && (
                 <div role="alert" className="fixed inset-x-0 top-0 z-[70] bg-gold text-charcoal px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex flex-wrap items-center justify-center gap-3 shadow-2xl">
                     <p className="font-black min-w-0 break-words">
-                        {newOrders.length === 1 ? 'New order ' : `${newOrders.length} new orders: `}
+                        {newOrders.length === 1 ? (roundOf(newOrders[0]) > 1 ? 'More dishes for ' : 'New order ') : `${newOrders.length} new orders: `}
                         {newOrders.slice(0, 5).map(nameOf).join(', ')}
                         {newOrders.some(isPriority) && ' (urgent)'}
                         {newOrders.some((o) => o.specialInstructions || o.orderItems?.some((i) => i.notes)) && ' · has customer notes'}

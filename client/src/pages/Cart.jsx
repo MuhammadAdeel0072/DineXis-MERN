@@ -78,10 +78,10 @@ const Cart = () => {
                     <h3 className="text-2xl sm:text-3xl font-serif font-black text-white group-hover:text-gold transition-colors dx-break min-w-0">{item.name}</h3>
                     <div className="text-2xl sm:text-3xl font-black text-gold shrink-0">Rs. {(item.qty * item.price).toFixed(0)}</div>
                   </div>
-                  {item.selectedVariant && (
+                  {(item.variantName || item.selectedVariant?.name) && (
                     <div className="mb-4">
                       <span className="bg-gold/10 border border-gold/20 text-gold text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-lg">
-                        Size: {item.selectedVariant.name}
+                        Size: {item.variantName || item.selectedVariant.name}
                       </span>
                     </div>
                   )}

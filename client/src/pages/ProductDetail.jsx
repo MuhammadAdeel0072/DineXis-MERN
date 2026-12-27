@@ -3,7 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { ShoppingCart, ArrowLeft, Check, Minus, Plus, Info } from 'lucide-react';
 import { useCart } from '../hooks/useCart';
 import toast from 'react-hot-toast';
-import { isSoldOut } from '../utils/soldOut';
+import { isSoldOut, soldOutText } from '../utils/soldOut';
 import { motion } from 'framer-motion';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api');
@@ -83,11 +83,11 @@ const ProductDetail = () => {
     const handleOptionToggle = (group, option) => {
         setOptionError('');
         const groupName = group.name;
-        const isSingle = group.type === 'single';
         setSelectedOptions(prev => {
             const curr = prev[groupName] || [];
-            if (isSingle) {
-                return { ...prev, [groupName]: [{ name: option.name, price: option.price }] };
+            if (group.type === 'single') {
+                const again = !group.required && prev[groupName]?.[0]?.name === option.name;
+                return { ...prev, [groupName]: again ? [] : [{ name: option.name, price: option.price }] };
             }
             const isSelected = curr.some(o => o.name === option.name);
             if (isSelected) {
@@ -299,6 +299,7 @@ const ProductDetail = () => {
                                             <button
                                                 key={oIdx}
                                                 type="button"
+                                                disabled={opt.isAvailable === false}
                                                 aria-pressed={!!isSelected}
                                                 onClick={() => handleOptionToggle(group, opt)}
                                                 className={`min-h-[44px] max-w-full px-4 py-2.5 rounded-xl border transition-all text-sm font-bold inline-flex flex-wrap items-center gap-2 text-left ${isSelected
@@ -308,7 +309,7 @@ const ProductDetail = () => {
                                             >
                                                 {isSelected && <Check className="w-4 h-4" aria-hidden="true" />}
                                                 <span>{opt.name}</span>
-                                                <span>{opt.price > 0 ? `+Rs. ${opt.price}` : 'Free'}</span>
+                                                <span>{opt.isAvailable === false ? 'Sold out' : opt.price > 0 ? `+Rs. ${opt.price}` : 'Free'}</span>
                                             </button>
                                         );
                                     })}
@@ -359,7 +360,7 @@ const ProductDetail = () => {
                                 className="dx-btn-primary w-full py-4 uppercase tracking-widest"
                             >
                                 <ShoppingCart className="w-5 h-5" aria-hidden="true" />
-                                {isSoldOut(product) ? 'Sold out' : `Add to cart — Rs. ${Math.round(calculateCurrentPrice())}`}
+                                {isSoldOut(product) ? soldOutText(product) : `Add to cart — Rs. ${Math.round(calculateCurrentPrice())}`}
                             </button>
                             <button type="button" onClick={() => navigate('/menu')} className="dx-btn-ghost w-full">
                                 Back to menu

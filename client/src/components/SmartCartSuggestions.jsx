@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { Plus, Sparkles } from 'lucide-react';
 import { useCart } from '../hooks/useCart';
 import toast from 'react-hot-toast';
+import { useNavigate } from 'react-router-dom';
+import { hasChoices } from '../utils/soldOut';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api');
 
@@ -12,6 +14,7 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_A
  */
 const SmartCartSuggestions = () => {
     const { state, dispatch } = useCart();
+    const navigate = useNavigate();
     const [recommendations, setRecommendations] = useState([]);
     const [loading, setLoading] = useState(false);
     const [loadError, setLoadError] = useState(false);
@@ -41,11 +44,12 @@ const SmartCartSuggestions = () => {
     useEffect(() => { fetchRecommendations(); }, [fetchRecommendations]);
 
     const addToCart = (product) => {
+        if (hasChoices(product)) return navigate(`/menu/${product._id}`);
         dispatch({
             type: 'ADD_TO_CART',
             payload: { ...product, product: product._id, qty: 1, customizations: [] },
         });
-        toast.success(`${product.name} added to cart`);
+        return toast.success(`${product.name} added to cart`);
     };
 
     if (state.cartItems.length === 0) return null;

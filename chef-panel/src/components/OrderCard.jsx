@@ -17,18 +17,19 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
     const [busyItemId, setBusyItemId] = useState(null);
     const { refreshOrders } = useOrderContext();
     const priority = order.priority?.toLowerCase();
+    const sentAt = order.lastSentAt || order.createdAt; // a table's last round
     const isDone = ['READY_FOR_DELIVERY', 'PACKED'].includes(order.status);
 
     useEffect(() => {
         const calculateElapsed = () => {
-            const start = new Date(order.createdAt).getTime();
+            const start = new Date(sentAt).getTime();
             const now = Date.now();
             setElapsed(Math.floor((now - start) / 60000));
         };
         calculateElapsed();
         const interval = setInterval(calculateElapsed, 10000);
         return () => clearInterval(interval);
-    }, [order.createdAt]);
+    }, [sentAt]);
 
     const estimatedLimit = order.estimatedPrepTime || 20;
     const isDelayed = !isDone && elapsed > estimatedLimit;
@@ -89,7 +90,7 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2">
                             <span className="flex items-center gap-1.5 text-xs font-semibold text-muted uppercase tracking-wide">
                                 <Clock className="w-3.5 h-3.5" />
-                                {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                {new Date(sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             </span>
                             <div className="w-1 h-1 rounded-full bg-white/20"></div>
                             <span className="text-xs font-bold text-gold uppercase tracking-wide">{orderTypeLabel(order)}</span>
@@ -126,6 +127,7 @@ const OrderCard = ({ order, onMainAction, actionText, isActionDisabled, isUpdati
                                     {item.notes && <p className="mt-1 px-2 py-1 rounded-lg bg-crimson/15 border border-crimson/30 text-sm font-bold text-white break-words">Note: {item.notes}</p>}
                                     <div className="flex flex-wrap gap-2 mt-1">
                                         <span className="text-gold font-black text-xs">x{item.qty}</span>
+                                        {item.round > 1 && <span className="text-xs bg-gold text-charcoal font-bold px-1.5 py-0.5 rounded">Added later</span>}
                                         {item.variantName && (
                                             <span className="text-[11px] text-gold/70 font-black uppercase tracking-wide break-words">
                                                 {item.variantName}

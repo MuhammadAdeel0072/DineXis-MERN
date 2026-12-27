@@ -3,6 +3,12 @@ import { CartContext } from '../hooks/useCart';
 import { useProfile } from '../hooks/useAuth';
 import apiClient from '../services/apiClient';
 
+// The same dish with another size or other extras is a line of its own.
+const lineKey = (item) => [
+  item.product, item.variantName || item.selectedVariant?.name || '',
+  ...(item.selectedOptions || []).map((o) => `${o.groupName}:${o.optionName}`).sort(),
+].join('|');
+
 const cartReducer = (state, action) => {
   switch (action.type) {
     // From the server. A change made on this device meanwhile is newer.
@@ -19,18 +25,14 @@ const cartReducer = (state, action) => {
       return { ...state, cartItems: [], unsaved: false };
     case 'ADD_TO_CART': {
       const item = action.payload;
-      const existItem = state.cartItems.find((x) => 
-        x.product === item.product && 
-        x.selectedVariant?.name === item.selectedVariant?.name
-      );
+      const existItem = state.cartItems.find((x) => lineKey(x) === lineKey(item));
 
       if (existItem) {
         return {
           ...state,
           unsaved: true,
           cartItems: state.cartItems.map((x) =>
-            (x.product === existItem.product && 
-             x.selectedVariant?.name === existItem.selectedVariant?.name) ? item : x
+            (x === existItem ? item : x)
           ),
         };
       } else {
@@ -45,10 +47,7 @@ const cartReducer = (state, action) => {
       return {
         ...state,
         unsaved: true,
-        cartItems: state.cartItems.filter((x) => 
-          !(x.product === action.payload.product && 
-            x.selectedVariant?.name === action.payload.selectedVariant?.name)
-        ),
+        cartItems: state.cartItems.filter((x) => lineKey(x) !== lineKey(action.payload)),
       };
     case 'CLEAR_CART':
       return {

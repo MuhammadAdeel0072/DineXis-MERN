@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { X, ShoppingCart, Plus, Minus, Check } from 'lucide-react';
 import { useCart } from '../hooks/useCart';
 import toast from 'react-hot-toast';
-import { isSoldOut } from '../utils/soldOut';
+import { isSoldOut, soldOutText } from '../utils/soldOut';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api');
 
@@ -61,7 +61,8 @@ const ProductDetailModal = ({ product, isOpen, onClose }) => {
         setSelectedOptions((prev) => {
             const current = prev[group.name] || [];
             if (group.type === 'single') {
-                return { ...prev, [group.name]: [{ name: option.name, price: option.price }] };
+                const again = !group.required && prev[group.name]?.[0]?.name === option.name;
+                return { ...prev, [group.name]: again ? [] : [{ name: option.name, price: option.price }] };
             }
             const isSelected = current.some((o) => o.name === option.name);
             return {
@@ -199,13 +200,14 @@ const ProductDetailModal = ({ product, isOpen, onClose }) => {
                                         <button
                                             key={opt.name}
                                             type="button"
+                                            disabled={opt.isAvailable === false}
                                             aria-pressed={!!isSelected}
                                             onClick={() => handleOptionToggle(group, opt)}
                                             className={optionButton(isSelected)}
                                         >
                                             {isSelected && <Check className="w-4 h-4" aria-hidden="true" />}
                                             {opt.name}
-                                            <span>{opt.price > 0 ? `+Rs. ${opt.price}` : 'Free'}</span>
+                                            <span>{opt.isAvailable === false ? 'Sold out' : opt.price > 0 ? `+Rs. ${opt.price}` : 'Free'}</span>
                                         </button>
                                     );
                                 })}
@@ -243,7 +245,7 @@ const ProductDetailModal = ({ product, isOpen, onClose }) => {
                         </div>
                         <button type="button" onClick={addToCartHandler} disabled={isSoldOut(product)} className="dx-btn-primary w-full py-4 uppercase tracking-widest">
                             <ShoppingCart className="w-5 h-5" aria-hidden="true" />
-                            {isSoldOut(product) ? 'Sold out' : `Add to cart — Rs. ${Math.round(calculateCurrentPrice())}`}
+                            {isSoldOut(product) ? soldOutText(product) : `Add to cart — Rs. ${Math.round(calculateCurrentPrice())}`}
                         </button>
                         <button type="button" onClick={onClose} className="dx-btn-ghost w-full">Cancel</button>
                     </div>

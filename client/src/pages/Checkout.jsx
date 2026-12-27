@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useCart } from '../hooks/useCart';
 import { useAuth } from '../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
@@ -54,7 +54,6 @@ const Checkout = () => {
   const subtotal = cartItems.reduce((acc, item) => acc + item.qty * item.price, 0);
   const { settings, failed: settingsFailed, reload: reloadSettings } = useBusinessSettings();
   const isPickup = orderType === 'pickup';
-  const { tax, deliveryFee, total } = orderTotals(subtotal, settings, !isPickup);
 
   const methods = [
     { id: 'cod', icon: Truck, label: isPickup ? 'Cash at counter' : 'Cash on delivery', account: true },
@@ -64,6 +63,7 @@ const Checkout = () => {
   ].filter((m) => m.account); // only accounts the restaurant has set up
   const method = methods.find((m) => m.id === paymentMethod) || methods[0];
   const isTransfer = method.id !== 'cod';
+  const { tax, deliveryFee, total } = orderTotals(subtotal, settings, !isPickup, method.id);
   const accountTitle = method.id === 'Bank' ? paymentConfig?.accountTitle : '';
   const canReview = !isTransfer || paymentRef.trim().length >= 4;
 
@@ -347,7 +347,7 @@ const Checkout = () => {
                           <h4 className="font-serif font-bold text-white text-lg sm:text-xl mb-1 dx-break">{item.name}</h4>
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted font-black uppercase tracking-wide">
                             <span>Qty: {item.qty}</span>
-                            {item.selectedVariant?.name && <><span className="w-1 h-1 bg-white/10 rounded-full"></span><span>{item.selectedVariant.name}</span></>}
+                            {[item.variantName || item.selectedVariant?.name, ...(item.selectedOptions || []).map((o) => o.optionName)].filter(Boolean).map((text) => <React.Fragment key={text}><span className="w-1 h-1 bg-white/10 rounded-full"></span><span>{text}</span></React.Fragment>)}
                             <span className="w-1 h-1 bg-white/10 rounded-full"></span>
                             <span>Rs. {item.price} each</span>
                           </div>

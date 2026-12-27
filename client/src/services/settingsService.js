@@ -21,10 +21,10 @@ export const useBusinessSettings = () => {
   return { settings, failed, reload: () => setAttempt((n) => n + 1) };
 };
 
-/** The same sum the server does. The server's total is the one charged. */
-export const orderTotals = (subtotal, settings, delivery = true) => {
+/** The same sum the server does. The server's total is the one charged. The tax can depend on the way to pay. */
+export const orderTotals = (subtotal, settings, delivery = true, method = 'cod') => {
   if (!settings) return { tax: null, deliveryFee: null, total: null };
-  const tax = Math.round(subtotal * (settings.taxRatePercent / 100));
+  const tax = Math.round(subtotal * ((settings.taxRates?.[method] ?? settings.taxRatePercent) / 100));
   const free = settings.freeDeliveryAbove > 0 && subtotal > settings.freeDeliveryAbove;
   const deliveryFee = delivery && !free ? settings.deliveryFee : 0;
   return { tax, deliveryFee, total: subtotal + tax + deliveryFee };

@@ -6,7 +6,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useSocket } from '../hooks/useSocket';
 import { ShoppingCart, Heart, Search, Filter, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { isSoldOut } from '../utils/soldOut';
+import { isSoldOut, soldOutText, hasChoices } from '../utils/soldOut';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api');
 
@@ -421,7 +421,7 @@ const Menu = () => {
                     type="button"
                     disabled={soldOut}
                     onClick={(e) => {
-                      if (product.hasVariants && product.variants?.length > 0) {
+                      if (hasChoices(product)) {
                         e.stopPropagation();
                         navigate(`/menu/${product._id}`);
                       } else {
@@ -431,7 +431,7 @@ const Menu = () => {
                     className="mt-auto w-full min-h-[52px] flex items-center justify-between gap-3 bg-white/5 hover:bg-gold/10 border border-white/5 group-hover:border-gold/30 hover:border-gold/50 px-5 py-3.5 rounded-2xl transition-all duration-300 group/btn disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <span className="text-sm font-black uppercase tracking-widest text-muted group-hover/btn:text-gold transition-colors">
-                      {soldOut ? 'Sold out' : 'Add to Cart'}
+                      {soldOut ? soldOutText(product) : hasChoices(product) ? 'Choose' : 'Add to Cart'}
                     </span>
                     <ShoppingCart className="w-4 h-4 text-gold/40 group-hover/btn:text-gold group-hover/btn:scale-110 transition-all" />
                   </button>
