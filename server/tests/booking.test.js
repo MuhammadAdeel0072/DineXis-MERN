@@ -96,6 +96,11 @@ describe('Booking', { skip: real ? false : skipNote }, () => {
       await ok(book('19:00', 4));
     });
 
+    test('no reason is needed, nor a body', async () => {
+      const { _id } = await ok(book('19:00', 4));
+      assert.equal((await ok(as(place.customer, 'POST', `/api/reservations/${_id}/cancel`, null))).status, 'Cancelled');
+    });
+
     test('a finished booking is not changed again', async () => {
       const { _id } = await ok(book('19:00', 4));
       await ok(change(_id, { status: 'Cancelled' }));

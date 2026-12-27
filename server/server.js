@@ -50,6 +50,8 @@ app.use(cors(corsOrigins.length
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
+// Express leaves the body undefined when a request has none.
+app.use((req, res, next) => { req.body ??= {}; next(); });
 
 // ======================
 // 🔒 SECURITY & RATE LIMIT

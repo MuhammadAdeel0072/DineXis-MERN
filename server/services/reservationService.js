@@ -96,7 +96,7 @@ const availability = async (query) => {
     return free ? null : `No table for ${guests} is free at that time`;
   };
   const message = check(time);
-  return { date: day, time, guests, available: !message, message, times: HALF_HOURS.filter((at) => !check(at)) };
+  return { date: day, time, guests, available: !message, message, hoursKnown: Boolean(hours), times: HALF_HOURS.filter((at) => !check(at)) };
 };
 
 /** Save a booking. `by`: 'online' for the guest, 'staff' at the counter. */

@@ -13,8 +13,8 @@ const reset = async () => {
 };
 const request = async (method, url, { token, body } = {}) => {
   const res = await fetch(base + url, {
-    method, headers: { 'content-type': 'application/json', connection: 'close', 'x-forwarded-for': `10.0.${ip >> 8}.${ip & 255}`, ...(token && { authorization: `Bearer ${token}` }) },
-    body: method === 'GET' ? undefined : JSON.stringify(body || {}),
+    method, headers: { ...(body !== null && { 'content-type': 'application/json' }), connection: 'close', 'x-forwarded-for': `10.0.${ip >> 8}.${ip & 255}`, ...(token && { authorization: `Bearer ${token}` }) },
+    body: method === 'GET' || body === null ? undefined : JSON.stringify(body || {}), // null: no body at all
   });
   const text = await res.text();
 let data; try { data = JSON.parse(text); } catch { data = text; }
