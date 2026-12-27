@@ -7,6 +7,7 @@ const { recordAudit } = require('./auditService');
 const { httpError } = require('./httpError');
 const { nextNumber, moneyTime } = require('./numberService');
 const { round } = require('./money');
+const { leftToPay, shareParts } = require('./billRules');
 const { isCash, paymentKind, referenceKey, TRANSFERS, SPLIT } = require('./paymentRules');
 const { refundTax } = require('./salesService');
 
@@ -51,13 +52,28 @@ const saveUnique = async (payment) => {
   }
 };
 
+/**
+ * The total of an open bill: what its payments come to, and the rest with the
+ * tax of the way it is expected to be paid.
+ */
+const setTotal = (order, live) => {
+  if (!order.taxRates || order.isPaid) return;
+  const paid = { amount: sum(live, 'amount'), tax: sum(live, 'tax') };
+  const rest = leftToPay(order, order.paymentMethod === SPLIT ? 'cash' : paymentKind(order), paid);
+  order.totalPrice = round(paid.amount + rest.amount);
+  order.taxPrice = round(paid.tax + rest.tax);
+};
+const retotal = async (order) => setTotal(order, await livePayments(order));
+
 /** Bring the order in step with its payments, after any of them changed. */
 const updateOrder = async (order) => {
   const live = await livePayments(order);
+  setTotal(order, live);
   const received = live.filter(isIn);
   const paid = sum(received, 'amount');
   const back = sum(received, 'refundedAmount');
   order.paidAmount = paid;
+  order.paidTax = sum(received, 'tax');
   order.refundedAmount = back;
   if (!order.isPaid && received.length && paid >= order.totalPrice) {
     order.isPaid = true;
@@ -85,6 +101,7 @@ const receive = async (order, payment, actor) => {
 
 /** A new transfer order: the customer says they paid, staff will check. */
 const openTransfer = async (order, reference) => {
+  await retotal(order);
   await saveUnique(newPayment(order, { status: 'pending', reference, referenceKey: referenceKey(reference) }));
   order.paymentReference = reference;
   order.paymentStatus = 'pending';
@@ -178,6 +195,7 @@ const switchToCash = async (order, { actor, paymentId }) => {
   order.paymentMethod = 'cod';
   order.paymentStatus = 'unpaid';
   order.paymentNote = undefined;
+  await retotal(order);
   await recordAudit(actor, 'payment.to_cash', `Order ${name(order)} changed from ${before} to cash`, { entity: 'order', entityId: order._id });
 };
 
@@ -208,36 +226,30 @@ const payInParts = async (order, { parts, actor, shift }) => {
   const live = await livePayments(order);
   const kept = live.filter(isIn);
   for (const payment of live.filter((p) => !isIn(p))) await closeUnpaid(payment, { actor, reason: 'Paid another way' });
-  const due = round(order.totalPrice - sum(kept, 'amount'));
-  const tax = round((order.taxPrice || 0) - sum(kept, 'tax'));
-  const shares = parts.map((part) => part.amount ?? due); // one part alone takes all that is left
-  if (round(shares.reduce((total, amount) => total + amount, 0)) !== due) throw httpError(400, `The parts must add up to Rs ${due}`);
+  // One part alone takes all that is left.
+  const shares = shareParts(order, parts, { amount: sum(kept, 'amount'), tax: sum(kept, 'tax') });
 
   order.paymentMethod = SPLIT;
   order.paymentReference = undefined;
   order.paymentNote = undefined;
   let number = Math.max(0, ...live.map((p) => p.part));
-  let before = 0;
   for (const [i, { method, tendered, reference, received }] of parts.entries()) {
-    const amount = shares[i];
+    const { amount, tax } = shares[i];
     const cash = method === 'cod';
     if (cash && tendered !== undefined && tendered < amount) throw httpError(400, `The cash given is less than Rs ${amount}`);
-    // The share up to this part less the share before it, so nothing is lost to rounding.
-    const taxUpTo = (sofar) => round(tax * (sofar / due));
     number += 1;
     const payment = newPayment(order, {
-      part: number, method: cash ? 'cash' : method, amount, tax: round(taxUpTo(before + amount) - taxUpTo(before)),
+      part: number, method: cash ? 'cash' : method, amount, tax,
       ...(cash
         ? { status: 'verified', collectedBy: actor._id, shift, ...(tendered !== undefined && { tendered, change: round(tendered - amount) }) }
         : { status: received ? 'verified' : 'pending', reference, referenceKey: referenceKey(reference), ...(received && { verifiedBy: actor._id }) }),
       ...((cash || received) && { paidAt: await moneyTime() }),
     });
-    before = round(before + amount);
     await saveUnique(payment);
     if (cash || received) await receive(order, payment, actor);
   }
   await updateOrder(order);
-  await recordAudit(actor, 'payment.split', `Order ${name(order)} paid in parts: ${parts.map((part, i) => `${part.method === 'cod' ? 'cash' : part.method} Rs ${shares[i]}`).join(', ')}`, {
+  await recordAudit(actor, 'payment.split', `Order ${name(order)} paid in parts: ${parts.map((part, i) => `${part.method === 'cod' ? 'cash' : part.method} Rs ${shares[i].amount}`).join(', ')}`, {
     entity: 'order', entityId: order._id, details: { waiting: parts.filter((part) => part.method !== 'cod' && !part.received).length },
   });
 };
@@ -300,5 +312,5 @@ const refund = async (order, { actor, parts, reason, requestKey }) => {
 };
 
 module.exports = {
-  openTransfer, verifyTransfer, rejectTransfer, resubmitTransfer, switchToCash, recordCash, payInParts, refund,
+  openTransfer, verifyTransfer, rejectTransfer, resubmitTransfer, switchToCash, recordCash, payInParts, refund, retotal, openPayments: livePayments,
 };

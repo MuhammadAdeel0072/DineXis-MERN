@@ -3,9 +3,11 @@ const mongoose = require('mongoose');
 const reservationSchema = new mongoose.Schema({
     user: {
         type: mongoose.Schema.Types.ObjectId,
-        required: true,
+        required: function () { return this.source !== 'staff'; }, // booked by phone: no account
         ref: 'User'
     },
+    source: { type: String, enum: ['online', 'staff'], default: 'online' },
+    guestName: { type: String }, // when staff took the booking
     reservationDate: {
         type: Date,
         required: true
@@ -23,12 +25,15 @@ const reservationSchema = new mongoose.Schema({
         type: String,
         required: [true, 'Phone number is required']
     },
-    tableNumber: {
-        type: Number
-    },
+    // The table kept for them, and its number as it was then. From startsAt to
+    // endsAt nobody else can book it. Older bookings have none of these.
+    table: { type: mongoose.Schema.Types.ObjectId, ref: 'DiningTable' },
+    tableNumber: { type: String },
+    startsAt: { type: Date },
+    endsAt: { type: Date },
     status: {
         type: String,
-        enum: ['Pending', 'Confirmed', 'Cancelled', 'Completed'],
+        enum: ['Pending', 'Confirmed', 'Seated', 'Completed', 'Cancelled', 'No-show'],
         default: 'Pending'
     },
     paymentStatus: {
@@ -53,6 +58,17 @@ const reservationSchema = new mongoose.Schema({
     occasion: {
         type: String // e.g., "Birthday", "Anniversary"
     },
+    cancelReason: { type: String },
+    history: [{
+        _id: false,
+        status: String,
+        at: Date,
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        byName: String,
+        note: String
+    }],
+    // One per attempt, so a double tap books once.
+    requestKey: { type: String, unique: true, sparse: true },
     // Put away by an admin: out of the working list, but kept.
     archivedAt: { type: Date },
     archivedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
@@ -61,6 +77,7 @@ const reservationSchema = new mongoose.Schema({
 });
 
 reservationSchema.index({ archivedAt: 1, reservationDate: -1 });
+reservationSchema.index({ table: 1, endsAt: 1 });
 
 // Reservations hold advance payments, so they are archived, never deleted.
 const refuse = async () => { throw new Error('Reservations cannot be deleted. Archive them instead.'); };

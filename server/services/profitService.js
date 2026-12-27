@@ -54,7 +54,8 @@ const dishFigures = async ({ paid, refunds }, range) => {
     row.qty += item.qty * qty;
     row.sales += sales;
     if (unit === null) return;
-    row.costedSales += sales;
+    // What the choices cost was never entered, so their price is not counted.
+    row.costedSales += (item.price - (item.optionsPrice || 0)) * item.qty * share;
     row.cost += unit * item.qty * cost;
   };
   // Each payment of a split bill stands for its share of every dish on it.

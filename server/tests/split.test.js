@@ -249,9 +249,9 @@ describe('Split payments', { skip: real ? false : skipNote }, () => {
   test('a database from before split payments accepts them after connecting', async () => {
     const payments = mongoose.connection.collection('payments');
     await payments.createIndex({ order: 1 }, { unique: true, partialFilterExpression: { live: true } });
-    const { allowSplitPayments } = require('../config/db');
-    await allowSplitPayments(mongoose.connection);
-    await allowSplitPayments(mongoose.connection); // nothing left to do
+    const { dropOldIndexes } = require('../config/db');
+    await dropOldIndexes(mongoose.connection);
+    await dropOldIndexes(mongoose.connection); // nothing left to do
     assert.equal((await sell([cash(400), wallet(600)])).order.isPaid, true);
   });
 });

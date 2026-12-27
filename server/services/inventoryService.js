@@ -27,9 +27,14 @@ const quantities = (orderItems) => {
   return [...totals].sort(([a], [b]) => (a < b ? -1 : 1));
 };
 
-/** Take an order's dishes. allowShort: the food was promised earlier. */
-const takeStock = async (order, { actor, allowShort } = {}) => {
-  for (const [productId, qty] of quantities(order.orderItems)) {
+/**
+ * Take the dishes of an order, or only `items` of it: a later round, named by
+ * `batch`. Each counted dish is marked, so it can be put back. allowShort: the
+ * food was promised earlier.
+ */
+const takeStock = async (order, { actor, allowShort, items = order.orderItems, batch } = {}) => {
+  order.stockOnItems = true;
+  for (const [productId, qty] of quantities(items)) {
     const before = await Product.findById(productId);
     if (!before?.trackStock) continue;
     const product = await changeCount(productId, -qty, { allowShort });
@@ -38,23 +43,35 @@ const takeStock = async (order, { actor, allowShort } = {}) => {
         ? `Only ${before.countInStock} of "${before.name}" left`
         : `"${before.name}" is sold out`);
     }
-    await recordMovement(product, 'sale', qty, -qty, { order: order._id, by: actor?._id });
+    await recordMovement(product, 'sale', qty, -qty, { order: order._id, batch, by: actor?._id });
+    for (const item of items) if (String(item.product) === productId) item.stockTaken = true;
   }
 };
 
-/** After a cancellation: put the food back, or record it as wasted if cooked. */
-const releaseStock = async (order, { actor, cooked, reason }) => {
-  const sales = await StockMovement.find({ order: order._id, type: 'sale' });
-  for (const sale of sales) {
-    const note = { order: order._id, by: actor?._id, reason };
-    if (cooked) {
-      const product = await Product.findById(sale.product);
-      if (product) await recordMovement(product, 'waste', sale.quantity, 0, note);
-    } else {
-      const product = await changeCount(sale.product, sale.quantity);
-      if (product) await recordMovement(product, 'return', sale.quantity, sale.quantity, note);
-    }
+const putBack = async (productId, qty, note) => {
+  const product = await changeCount(productId, qty);
+  if (product) await recordMovement(product, 'return', qty, qty, note);
+};
+const recordWaste = async (productId, qty, note) => {
+  const product = await Product.findById(productId);
+  if (product) await recordMovement(product, 'waste', qty, 0, note);
+};
+
+/**
+ * After a cancellation, or when `items` come off a bill: put the food back, or
+ * record it as wasted if it was cooked. Dishes nobody began go back even when
+ * others of the order are cooked.
+ */
+const releaseStock = async (order, { actor, cooked, reason, items = order.orderItems, batch }) => {
+  const note = { order: order._id, by: actor?._id, reason, batch };
+  if (!order.stockOnItems) { // orders from before the dishes were marked
+    for (const sale of await StockMovement.find({ order: order._id, type: 'sale' })) await (cooked ? recordWaste : putBack)(sale.product, sale.quantity, note);
+    return;
   }
+  const taken = items.filter((item) => item.stockTaken);
+  const wasted = (item) => cooked && item.status !== 'pending';
+  for (const [productId, qty] of quantities(taken.filter((item) => !wasted(item)))) await putBack(productId, qty, note);
+  for (const [productId, qty] of quantities(taken.filter(wasted))) await recordWaste(productId, qty, note);
 };
 
 /** received: arrived. waste: thrown away. count: this many are really there. */

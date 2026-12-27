@@ -70,7 +70,7 @@ describe('Profit', { skip: real ? false : skipNote }, () => {
     await refund(cooked, 250);
     assert.deepEqual(await profit().then(({ dishes: d }) => [d.costedSales, d.cost, d.margin]), [750, 600, 150]);
     const stopped = await sell();
-    await ok(as(manager, 'POST', `/api/orders/${stopped._id}/cancel`, { reason: 'Guest left' }));
+    await ok(as(place.admin, 'POST', `/api/orders/${stopped._id}/cancel`, { reason: 'Guest left' }));
     await refund(stopped, 1000);
     assert.deepEqual(await profit().then(({ dishes: d }) => [d.costedSales, d.cost, d.margin]), [750, 600, 150]);
   });

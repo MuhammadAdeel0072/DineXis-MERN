@@ -3,6 +3,7 @@ const router = express.Router();
 const {
     getCategories,
     addCategory,
+    renameCategory,
     deleteCategory,
     getCategoryProducts
 } = require('../controllers/categoryController');
@@ -13,6 +14,7 @@ router.get('/', getCategories);
 // Category writes are admin-only (controller documents Private/Admin;
 // sibling product/deal routes already enforce this).
 router.post('/', protect, adminOr('menu.manage'), addCategory);
+router.put('/:name', protect, adminOr('menu.manage'), renameCategory);
 router.delete('/:name', protect, adminOr('menu.manage'), deleteCategory);
 router.get('/:categoryName/products', getCategoryProducts);
 

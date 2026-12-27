@@ -15,6 +15,7 @@ const stockMovementSchema = new mongoose.Schema({
     change: { type: Number, required: true }, // effect on the count, may be 0
     balanceAfter: { type: Number, required: true },
     order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
+    batch: { type: String }, // which round or removal of the order
     reason: { type: String },
     by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, {
@@ -22,9 +23,9 @@ const stockMovementSchema = new mongoose.Schema({
 });
 
 stockMovementSchema.index({ product: 1, _id: -1 });
-// An order can take, return or waste each dish only once.
+// Each round of an order can take, return or waste each dish only once.
 stockMovementSchema.index(
-    { order: 1, product: 1, type: 1 },
+    { order: 1, product: 1, type: 1, batch: 1 },
     { unique: true, partialFilterExpression: { order: { $exists: true } } }
 );
 

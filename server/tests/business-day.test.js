@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { real, skipNote, as, open, ok, status, cook, deliver, person } = require('./helpers/restaurant');
 const { businessDate, dayStart } = require('../services/businessDay');
 
-const FIGURES = ['deliveryFee', 'freeDeliveryAbove', 'taxRatePercent', 'businessDayStartHour'];
+const FIGURES = ['deliveryFee', 'freeDeliveryAbove', 'taxRatePercent', 'businessDayStartHour', 'reservationMinutes', 'reservationAdvance'];
 
 describe('Business settings', { skip: real ? false : skipNote }, () => {
   let place;
@@ -23,7 +23,7 @@ describe('Business settings', { skip: real ? false : skipNote }, () => {
     assert.deepEqual(await unconfirmed(), FIGURES);
     await save({ deliveryFee: 5 }); // the same number, now decided
     assert.deepEqual(await unconfirmed(), FIGURES.slice(1));
-    await save({ freeDeliveryAbove: 0, taxRatePercent: 16, businessDayStartHour: 5 });
+    await save({ freeDeliveryAbove: 0, taxRatePercent: 16, businessDayStartHour: 5, reservationMinutes: 90, reservationAdvance: 0 });
     assert.deepEqual(await unconfirmed(), []);
     assert.equal('confirmed' in (await ok(as(null, 'GET', '/api/settings'))), false);
   });

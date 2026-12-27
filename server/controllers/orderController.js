@@ -8,7 +8,8 @@ const { calculateETA } = require('../services/ETAService');
 const { awardPoints } = require('../services/LoyaltyService');
 const { priceOrderItems, computeOrderTotals } = require('../services/pricingService');
 const { getSettings } = require('../services/settingsService');
-const { readPaymentMethod, isCash } = require('../services/paymentRules');
+const { readPaymentMethod, isCash, paymentKind } = require('../services/paymentRules');
+const { priceOptions } = require('../services/menuRules');
 const { assertMethodAvailable } = require('../services/paymentConfigService');
 const { drawerFor } = require('../services/shiftService');
 const { openTransfer, verifyTransfer, recordCash } = require('../services/paymentRecordService');
@@ -74,7 +75,7 @@ const addOrderItems = asyncHandler(async (req, res) => {
   // ignored: a stale or tampered cart is charged the current menu price shown
   // in the response. paymentReference is kept so a transfer can be verified.
   const { items, itemsPrice } = await priceOrderItems(orderItems);
-  const totals = computeOrderTotals(itemsPrice, settings, delivery);
+  const totals = computeOrderTotals(itemsPrice, settings, delivery, paymentKind({ paymentMethod }));
 
   const { order, created } = await createOrder({
     orderItems: items,
@@ -205,6 +206,7 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
     via: status === 'READY_FOR_DELIVERY' ? ['PREPARING'] : [],
     prepare: async (loaded) => {
       if (status !== 'DELIVERED' || loaded.isPaid || !isCash(loaded)) return;
+      if (loaded.table) throw httpError(409, 'Take the payment for this table first');
       // A rider's cash is settled later; other cash goes into a drawer now.
       await recordCash(loaded, { actor: req.user, collectedBy: loaded.rider, shift: loaded.rider ? undefined : await drawerFor(req.user) });
     },
@@ -227,17 +229,26 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
 const cancelOrder = asyncHandler(async (req, res) => {
   const reason = cleanText(req.body.reason, 300);
   const staff = mayDo(req, 'orders.cancel');
+  // Taking money and then voiding the bill needs two people. An owner may be
+  // the only one there.
+  const assertNotOwnPayment = async (order) => {
+    if (req.user.role === 'admin' || !(order.isPaid || order.paidAmount > 0)) return;
+    if (await Payment.exists({ order: order._id, live: true, $or: [{ collectedBy: req.user._id }, { verifiedBy: req.user._id }] })) {
+      throw httpError(403, 'You took the payment for this order, so someone else must cancel it');
+    }
+  };
   if (staff && reason.length < 3) throw httpError(400, 'Please give a reason for cancelling');
 
   const { order } = await transitionOrder(req.params.id, 'CANCELLED', {
     actor: req.user,
     reason: reason || 'Cancelled by the customer',
-    guard: (loaded) => {
-      if (staff) return;
+    guard: async (loaded) => {
+      if (staff) return assertNotOwnPayment(loaded);
       if (!sameId(loaded.user, req.user._id)) throw httpError(404, 'Order not found');
       if (!['PENDING', 'CANCELLED'].includes(loaded.status)) {
         throw httpError(409, 'The restaurant has already started this order. Please call to cancel it.');
       }
+      return undefined;
     },
   });
   res.json(order);
@@ -456,8 +467,16 @@ const reorderItems = asyncHandler(async (req, res) => {
       continue;
     }
 
+    let selectedOptions;
+    try {
+      selectedOptions = priceOptions(currentProduct, item.selectedOptions);
+    } catch {
+      warnings.push({ name: item.name, reason: 'Its choices have changed. Please add it from the menu.' });
+      continue;
+    }
+
     // Check price change
-    const price = variant ? variant.price : currentProduct.price;
+    const price = (variant ? variant.price : currentProduct.price) + selectedOptions.reduce((sum, option) => sum + option.price, 0);
     if (price !== item.price) {
       warnings.push({
         name: item.name,
@@ -475,7 +494,7 @@ const reorderItems = asyncHandler(async (req, res) => {
       price,
       ...(variant && { variantName: variant.name, selectedVariant: { name: variant.name, price: variant.price, prepTime: variant.prepTime } }),
       qty: item.qty,
-      selectedOptions: item.selectedOptions || []
+      selectedOptions
     });
   }
 

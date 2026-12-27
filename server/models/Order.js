@@ -11,14 +11,23 @@ const orderSchema = new mongoose.Schema({
         ref: 'User'
     },
     source: { type: String, enum: ['online', 'counter'], default: 'online' },
+    // Dine-in: the table, and its number as it was then.
+    table: { type: mongoose.Schema.Types.ObjectId, ref: 'DiningTable' },
     tableLabel: { type: String },
+    guests: { type: Number, min: 1 },
+    reservation: { type: mongoose.Schema.Types.ObjectId, ref: 'Reservation' },
+    // Each time dishes were sent to the kitchen. The key makes a repeated tap harmless.
+    rounds: [{ _id: false, key: String, at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' } }],
+    lastSentAt: { type: Date },
+    mergedInto: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' }, // its dishes went to this bill
     receiptNumber: { type: String, unique: true, sparse: true }, // given when the order is paid
     orderItems: [
         {
             name: { type: String, required: true },
             qty: { type: Number, required: true },
             image: { type: String, required: true },
-            price: { type: Number, required: true },
+            price: { type: Number, required: true }, // of one, with its choices
+            optionsPrice: { type: Number }, // the part of price that is choices
             variantName: String,
             notes: { type: String }, // e.g. "no onions, nut allergy"
             product: {
@@ -28,9 +37,11 @@ const orderSchema = new mongoose.Schema({
             },
             status: {
                 type: String,
-                enum: ['pending', 'preparing', 'cooking', 'ready'],
+                enum: ['pending', 'preparing', 'cooking', 'ready', 'served'],
                 default: 'pending'
             },
+            round: { type: Number, default: 1 },
+            stockTaken: { type: Boolean }, // counted dishes: to put back if cancelled
             selectedOptions: [
                 {
                     groupName: { type: String, required: true },
@@ -84,6 +95,9 @@ const orderSchema = new mongoose.Schema({
     },
     itemsPrice: { type: Number, default: 0.0 },
     taxPrice: { type: Number, default: 0.0 },
+    // The tax percentages of the day it was ordered. While the bill is open
+    // its total is for what was paid plus the rest in the expected way.
+    taxRates: { type: new mongoose.Schema({ cash: Number, EasyPaisa: Number, JazzCash: Number, Bank: Number }, { _id: false }) },
     shippingPrice: { type: Number, default: 0.0 },
     totalPrice: { type: Number, required: true, default: 0.0 },
     isPaid: { type: Boolean, required: true, default: false },
@@ -95,6 +109,8 @@ const orderSchema = new mongoose.Schema({
     // What came in so far. Less than the total while a part of a split bill is
     // missing. Not on orders paid before bills could be split.
     paidAmount: { type: Number },
+    paidTax: { type: Number }, // the part of paidAmount that is tax
+    stockOnItems: { type: Boolean }, // since stockTaken exists
     refundedAmount: { type: Number, default: 0 },
     status: {
         type: String,
@@ -168,6 +184,8 @@ const orderSchema = new mongoose.Schema({
 orderSchema.index({ status: 1 });
 orderSchema.index({ user: 1 });
 orderSchema.index({ createdAt: -1 });
+orderSchema.index({ table: 1, status: 1 });
+orderSchema.index({ 'rounds.key': 1 }, { sparse: true });
 orderSchema.index({ isPaid: 1, paymentStatus: 1, paidAt: 1 });
 
 module.exports = mongoose.model('Order', orderSchema);

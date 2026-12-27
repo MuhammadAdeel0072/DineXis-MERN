@@ -1,5 +1,6 @@
 // The only place that creates an order or changes its status.
 const Order = require('../models/Order');
+const Reservation = require('../models/Reservation');
 const { emitEvent } = require('./socketService');
 const { runInTransaction } = require('./transaction');
 const { nextNumber } = require('./numberService');
@@ -21,6 +22,20 @@ const isDuplicateOf = (error, field) => error.code === 11000 && Boolean(error.ke
  * the first order instead of creating another. `within(order)` makes further
  * changes in the same transaction, such as recording a payment.
  */
+const orderNumberOf = async () => `DX-${String(await nextNumber('order')).padStart(6, '0')}`;
+
+/** Run `work(orderNumber)` in a transaction, with a number nobody has yet. */
+const withOrderNumber = async (work) => {
+  for (;;) {
+    const orderNumber = await orderNumberOf(); // outside, so orders do not wait for each other
+    try {
+      return await runInTransaction(() => work(orderNumber));
+    } catch (error) {
+      if (!isDuplicateOf(error, 'orderNumber')) throw error; // old orders have random numbers
+    }
+  }
+};
+
 const createOrder = async (fields, { actor, requestId, within } = {}) => {
   const requestKey = cleanText(requestId, 100) ? `${actor._id}:${cleanText(requestId, 100)}` : undefined;
   const existing = () => (requestKey ? Order.findOne({ requestKey }) : null);
@@ -30,7 +45,7 @@ const createOrder = async (fields, { actor, requestId, within } = {}) => {
 
   for (;;) {
     // Outside the transaction, so simultaneous customers do not wait in line.
-    const orderNumber = `DX-${String(await nextNumber('order')).padStart(6, '0')}`;
+    const orderNumber = await orderNumberOf();
     try {
       const order = await runInTransaction(async () => {
         const draft = new Order({
@@ -40,7 +55,7 @@ const createOrder = async (fields, { actor, requestId, within } = {}) => {
           statusHistory: [{ status: fields.status, timestamp: new Date(), by: actor._id, role: actor.role }],
         });
         await draft.save();
-        await takeStock(draft, { actor });
+        await takeStock(draft, { actor, batch: 'round-1' });
         await within?.(draft);
         if (draft.isModified()) await draft.save();
         return draft;
@@ -86,7 +101,13 @@ const ON_ENTER = {
   PICKED_UP: (order, now) => { order.pickedUpAt = now; order.deliveryStartTime = now; },
   OUT_FOR_DELIVERY: (order, now) => { order.deliveryStartTime = now; },
   ARRIVED: (order, now) => { order.arrivedAt = now; },
-  DELIVERED: (order, now) => { order.deliveredAt = now; },
+  DELIVERED: async (order, now) => {
+    order.deliveredAt = now;
+    // The guests who had booked have left, once their last bill is finished.
+    if (order.reservation && !await Order.exists({ reservation: order.reservation, _id: { $ne: order._id }, status: { $nin: ['DELIVERED', 'CANCELLED'] } })) {
+      await Reservation.updateOne({ _id: order.reservation, status: 'Seated' }, { $set: { status: 'Completed' }, $push: { history: { status: 'Completed', at: now, note: 'The bill was finished' } } });
+    }
+  },
   CANCELLED: async (order, now, { actor, reason, from }) => {
     order.cancelledAt = now;
     order.cancelledBy = actor?._id;
@@ -117,6 +138,25 @@ const moveOrder = async (order, to, { actor, reason, oneItem, reassign } = {}) =
     status: to, timestamp: now, by: actor?._id, role: actor?.role, ...(reason && { reason }),
   });
   await ON_ENTER[to]?.(order, now, { actor, reason, oneItem, from });
+};
+
+/**
+ * A table orders in rounds. After dishes were added or taken off, bring the
+ * bill's status in step: back to the kitchen for new ones, or ready when no
+ * dish is left to cook.
+ */
+const fitStatusToItems = async (order, actor) => {
+  const cooked = order.orderItems.every((item) => ['ready', 'served'].includes(item.status));
+  if (!cooked && order.status === 'READY_FOR_DELIVERY') {
+    order.status = 'PREPARING';
+    order.preparationStartTime = new Date(); // the time to cook is that of the last round
+    order.readyAt = undefined;
+    order.statusHistory.push({ status: 'PREPARING', timestamp: new Date(), by: actor?._id, role: actor?.role, reason: 'More dishes' });
+  }
+  if (['PENDING', 'RECEIVED'].includes(order.status) && order.orderItems.some((item) => item.status !== 'pending')) {
+    await moveOrder(order, 'PREPARING', { actor, oneItem: true });
+  }
+  if (cooked && order.status === 'PREPARING') await moveOrder(order, 'READY_FOR_DELIVERY', { actor });
 };
 
 /**
@@ -195,5 +235,5 @@ const announceStatus = (order) => {
 };
 
 module.exports = {
-  createOrder, changeOrder, moveOrder, transitionOrder, announceNewOrder, announceUpdate, announceStatus, sameId, cleanText,
+  createOrder, withOrderNumber, fitStatusToItems, changeOrder, moveOrder, transitionOrder, announceNewOrder, announceUpdate, announceStatus, sameId, cleanText,
 };

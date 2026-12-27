@@ -2,150 +2,106 @@ const asyncHandler = require('express-async-handler');
 const Reservation = require('../models/Reservation');
 const { emitEvent } = require('../services/socketService');
 const { getSettings } = require('../services/settingsService');
-const { businessDate } = require('../services/businessDay');
+const reservations = require('../services/reservationService');
+const { STATES } = require('../services/reservationRules');
+const { cleanText } = require('../services/orderService');
+const { mayDo } = require('../middleware/authMiddleware');
 const { runInTransaction } = require('../services/transaction');
 const { recordAudit } = require('../services/auditService');
 const { httpError } = require('../services/httpError');
 
-// Today at the restaurant, whatever time zone the server runs in. A booked
-// day is stored as midnight UTC, so the two can be compared.
-const todayAtRestaurant = async () => {
-  const { timezone } = await getSettings();
-  return new Date(businessDate(new Date(), { timezone, businessDayStartHour: 0 }));
+const announce = (reservation) => {
+  emitEvent(null, 'reservationUpdated', reservation);
+  emitEvent(null, 'adminAction', { type: 'reservationUpdate', id: reservation._id, status: reservation.status });
+  if (reservation.user) emitEvent(String(reservation.user), 'reservationStatusUpdate', { id: reservation._id, status: reservation.status });
 };
+
+const ONLINE_DAYS = 7;
+const DESK_DAYS = 365;
+
+// @desc    Whether a time is free, and which other times are
+// @route   GET /api/reservations/availability?date&time&guests
+// @access  Private
+const getAvailability = asyncHandler(async (req, res) => {
+  const { date, time, guests } = req.query;
+  res.json(await reservations.availability({ date, time, guests: Number(guests), daysAhead: mayDo(req, 'reservations.manage') ? DESK_DAYS : ONLINE_DAYS }));
+});
 
 // @desc    Create a reservation
 // @route   POST /api/reservations
 // @access  Private
 const createReservation = asyncHandler(async (req, res) => {
-  const { 
-    reservationDate, 
-    reservationTime, 
-    numberOfGuests, 
-    specialRequests, 
-    occasion, 
-    phone, 
-    paymentMethod,
-    paymentReference 
-  } = req.body;
+  const { reservation, created } = await reservations.createReservation(req.body, req.user, { by: 'online', daysAhead: ONLINE_DAYS });
+  if (created) announce(reservation);
+  res.status(created ? 201 : 200).json(reservation);
+});
 
-  const today = await todayAtRestaurant();
-  const maxDate = new Date(today.getTime() + 8 * 24 * 3600 * 1000 - 1); // the end of the seventh day from today
-  
-  const resDate = new Date(reservationDate);
+// @desc    Book for a guest who called or came by
+// @route   POST /api/reservations/desk
+// @access  Private: managers and cashiers
+const createAtDesk = asyncHandler(async (req, res) => {
+  const { reservation, created } = await reservations.createReservation(req.body, req.user, { by: 'staff', daysAhead: DESK_DAYS });
+  if (created) announce(reservation);
+  res.status(created ? 201 : 200).json(reservation);
+});
 
-  if (Number.isNaN(resDate.getTime()) || !reservationTime
-      || !Number.isFinite(Number(numberOfGuests)) || Number(numberOfGuests) < 1 || Number(numberOfGuests) > 50) {
-    res.status(400);
-    throw new Error('Valid reservation date, time and guest count (1-50) are required');
-  }
+// @desc    Cancel one's own reservation
+// @route   POST /api/reservations/:id/cancel {reason}
+// @access  Private
+const cancelReservation = asyncHandler(async (req, res) => {
+  const reservation = await reservations.cancelOwn(req.params.id, cleanText(req.body.reason, 300), req.user);
+  announce(reservation);
+  res.json(reservation);
+});
 
-  if (resDate < today) {
-    res.status(400);
-    throw new Error('You cannot book for a past date');
-  }
-
-  if (resDate > maxDate) {
-    res.status(400);
-    throw new Error('You can only book for the next 7 days');
-  }
-  if (typeof phone !== 'string' || !phone.trim()) {
-    res.status(400);
-    throw new Error('Phone number is required');
-  }
-  if (paymentMethod !== undefined
-      && !['EasyPaisa', 'JazzCash', 'Bank Transfer'].includes(paymentMethod)) {
-    res.status(400);
-    throw new Error('Invalid payment method');
-  }
-
-  const reservation = new Reservation({
-    user: req.user._id,
-    reservationDate,
-    reservationTime,
-    numberOfGuests,
-    specialRequests,
-    occasion,
-    phone,
-    paymentMethod,
-    paymentReference: typeof paymentReference === 'string'
-      ? paymentReference.trim().slice(0, 200) : undefined,
-    // A client-supplied reference is not proof of payment; an admin marks
-    // it Paid via PUT /:id/status after verifying the transfer.
-    paymentStatus: 'Pending',
-    status: 'Pending',
-    advanceAmount: 1000
-  });
-
-  const createdReservation = await reservation.save();
-  
-  // Notify admin of new reservation
-  emitEvent(null, 'reservationUpdated', createdReservation);
-  emitEvent(null, 'adminAction', { type: 'reservationUpdate' });
-
-  res.status(201).json(createdReservation);
+// @desc    Give a reservation another table
+// @route   PUT /api/reservations/:id/table {tableId}
+// @access  Private: managers and cashiers
+const setReservationTable = asyncHandler(async (req, res) => {
+  const reservation = await reservations.chooseTable(req.params.id, req.body.tableId, req.user);
+  announce(reservation);
+  res.json(reservation);
 });
 
 // @desc    Get my reservations
 // @route   GET /api/reservations/my
 // @access  Private
 const getMyReservations = asyncHandler(async (req, res) => {
-  const reservations = await Reservation.find({ user: req.user._id }).sort({ reservationDate: -1 }).lean();
-  res.json(reservations);
+  res.json(await Reservation.find({ user: req.user._id }).sort({ reservationDate: -1 }).lean());
 });
 
-// @desc    Get all reservations
-//          `archived=true` gives those that were put away
+const readDay = (value) => {
+  const date = new Date(`${String(value).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) throw httpError(400, 'Dates must look like 2026-01-31');
+  return date;
+};
+
+// @desc    Get reservations: ?from&to (days) &status &search
+//          `archived=true` gives those that were put away, to an admin
 // @route   GET /api/reservations
-// @access  Private/Admin
+// @access  Private: managers and cashiers
 const getReservations = asyncHandler(async (req, res) => {
-  const reservations = await Reservation.find({ archivedAt: req.query.archived === 'true' ? { $ne: null } : null }).populate('user', 'firstName lastName').sort({ reservationDate: -1 }).lean();
-  res.json(reservations);
+  const { from, to, status, archived } = req.query;
+  if (archived === 'true' && req.user.role !== 'admin') throw httpError(403, 'Only the owner reads the archive');
+  const filter = { archivedAt: archived === 'true' ? { $ne: null } : null };
+  if (from || to) filter.reservationDate = { ...(from && { $gte: readDay(from) }), ...(to && { $lte: readDay(to) }) };
+  if (status) filter.status = { $in: String(status).split(',').filter((s) => STATES.includes(s)) };
+  const list = await Reservation.find(filter).populate('user', 'firstName lastName').sort({ reservationDate: -1, reservationTime: 1 }).lean();
+  const search = cleanText(req.query.search, 100).toLowerCase();
+  res.json(!search ? list : list.filter((r) => [r.guestName, r.user?.firstName, r.user?.lastName, r.phone].join(' ').toLowerCase().includes(search)));
 });
 
-// @desc    Update reservation status
-// @route   PUT /api/reservations/:id/status
-// @access  Private/Staff
+// @desc    Update reservation status, or whether the advance was received
+// @route   PUT /api/reservations/:id/status {status, paymentStatus, reason}
+// @access  Private: managers and cashiers
 const updateReservationStatus = asyncHandler(async (req, res) => {
   const { status, paymentStatus } = req.body;
-  if (status !== undefined && !['Pending', 'Confirmed', 'Cancelled', 'Completed'].includes(status)) {
-    res.status(400);
-    throw new Error('Invalid reservation status');
-  }
-  if (paymentStatus !== undefined && !['Pending', 'Paid'].includes(paymentStatus)) {
-    res.status(400);
-    throw new Error('Invalid payment status');
-  }
-  if (status === undefined && paymentStatus === undefined) {
-    res.status(400);
-    throw new Error('Nothing to update');
-  }
-  const reservation = await runInTransaction(async () => {
-    const loaded = await Reservation.findById(req.params.id);
-    if (!loaded) throw httpError(404, 'Reservation not found');
-    if (loaded.archivedAt) throw httpError(409, 'This reservation is archived and can no longer be changed');
-    const changes = [];
-    for (const [field, value] of [['status', status], ['paymentStatus', paymentStatus]]) {
-      if (value === undefined || value === loaded[field]) continue;
-      changes.push(`${field === 'status' ? 'status' : 'advance payment'} from ${loaded[field]} to ${value}`);
-      loaded[field] = value;
-    }
-    if (!changes.length) return loaded;
-    await loaded.save();
-    await recordAudit(req.user, 'reservation.changed', `Reservation for ${loaded.reservationDate.toISOString().slice(0, 10)}: ${changes.join(', ')}`, {
-      entity: 'reservation', entityId: loaded._id,
-    });
-    return loaded;
-  });
-
-  // Notify user and admin
-  emitEvent(null, 'reservationUpdated', reservation);
-  emitEvent(reservation.user.toString(), 'reservationStatusUpdate', {
-    id: reservation._id,
-    status: reservation.status
-  });
-  emitEvent(null, 'adminAction', { type: 'reservationUpdate', id: reservation._id, status: reservation.status });
-
+  if (status !== undefined && !STATES.includes(status)) throw httpError(400, 'Invalid reservation status');
+  if (paymentStatus !== undefined && !['Pending', 'Paid'].includes(paymentStatus)) throw httpError(400, 'Invalid payment status');
+  if (status === undefined && paymentStatus === undefined) throw httpError(400, 'Nothing to update');
+  if (paymentStatus !== undefined && !mayDo(req, 'payments.verify')) throw httpError(403, 'Your role does not allow this');
+  const reservation = await reservations.changeReservation(req.params.id, { status, paymentStatus, note: cleanText(req.body.reason, 300) }, req.user);
+  announce(reservation);
   res.json(reservation);
 });
 
@@ -153,7 +109,7 @@ const updateReservationStatus = asyncHandler(async (req, res) => {
 // @route   POST /api/reservations/archive-past
 // @access  Private/Admin
 const archivePastReservations = asyncHandler(async (req, res) => {
-  const today = await todayAtRestaurant();
+  const today = new Date(reservations.today(await getSettings()));
   const archived = await runInTransaction(async () => {
     const { modifiedCount } = await Reservation.updateMany(
       { reservationDate: { $lt: today }, archivedAt: null },
@@ -169,6 +125,10 @@ const archivePastReservations = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+  getAvailability,
+  createAtDesk,
+  cancelReservation,
+  setReservationTable,
   createReservation,
   getMyReservations,
   getReservations,

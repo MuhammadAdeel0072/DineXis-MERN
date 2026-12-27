@@ -105,6 +105,8 @@ const posRoutes = require('./routes/posRoutes');
 const deliveryRoutes = require('./routes/deliveryRoutes');
 const expenseRoutes = require('./routes/expenseRoutes');
 const financeRoutes = require('./routes/financeRoutes');
+const tableRoutes = require('./routes/tableRoutes');
+const menuRoutes = require('./routes/menuRoutes');
 
 // Diagnostic: Verify all routes are correctly loaded
 console.log('--- Initializing Dynamic Route Protocols ---');
@@ -161,6 +163,8 @@ app.use('/api/pos', posRoutes);
 app.use('/api/delivery', deliveryRoutes);
 app.use('/api/expenses', expenseRoutes);
 app.use('/api/finance', financeRoutes);
+app.use('/api/tables', tableRoutes);
+app.use('/api/menus', menuRoutes);
 
 // ======================
 // 🏠 ROOT ROUTE

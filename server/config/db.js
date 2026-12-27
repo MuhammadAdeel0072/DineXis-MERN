@@ -12,13 +12,17 @@ if (!process.env.VERCEL) {
 // instead of opening a new one per request.
 let connectionPromise = null;
 
-// One payment per order was a rule of the database before bills could be split.
-// Mongoose adds the new index but never removes an old one.
-const allowSplitPayments = async (connection) => {
-    try {
-        await connection.collection('payments').dropIndex('order_1');
-    } catch (error) {
-        if (!['IndexNotFound', 'NamespaceNotFound'].includes(error.codeName)) console.error(`Old payment index not removed: ${error.message}`);
+// Rules the database no longer keeps: one payment per order, before bills could
+// be split, and one stock movement per dish, before tables ordered in rounds.
+// Mongoose adds the new indexes but never removes an old one.
+const OLD_INDEXES = [['payments', 'order_1'], ['stockmovements', 'order_1_product_1_type_1']];
+const dropOldIndexes = async (connection) => {
+    for (const [collection, index] of OLD_INDEXES) {
+        try {
+            await connection.collection(collection).dropIndex(index);
+        } catch (error) {
+            if (!['IndexNotFound', 'NamespaceNotFound'].includes(error.codeName)) console.error(`Old index ${index} not removed: ${error.message}`);
+        }
     }
 };
 
@@ -40,7 +44,7 @@ const connectDB = async () => {
         family: 4,
         maxPoolSize: process.env.VERCEL ? 5 : 10,
     }).then(async (conn) => {
-        await allowSplitPayments(conn.connection);
+        await dropOldIndexes(conn.connection);
         console.log(`MongoDB Connected: ${conn.connection.host}`);
         return conn.connection;
     }).catch((error) => {
@@ -52,4 +56,4 @@ const connectDB = async () => {
 };
 
 module.exports = connectDB;
-module.exports.allowSplitPayments = allowSplitPayments;
+module.exports.dropOldIndexes = dropOldIndexes;

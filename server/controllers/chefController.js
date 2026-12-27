@@ -9,6 +9,13 @@ const { httpError } = require('../services/httpError');
 // The kitchen cooks: it does not need phone numbers, addresses or references.
 const KITCHEN_FIELDS = '-shippingAddress.phoneNumber -shippingAddress.address -shippingAddress.lat -shippingAddress.lng -paymentReference';
 
+// Dishes already on the guests' table are no longer the kitchen's concern.
+const toCook = (orders) => orders.map((order) => {
+  const orderItems = order.orderItems.filter((item) => item.status !== 'served');
+  return orderItems.length || !order.orderItems.length ? { ...order, orderItems } : null;
+}).filter(Boolean);
+const sentAt = (order) => (order.lastSentAt || order.createdAt).getTime();
+
 // @desc    Get all active orders for the kitchen (confirmed or preparing)
 // @route   GET /api/chef/orders
 // @access  Private/Chef
@@ -17,11 +24,11 @@ const getActiveOrders = asyncHandler(async (req, res) => {
     status: { $in: ['PENDING', 'RECEIVED', 'PREPARING', 'READY_FOR_DELIVERY', 'COOKED', 'PACKED'] }
   })
   .select(KITCHEN_FIELDS).populate('user', 'firstName lastName')
-  .sort({ createdAt: 1 });
+  .sort({ createdAt: 1 }).lean();
 
   // Urgent and VIP first, then the oldest.
   const isNormal = (order) => (['urgent', 'vip'].includes(order.priority?.toLowerCase()) ? 0 : 1);
-  res.json([...orders].sort((a, b) => isNormal(a) - isNormal(b)));
+  res.json(toCook(orders).sort((a, b) => isNormal(a) - isNormal(b)));
 });
 
 // @desc    Get single order details for chef
@@ -47,9 +54,9 @@ const getReadyOrders = asyncHandler(async (req, res) => {
     status: 'READY_FOR_DELIVERY'
   })
   .select(KITCHEN_FIELDS).populate('user', 'firstName lastName')
-  .sort({ updatedAt: -1 });
+  .sort({ updatedAt: -1 }).lean();
 
-  res.json(orders);
+  res.json(toCook(orders));
 });
 
 // @desc    Update order status in the kitchen workflow
@@ -82,6 +89,7 @@ const updateItemStatus = asyncHandler(async (req, res) => {
   const { order, moved } = await changeOrder(orderId, async (loaded) => {
     const item = loaded.orderItems.id(itemId);
     if (!item) throw httpError(404, 'Item not found in order');
+    if (item.status === 'served') throw httpError(409, 'This dish is already on the table');
     if (!['PENDING', 'RECEIVED', 'PREPARING', 'COOKED'].includes(loaded.status)) {
       throw httpError(409, `This order is already ${statusText(loaded.status)}`);
     }
@@ -90,7 +98,7 @@ const updateItemStatus = asyncHandler(async (req, res) => {
       await moveOrder(loaded, 'PREPARING', { actor: req.user, oneItem: true });
     }
     item.status = status;
-    if (loaded.orderItems.every((i) => i.status === 'ready')) {
+    if (loaded.orderItems.every((i) => ['ready', 'served'].includes(i.status))) {
       await moveOrder(loaded, 'READY_FOR_DELIVERY', { actor: req.user });
     }
     return { moved: loaded.status !== before };
@@ -119,7 +127,7 @@ const getKitchenStats = asyncHandler(async (req, res) => {
     preparing: count('PREPARING', 'COOKED', 'PACKED'),
     ready: count('READY_FOR_DELIVERY'),
     delayed: open.filter((o) => inKitchen.includes(o.status)
-      && now > o.createdAt.getTime() + (o.estimatedPrepTime || 30) * 60000).length,
+      && now > sentAt(o) + (o.estimatedPrepTime || 30) * 60000).length,
     avgPrepTime: 0
   };
 

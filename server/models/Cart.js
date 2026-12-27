@@ -24,6 +24,7 @@ const cartSchema = new mongoose.Schema({
                 price: Number,
                 prepTime: Number
             },
+            selectedOptions: [{ _id: false, groupName: String, optionName: String, price: Number }],
             customizations: [Object]
         }
     ]

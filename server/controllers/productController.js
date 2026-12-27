@@ -5,10 +5,21 @@ const { getCachedMenu, setCachedMenu, clearMenuCache } = require('../services/ca
 const { httpError } = require('../services/httpError');
 const { runInTransaction } = require('../services/transaction');
 const { recordAudit } = require('../services/auditService');
+const { cleanText } = require('../services/orderService');
+const { readGroups } = require('../services/menuRules');
+const { withServed } = require('../services/menuService');
+const Menu = require('../models/Menu');
 
 const OPTIONAL_FIELDS = [
   'isSpecial', 'isVegetarian', 'spicyLevel', 'dietaryInfo', 'tags', 'preparationTime', 'lowStockThreshold', 'isBestSeller',
 ];
+
+// Only what was sent. An empty code is removed, because codes are unique.
+const readMenuFields = (body) => ({
+  ...(body.variationGroups !== undefined && { variationGroups: readGroups(body.variationGroups) }),
+  ...(body.code !== undefined && { code: cleanText(body.code, 12).toUpperCase() || undefined }),
+});
+const codeTaken = (error) => { throw error.code === 11000 && error.keyPattern?.code ? httpError(409, 'Another dish has this code') : error; };
 
 const announceMenuChange = (product) => {
   clearMenuCache();
@@ -25,7 +36,7 @@ const getProducts = asyncHandler(async (req, res) => {
   // Try to get from cache if no filters
   if (!category && !isSpecial && !dietary && !req.query.mood) {
     const cached = getCachedMenu();
-    if (cached) return res.json(cached);
+    if (cached) return res.json(await withServed(cached));
   }
 
   const query = {};
@@ -60,7 +71,7 @@ const getProducts = asyncHandler(async (req, res) => {
     setCachedMenu(products);
   }
 
-  res.json(products);
+  return res.json(await withServed(products));
 });
 
 // @desc    Fetch products by mood
@@ -101,7 +112,7 @@ const getProductById = asyncHandler(async (req, res) => {
   const product = await Product.findById(req.params.id).lean();
 
   if (product) {
-    res.json(product);
+    res.json((await withServed([product]))[0]);
   } else {
     res.status(404);
     throw new Error('Product not found');
@@ -146,8 +157,9 @@ const createProduct = asyncHandler(async (req, res) => {
     tags: tags || [],
   });
   for (const field of OPTIONAL_FIELDS) if (req.body[field] !== undefined) product[field] = req.body[field];
+  product.set(readMenuFields(req.body));
 
-  const createdProduct = await product.save();
+  const createdProduct = await product.save().catch(codeTaken);
   
   clearMenuCache();
   emitEvent(null, 'productUpdated', createdProduct);
@@ -170,7 +182,8 @@ const updateProduct = asyncHandler(async (req, res) => {
   const updatedProduct = await runInTransaction(async () => {
     const product = await Product.findById(req.params.id);
     if (!product) throw httpError(404, 'Product not found');
-    const prices = () => [product.price, ...product.variants.map((v) => `${v.name} ${v.price}`)].join(', ');
+    const prices = () => [product.price, ...product.variants.map((v) => `${v.name} ${v.price}`),
+      ...product.variationGroups.flatMap((g) => g.options.map((o) => `${o.name} ${o.price}`))].join(', ');
     const before = prices();
 
     // Only what was sent changes.
@@ -187,13 +200,14 @@ const updateProduct = asyncHandler(async (req, res) => {
       product.variants = variants;
     }
     product.hasVariants = product.variants.length > 0;
+    product.set(readMenuFields(req.body));
 
     await product.save();
     if (prices() !== before) {
       await recordAudit(req.user, 'menu.price', `Changed the price of ${product.name} from ${before} to ${prices()}`, { entity: 'product', entityId: product._id });
     }
     return product;
-  });
+  }).catch(codeTaken);
   announceMenuChange(updatedProduct);
   res.json(updatedProduct);
 });
@@ -218,6 +232,7 @@ const deleteProduct = asyncHandler(async (req, res) => {
 
   if (product) {
     await Product.deleteOne({ _id: product._id });
+    await Menu.updateMany({ products: product._id }, { $pull: { products: product._id } });
 
     clearMenuCache();
     emitEvent(null, 'productUpdated', { _id: product._id, deleted: true });

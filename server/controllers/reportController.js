@@ -36,7 +36,7 @@ const customerName = (order) => order.shippingAddress?.fullName || 'Guest';
 
 const salesReport = async (range) => {
   const [figures, orders] = await Promise.all([
-    salesFigures(range), Order.find(inRange('createdAt', range)).sort('-createdAt').lean(),
+    salesFigures(range), Order.find({ ...inRange('createdAt', range), mergedInto: null }).sort('-createdAt').lean(),
   ]);
   // Grouped as before: cash, online transfers, and card (none are taken yet).
   const paymentBreakdown = { Cash: { count: 0, total: 0 }, Online: { count: 0, total: 0 }, Card: { count: 0, total: 0 } };
@@ -159,7 +159,7 @@ const getDailyClosingReport = asyncHandler(async (req, res) => {
   const { startDate, endDate, date } = req.query;
   const range = await readRange(req.query);
   const { figures, expenses, totalExpenses, balance } = await financeReport(range);
-  const orders = await Order.find(inRange('createdAt', range)).select('orderNumber totalPrice isPaid status').lean();
+  const orders = await Order.find({ ...inRange('createdAt', range), mergedInto: null }).select('orderNumber totalPrice isPaid status').lean();
   res.json({
     period: date || `${startDate || 'Start'} to ${endDate || 'End'}`,
     totalOrders: orders.length,

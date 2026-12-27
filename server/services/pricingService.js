@@ -7,15 +7,16 @@
 //   - first running deal matching the product, or its category when the deal
 //     has no product, discounts the unit price (percentage wins over flat
 //     amount, clamped at 0, rounded to whole rupees as the cart does);
+//   - choices such as toppings add their menu price; deals do not lower them;
 //   - tax and the delivery fee come from the business settings.
-// selectedOptions carry no server-side price source (Product has no
-// persisted variationGroups), so they are stored for display only and are
-// excluded from totals until variation groups are modelled server-side.
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
 const Deal = require('../models/Deal');
 const { DEFAULTS, getSettings } = require('./settingsService');
 const { dealState } = require('./dealRules');
+const { priceOptions } = require('./menuRules');
+const { notServedNow } = require('./menuService');
+const { taxOn, rateFor } = require('./billRules');
 
 const badRequest = (message) => {
   const error = new Error(message);
@@ -51,17 +52,6 @@ const applyDeal = (basePrice, deal) => {
   return Math.max(0, price);
 };
 
-const sanitizeSelectedOptions = (options) => {
-  if (!Array.isArray(options)) return [];
-  return options.slice(0, 20)
-    .filter((o) => o && typeof o.groupName === 'string' && typeof o.optionName === 'string')
-    .map((o) => ({
-      groupName: o.groupName.slice(0, 100),
-      optionName: o.optionName.slice(0, 100),
-      price: Number.isFinite(Number(o.price)) ? Number(o.price) : 0,
-    }));
-};
-
 const loadProducts = async (items) => {
   const ids = [...new Set(items.map((item) => item.product.toString()))];
   const products = await Product.find({ _id: { $in: ids } }).lean();
@@ -84,10 +74,11 @@ const validateQty = (qty) => {
  * Price raw client order items. Returns display-safe items (name/image from
  * the product record, unit price computed here) and the items subtotal.
  */
-const priceOrderItems = async (orderItems) => {
+const priceOrderItems = async (orderItems, known) => {
   const productsById = await loadProducts(orderItems);
-  const settings = await getSettings();
+  const settings = known || await getSettings();
   const now = new Date();
+  const closed = await notServedNow(settings, now);
   const deals = (await Deal.find({ isActive: true }).lean()).filter((deal) => dealState(deal, now, settings) === 'live');
 
   let itemsPrice = 0;
@@ -95,6 +86,10 @@ const priceOrderItems = async (orderItems) => {
     const product = productsById.get(item.product.toString());
     if (product.isAvailable === false) {
       throw badRequest(`"${product.name}" is currently unavailable`);
+    }
+    if (closed.has(String(product._id))) {
+      const hours = closed.get(String(product._id));
+      throw badRequest(`"${product.name}" is not served now${hours ? ` (${hours})` : ''}`);
     }
     const qty = validateQty(item.qty);
     const variantName = item.variantName
@@ -106,7 +101,9 @@ const priceOrderItems = async (orderItems) => {
       if (!variant) throw badRequest(`Invalid variation for "${product.name}"`);
       basePrice = Number(variant.price) || 0;
     }
-    const unitPrice = Math.round(applyDeal(basePrice, findDeal(deals, product)));
+    const selectedOptions = priceOptions(product, item.selectedOptions);
+    const optionsPrice = selectedOptions.reduce((sum, option) => sum + option.price, 0);
+    const unitPrice = Math.round(applyDeal(basePrice, findDeal(deals, product)) + optionsPrice);
     itemsPrice += unitPrice * qty;
     return {
       product: product._id,
@@ -114,8 +111,9 @@ const priceOrderItems = async (orderItems) => {
       qty,
       image: product.image,
       price: unitPrice,
+      optionsPrice,
       variantName,
-      selectedOptions: sanitizeSelectedOptions(item.selectedOptions),
+      selectedOptions,
       notes: typeof item.notes === 'string' ? item.notes.trim().slice(0, 300) : '',
     };
   });
@@ -123,9 +121,10 @@ const priceOrderItems = async (orderItems) => {
   return { items, itemsPrice };
 };
 
-// Whole rupees. Tax applies to the items, not to delivery.
-const computeOrderTotals = (itemsPrice, settings = DEFAULTS, delivery = true) => {
-  const taxPrice = Math.round(itemsPrice * (settings.taxRatePercent / 100));
+// Whole rupees. Tax applies to the items, not to delivery, at the rate of the
+// way it will be paid.
+const computeOrderTotals = (itemsPrice, settings = DEFAULTS, delivery = true, way = 'cash') => {
+  const taxPrice = taxOn(itemsPrice, settings.taxRates ? rateFor(settings.taxRates, way) : settings.taxRatePercent);
   const free = settings.freeDeliveryAbove > 0 && itemsPrice > settings.freeDeliveryAbove;
   const shippingPrice = delivery && !free ? settings.deliveryFee : 0;
   return {
@@ -133,6 +132,7 @@ const computeOrderTotals = (itemsPrice, settings = DEFAULTS, delivery = true) =>
     taxPrice,
     shippingPrice,
     totalPrice: itemsPrice + taxPrice + shippingPrice,
+    ...(settings.taxRates && { taxRates: settings.taxRates }),
   };
 };
 

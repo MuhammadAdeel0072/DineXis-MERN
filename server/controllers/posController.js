@@ -11,13 +11,17 @@ const { useOwnShift } = require('../services/shiftService');
 const { isDelivery } = require('../services/orderRules');
 const { httpError } = require('../services/httpError');
 const { readAmount } = require('../services/money');
+const { totalsByWay } = require('../services/billRules');
+const { findTable, sendToTable } = require('../services/tableService');
 
 // @desc    What these dishes cost now, with deals and tax. Saves nothing.
 // @route   POST /api/pos/quote
 const quote = asyncHandler(async (req, res) => {
   validateItems(req.body.orderItems);
-  const { items, itemsPrice } = await priceOrderItems(req.body.orderItems);
-  res.json({ items, ...computeOrderTotals(itemsPrice, await getSettings(), false) });
+  const settings = await getSettings();
+  const { items, itemsPrice } = await priceOrderItems(req.body.orderItems, settings);
+  const bill = computeOrderTotals(itemsPrice, settings, false);
+  res.json({ items, ...bill, totals: totalsByWay(bill) });
 });
 
 /**
@@ -82,9 +86,20 @@ const createCounterOrder = asyncHandler(async (req, res) => {
   const { orderItems, orderType, requestId } = req.body;
   validateItems(orderItems);
   if (!['dine-in', 'pickup'].includes(orderType)) throw httpError(400, 'Choose dine-in or takeaway');
+  const table = orderType === 'dine-in' ? await findTable(req.body) : null;
   const tableLabel = cleanText(req.body.tableLabel, 30);
-  if (orderType === 'dine-in' && !tableLabel) throw httpError(400, 'Enter the table');
   const payment = req.body.payment ? await readPayment(req.body.payment) : null;
+  if (table) {
+    // Paid at once it is a sale of its own; otherwise it joins the table's bill.
+    const { order, created, repeated } = await sendToTable(table._id, {
+      orderItems, requestId, separate: Boolean(payment),
+      customerName: cleanText(req.body.customerName, 100), phone: cleanText(req.body.phone, 30), note: cleanText(req.body.specialInstructions, 500),
+      within: payment ? (draft) => takePayment(draft, payment, req.user) : undefined,
+    }, req.user);
+    if (created) announceNewOrder(order);
+    else if (!repeated) announceUpdate(order);
+    return res.status(created ? 201 : 200).json({ order, ...await paid(order) });
+  }
   const { items, itemsPrice } = await priceOrderItems(orderItems);
 
   const { order, created } = await createOrder({
@@ -105,7 +120,7 @@ const createCounterOrder = asyncHandler(async (req, res) => {
     within: payment ? (draft) => takePayment(draft, payment, req.user) : undefined,
   });
   if (created) announceNewOrder(order);
-  res.status(created ? 201 : 200).json({ order, ...await paid(order) });
+  return res.status(created ? 201 : 200).json({ order, ...await paid(order) });
 });
 
 // @desc    Pay for an order the guest is collecting or eating here

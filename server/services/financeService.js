@@ -80,7 +80,7 @@ const dayFigures = async (range) => {
   const moved = await moneyMoved(range);
   const sales = summarise(moved);
   const expenses = await expenseFigures(range);
-  const placed = { createdAt: during(range), isSubscriptionOrder: { $ne: true } };
+  const placed = { createdAt: during(range), isSubscriptionOrder: { $ne: true }, mergedInto: null };
   return {
     sales: { received: sales.received, tax: sales.tax, refunds: sales.refunds, net: sales.net, payments: sales.paidOrders },
     accounts: accountRows(sales, expenses),
@@ -118,6 +118,7 @@ const LABELS = {
   rider_cash: 'Cash still with riders',
   no_drawer: 'Cash taken without a drawer',
   refunds_due: 'Payments of cancelled orders to give back',
+  open_tables: 'Tables with an open bill',
   unfinished_orders: 'Orders not finished',
 };
 
@@ -149,9 +150,9 @@ const findChecks = async (day, { end }, figures, matches, actor) => {
   add('rider_cash', withRiders.length, sum(withRiders, (p) => p.amount));
   add('no_drawer', figures.cash.noDrawer > 0 ? 1 : 0, figures.cash.noDrawer);
   add('refunds_due', ...await waiting('refund_due'));
-  add('unfinished_orders', ...await total(Order, {
-    status: { $nin: ['DELIVERED', 'CANCELLED', 'SCHEDULED'] }, isSubscriptionOrder: { $ne: true }, createdAt: { $lt: end },
-  }, 'totalPrice'));
+  const unfinished = { status: { $nin: ['DELIVERED', 'CANCELLED', 'SCHEDULED'] }, isSubscriptionOrder: { $ne: true }, createdAt: { $lt: end } };
+  add('open_tables', ...await total(Order, { ...unfinished, table: { $exists: true } }, 'totalPrice'));
+  add('unfinished_orders', ...await total(Order, { ...unfinished, table: { $exists: false } }, 'totalPrice'));
   return checks;
 };
 

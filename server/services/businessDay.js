@@ -26,6 +26,12 @@ const dayStart = (day, settings) => {
   return new Date(wall - offsetAt(new Date(guess), settings.timezone));
 };
 
+/** The clock on the restaurant's wall. */
+const localClock = (date, settings) => {
+  const local = new Date(date.getTime() + offsetAt(date, settings.timezone));
+  return { day: local.toISOString().slice(0, 10), weekday: local.getUTCDay(), minute: local.getUTCHours() * 60 + local.getUTCMinutes() };
+};
+
 const addDays = (day, days) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 24 * HOUR).toISOString().slice(0, 10);
 
 /** From the start of one business day up to, not including, `end`. */
@@ -46,4 +52,4 @@ const attendanceDate = (day) => {
   return date;
 };
 
-module.exports = { businessDate, dayStart, dayRange, addDays, attendanceDay, attendanceDate };
+module.exports = { localClock, businessDate, dayStart, dayRange, addDays, attendanceDay, attendanceDate };

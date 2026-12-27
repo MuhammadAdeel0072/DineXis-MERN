@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 
 const productSchema = new mongoose.Schema({
     name: { type: String, required: true },
+    code: { type: String, unique: true, sparse: true }, // typed at the counter, such as "P1"
     image: { type: String, required: true },
     description: { type: String, required: true },
     category: {
@@ -28,6 +29,21 @@ const productSchema = new mongoose.Schema({
             prepTime: { type: Number, default: 0 }
         }
     ],
+    // What can be chosen with it, such as a crust or toppings. Prices are added
+    // to the price of the dish or size.
+    variationGroups: {
+        type: [new mongoose.Schema({
+            name: { type: String, required: true },
+            type: { type: String, enum: ['single', 'multiple'], default: 'single' },
+            required: { type: Boolean, default: false },
+            options: [new mongoose.Schema({
+                name: { type: String, required: true },
+                price: { type: Number, required: true, min: 0 },
+                isAvailable: { type: Boolean, default: true }
+            }, { _id: false })]
+        }, { _id: false })],
+        default: []
+    },
     tags: {
         type: [String],
         default: []
