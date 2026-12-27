@@ -16,6 +16,8 @@ import Settings from './pages/Settings';
 import Stock from './pages/Stock';
 import Activity from './pages/Activity';
 import Counter from './pages/Counter';
+import Tables from './pages/Tables';
+import Takeaway from './pages/Takeaway';
 import CashShifts from './pages/CashShifts';
 import Riders from './pages/Riders';
 import Finance from './pages/Finance';
@@ -76,6 +78,8 @@ function App() {
               <Route path="/reports" element={<Page path="/reports"><ReportManagement /></Page>} />
               <Route path="/stock" element={<Page path="/stock"><Stock /></Page>} />
               <Route path="/counter" element={<Page path="/counter"><Counter /></Page>} />
+              <Route path="/tables" element={<Page path="/tables"><Tables /></Page>} />
+              <Route path="/takeaway" element={<Page path="/takeaway"><Takeaway /></Page>} />
               <Route path="/shifts" element={<Page path="/shifts"><CashShifts /></Page>} />
               <Route path="/riders" element={<Page path="/riders"><Riders /></Page>} />
               <Route path="/finance" element={<Page path="/finance"><Finance /></Page>} />

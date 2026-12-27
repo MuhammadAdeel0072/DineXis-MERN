@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import api from '../services/api';
 import { rupees } from '../utils/orderText';
+import { differs, leftToPay } from '../utils/billMath';
 import SplitPaymentForm from './SplitPaymentForm';
 
 const TRANSFERS = [['EasyPaisa', 'easypaisaNumber'], ['JazzCash', 'jazzcashNumber'], ['Bank', 'bankAccount']];
 
 /**
- * Take a payment at the counter. onPay receives { method, tendered } or
+ * Take a payment for a bill: an order, or the server's quote. onPay receives { method, tendered } or
  * { method, reference, received }, or { parts } when the bill is split.
  */
-const PaymentForm = ({ total, busy, onPay }) => {
+const PaymentForm = ({ bill, busy, onPay }) => {
   const [accounts, setAccounts] = useState({});
   const [method, setMethod] = useState('cash');
   const [tendered, setTendered] = useState('');
@@ -19,6 +20,7 @@ const PaymentForm = ({ total, busy, onPay }) => {
 
   useEffect(() => { api.get('/payments/config').then((res) => setAccounts(res.data)).catch(() => {}); }, []);
 
+  const total = leftToPay(bill, method).amount;
   const cash = method === 'cash';
   const change = Number(tendered) - total;
   const submit = (event) => {
@@ -32,15 +34,16 @@ const PaymentForm = ({ total, busy, onPay }) => {
 
   return (
     <div className="space-y-4">
-      <p className="text-3xl font-bold text-gold text-center">{rupees(total)}</p>
+      {!(split && differs(bill)) && <p className="text-3xl font-bold text-gold text-center">{rupees(total)}</p>}
+      {differs(bill) && !split && <p className="text-sm text-muted text-center">The tax depends on how the guest pays.</p>}
       {/* Cash is one part, so splitting needs another way to pay. */}
       {methods.length > 1 && <button type="button" aria-pressed={split} onClick={() => setSplit(!split)} className="dx-btn-ghost w-full">{split ? 'Pay in one way' : 'Split the bill'}</button>}
-      {split ? <SplitPaymentForm total={total} methods={methods} busy={busy} onPay={onPay} /> : (
+      {split ? <SplitPaymentForm bill={bill} methods={methods} busy={busy} onPay={onPay} /> : (
         <form onSubmit={submit} className="space-y-4">
           <div className="flex flex-wrap gap-2" role="group" aria-label="How does the guest pay?">
             {methods.map((id) => (
               <button key={id} type="button" aria-pressed={method === id} onClick={() => setMethod(id)} className={`min-h-[44px] flex-1 px-4 rounded-xl text-sm font-bold border ${method === id ? 'bg-gold text-charcoal border-gold' : 'text-soft-white border-white/10'}`}>
-                {{ cash: 'Cash', Bank: 'Bank transfer' }[id] || id}
+                {{ cash: 'Cash', Bank: 'Bank transfer' }[id] || id}{differs(bill) && <span className="block text-xs font-normal">{rupees(leftToPay(bill, id).amount)}</span>}
               </button>
             ))}
           </div>

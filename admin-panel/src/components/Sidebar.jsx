@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog, CalendarCheck, Settings, Boxes, History, Store, Banknote, Bike, Wallet, Receipt, Moon, TrendingUp } from 'lucide-react';
+import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog, CalendarCheck, Settings, Boxes, History, Store, Banknote, Bike, Wallet, Receipt, Moon, TrendingUp, Armchair, PackageCheck } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { motion } from 'framer-motion';
 import { BrandLogo } from './BrandingUtils';
@@ -23,6 +23,8 @@ const Sidebar = ({ isOpen, onClose }) => {
   const menuItems = [
     { title: 'Dashboard', path: '/', icon: LayoutDashboard },
     { title: 'Counter', path: '/counter', icon: Store },
+    { title: 'Tables', path: '/tables', icon: Armchair },
+    { title: 'Takeaway', path: '/takeaway', icon: PackageCheck },
     { title: 'Menu', path: '/menu', icon: Utensils },
     { title: 'Stock', path: '/stock', icon: Boxes },
     { title: 'Deals', path: '/deals', icon: Tag },

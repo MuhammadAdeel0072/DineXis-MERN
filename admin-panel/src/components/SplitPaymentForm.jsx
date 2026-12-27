@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { accountName, money, toPaisa } from '../utils/moneyText';
+import { differs, leftToPay, restFor } from '../utils/billMath';
 
 const emptyPart = (method) => ({ key: Math.random(), method, amount: '', tendered: '', reference: '', received: false });
 
 /** One bill, several payments. onPay receives { parts: [...] }. */
-const SplitPaymentForm = ({ total, methods, busy, onPay }) => {
+const SplitPaymentForm = ({ bill, methods, busy, onPay }) => {
   const [parts, setParts] = useState(() => [emptyPart(methods[0]), emptyPart(methods[1] || methods[0])]);
   const set = (i, change) => setParts(parts.map((part, n) => (n === i ? { ...part, ...change } : part)));
-  const left = toPaisa(total - parts.reduce((sum, part) => sum + Number(part.amount || 0), 0));
+  const last = parts.length - 1;
+  const left = toPaisa(restFor(bill, parts, last) - Number(parts[last].amount || 0)); // what the last part is short of
   const cashUsed = parts.some((part) => part.method === 'cash');
   const next = methods.find((m) => m !== 'cash' || !cashUsed);
 
@@ -23,10 +25,11 @@ const SplitPaymentForm = ({ total, methods, busy, onPay }) => {
 
   return (
     <form onSubmit={submit} className="space-y-4">
+      {differs(bill) && <p className="text-sm text-muted">Each part carries the tax of its own way to pay, so the last amount depends on the others.</p>}
       {parts.map((part, i) => {
         const id = (name) => `split-${name}-${i}`;
         const cash = part.method === 'cash';
-        const rest = toPaisa(left + Number(part.amount || 0));
+        const rest = restFor(bill, parts, i);
         const change = toPaisa(Number(part.tendered) - Number(part.amount));
         return (
           <fieldset key={part.key} className="min-w-0 rounded-2xl border border-white/10 p-4 space-y-3">
@@ -40,7 +43,7 @@ const SplitPaymentForm = ({ total, methods, busy, onPay }) => {
               </div>
               <div>
                 <label htmlFor={id('amount')} className="dx-label">Amount (Rs.)</label>
-                <input id={id('amount')} data-autofocus={i === 0 || undefined} type="number" min="0.01" step="0.01" max={total} required value={part.amount} onChange={(e) => set(i, { amount: e.target.value })} className="dx-input" />
+                <input id={id('amount')} data-autofocus={i === 0 || undefined} type="number" min="0.01" step="0.01" max={leftToPay(bill, part.method).amount} required value={part.amount} onChange={(e) => set(i, { amount: e.target.value })} className="dx-input" />
               </div>
             </div>
             {left !== 0 && rest > 0 && <button type="button" onClick={() => set(i, { amount: String(rest) })} className="dx-btn-ghost text-xs">Use the rest, {money(rest)}</button>}

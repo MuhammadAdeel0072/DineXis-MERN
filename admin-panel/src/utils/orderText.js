@@ -49,11 +49,11 @@ export const rupees = (amount) => `Rs. ${Number(amount || 0).toLocaleString()}`;
 /** What is still to pay for an order. */
 export const dueOf = (order) => (order.isPaid ? 0 : Math.round((order.totalPrice - (order.paidAmount || 0)) * 100) / 100);
 
-/** Open the receipt PDF in a new tab, ready to print. */
-export const openReceipt = async (api, order) => {
+/** Open the receipt PDF in a new tab, ready to print. `size`: '80mm' for a till roll. */
+export const openReceipt = async (api, order, size) => {
   const tab = window.open('', '_blank'); // opened during the click, or browsers block it
   try {
-    const { data } = await api.get(`/orders/${order._id}/receipt`, { responseType: 'blob' });
+    const { data } = await api.get(`/orders/${order._id}/receipt`, { responseType: 'blob', params: { size } });
     const url = URL.createObjectURL(data);
     if (tab) tab.location = url;
     setTimeout(() => URL.revokeObjectURL(url), 60000);
