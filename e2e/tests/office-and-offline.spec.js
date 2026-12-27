@@ -64,7 +64,7 @@ test('attendance opens on the restaurant\'s day and locks once saved', async ({ 
 });
 
 const PAGES = {
-  admin: ['', 'menu', 'deals', 'orders', 'schedule', 'reservations', 'payments', 'staff', 'users', 'reports', 'stock', 'counter', 'shifts', 'riders', 'activity', 'settings', 'subscriptions'],
+  admin: ['', 'menu', 'deals', 'orders', 'schedule', 'reservations', 'payments', 'staff', 'users', 'reports', 'stock', 'counter', 'tables', 'takeaway', 'shifts', 'riders', 'activity', 'settings', 'subscriptions'],
   chef: ['', 'orders', 'ready', 'availability', 'alerts', 'settings'],
   rider: ['', 'orders', 'cash', 'profile'],
 };
