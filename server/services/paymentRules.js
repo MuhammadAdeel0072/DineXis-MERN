@@ -2,6 +2,7 @@
 const { httpError } = require('./httpError');
 
 const TRANSFERS = ['EasyPaisa', 'JazzCash', 'Bank'];
+const SPLIT = 'Split'; // the order's method when its bill has several payments
 
 /** The name to store on an order, for any spelling an app may send. */
 const readPaymentMethod = (value) => {
@@ -36,7 +37,11 @@ const ORDER_QUEUES = {
     $or: [{ status: { $ne: 'CANCELLED' } }, { paymentStatus: 'pending' }],
   },
   refund_due: {
-    isPaid: true, status: 'CANCELLED', isSubscriptionOrder: { $ne: true }, paymentStatus: { $ne: 'refunded' },
+    $or: [{ isPaid: true }, { paidAmount: { $gt: 0 } }],
+    status: 'CANCELLED',
+    isSubscriptionOrder: { $ne: true },
+    paymentStatus: { $ne: 'refunded' },
+    $expr: { $lt: [{ $ifNull: ['$refundedAmount', 0] }, { $ifNull: ['$paidAmount', '$totalPrice'] }] },
   },
 };
 
@@ -45,9 +50,11 @@ const assertPaidBefore = (order, to) => {
   if (order.isPaid || !(order.totalPrice > 0)) return;
   if (isCash(order)) {
     if (to === 'DELIVERED') throw httpError(409, 'The cash for this order has not been recorded');
+  } else if (to === 'DELIVERED' && order.paymentStatus === 'partly_paid') {
+    throw httpError(409, 'A part of this bill has not been paid yet');
   } else if (['PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(to)) {
     throw httpError(409, 'The payment for this order has not been verified yet');
   }
 };
 
-module.exports = { TRANSFERS, ORDER_QUEUES, readPaymentMethod, isCash, paymentKind, referenceKey, assertPaidBefore };
+module.exports = { TRANSFERS, SPLIT, ORDER_QUEUES, readPaymentMethod, isCash, paymentKind, referenceKey, assertPaidBefore };

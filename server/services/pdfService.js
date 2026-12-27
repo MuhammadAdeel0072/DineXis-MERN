@@ -1,14 +1,18 @@
 const PDFDocument = require('pdfkit');
+const { SPLIT } = require('./paymentRules');
 
 const rupees = (amount) => `Rs. ${Number(amount || 0).toLocaleString('en-US')}`;
 
 const paymentLine = (order) => {
-  if (!order.isPaid) return 'Not paid yet';
+  if (!order.isPaid) return order.paidAmount > 0 ? `${rupees(order.paidAmount)} paid, ${rupees(Math.round((order.totalPrice - order.paidAmount) * 100) / 100)} to pay` : 'Not paid yet';
   if (order.refundedAmount > 0) return `Paid, ${rupees(order.refundedAmount)} refunded`;
   return 'Paid';
 };
 
-const generateReceipt = (order, stream) => {
+const METHODS = { cash: 'Cash', Bank: 'Bank transfer', other: 'Other' };
+
+/** `payments`: what came in, listed when the bill was split. */
+const generateReceipt = (order, stream, payments = []) => {
   const doc = new PDFDocument({ margin: 50 });
   doc.pipe(stream);
 
@@ -46,6 +50,7 @@ const generateReceipt = (order, stream) => {
   if (order.shippingPrice > 0) row(['Delivery', '', '', rupees(order.shippingPrice)]);
   doc.fontSize(12);
   row(['Total', '', '', rupees(order.totalPrice)]);
+  if (order.paymentMethod === SPLIT) for (const p of payments) row([METHODS[p.method] || p.method, '', '', rupees(p.amount)]);
   row(['Payment', '', '', paymentLine(order)]);
   doc.moveDown().fillColor('#D4AF37').text('Thank you for choosing DineXis!', 50, doc.y, { align: 'center' });
 

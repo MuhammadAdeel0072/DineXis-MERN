@@ -265,7 +265,42 @@ describe('Closing the day', { skip: real ? false : skipNote }, () => {
     });
   });
 
-  test('ten days with refunds, failed deliveries, expenses and tax balance to the rupee', async () => {
+  describe('A bill paid in two ways', () => {
+    const split = (cash, transfer, reference) => sale({ parts: [{ method: 'cash', amount: cash, tendered: cash }, { method: 'EasyPaisa', amount: transfer, reference, received: true }] });
+
+    test('a planted Rs 500 error is found while closing, in the drawer and in the wallet', async () => {
+      await ok(openShift());
+      await finish(await split(400, 600, 'SPLIT-1'));
+      await finish(await split(700, 300, 'SPLIT-2'));
+      const { _id, difference } = await ok(count(1000 + 1100 - 500)); // Rs 500 taken from the drawer
+      assert.equal(difference, -500);
+      assert.equal(await status(match({ moneyIn: 900 - 500 })), 400, 'the statement shows Rs 500 less');
+      assert.equal((await ok(match({ moneyIn: 400, reason: 'Not on the statement' }))).difference, -500);
+      const { checks } = await look();
+      assert.deepEqual(checks.map((c) => [c.key, c.amount, c.mustFix]).sort(), [['account_differences', -500, true], ['shift_differences', -500, true]]);
+      assert.equal(await status(closeAnyway()), 409);
+      await ok(as(cashier, 'POST', `/api/shifts/${_id}/reason`, { reason: 'Cannot explain it' }));
+      assert.equal(await status(closeAnyway()), 409, 'a reason alone is not enough');
+    });
+
+    test('a locked day keeps its figures when a split bill is refunded later', async () => {
+      await ok(openShift());
+      const order = await split(400, 600, 'SPLIT-1');
+      await ok(count(1400));
+      const closed = await ok(closeAnyway());
+      const { shift: { _id: shiftId } } = { shift: await ok(openShift(cashier, 500)) };
+      const paid = await mongoose.model('Payment').find({ order: order._id }).sort({ _id: 1 }).lean();
+      await ok(as(manager, 'POST', `/api/payments/orders/${order._id}/refund`, { reason: 'Cold food', parts: [
+        { paymentId: paid[0]._id, amount: 400, method: 'cash', shiftId }, { paymentId: paid[1]._id, amount: 600, method: 'transfer' },
+      ] }));
+      const locked = await look();
+      assert.deepEqual([locked.closing.figures.sales, locked.stillMatches], [closed.figures.sales, true]);
+      const tomorrow = (await look(shift(day, 1))).figures;
+      assert.deepEqual([tomorrow.sales.net, tomorrow.accounts.map((a) => [a.account, a.refunds])], [-1000, [['cash', 400], ['EasyPaisa', 600]]]);
+    });
+  });
+
+  test('ten days with split payments, refunds, failed deliveries, expenses and tax balance to the rupee', async () => {
     await ok(as(place.admin, 'PUT', '/api/settings', { taxRatePercent: 16 }));
     const DayClose = require('../models/DayClose');
     let total = 0; let refunds = 0; let expenses = 0;
@@ -278,6 +313,13 @@ describe('Closing the day', { skip: real ? false : skipNote }, () => {
       const paid = await easypaisa(`TRX-${back}`);
       await ok(refund(paid, { amount: 33.33 * back }));
       await ok(spend({ paidFrom: 'drawer', amount: 10 * back + 0.5 }, cashier));
+      // One bill in two ways, and a part of each way given back.
+      const both = await sale({ parts: [{ method: 'cash', amount: 460.25, tendered: 500 }, { method: 'EasyPaisa', amount: 699.75, reference: `BOTH-${back}`, received: true }] });
+      const [till, wallet] = await mongoose.model('Payment').find({ order: both._id }).sort({ _id: 1 }).lean();
+      const { shift: drawer } = await ok(as(cashier, 'GET', '/api/shifts/current'));
+      await ok(as(manager, 'POST', `/api/payments/orders/${both._id}/refund`, { reason: 'Cold food', parts: [
+        { paymentId: till._id, amount: 7.77 * back, method: 'cash', shiftId: drawer._id }, { paymentId: wallet._id, amount: 5.55 * back, method: 'transfer' },
+      ].map((part) => ({ ...part, amount: Math.round(part.amount * 100) / 100 })) }));
       const failed = await place.order();
       await cook(place, failed._id);
       for (const step of ['claim', 'accept', 'pickup']) await ok(as(place.rider, 'POST', `/api/rider/${step}/${failed._id}`));
@@ -287,7 +329,7 @@ describe('Closing the day', { skip: real ? false : skipNote }, () => {
       await deliver(place, good._id);
       const owed = (await ok(as(cashier, 'GET', `/api/delivery/riders/${place.rider.id}/cash`))).cashInHand;
       await ok(as(cashier, 'POST', `/api/delivery/riders/${place.rider.id}/settle`, { expectedCash: owed, receivedCash: owed }));
-      const shut = await ok(count(1000 + 1160 + owed - 10 * back - 0.5));
+      const shut = await ok(count(Math.round((1000 + 1160 + 460.25 + owed - 10 * back - 0.5 - 7.77 * back) * 100) / 100));
       assert.deepEqual([shut.difference, shut.status], [0, 'closed']);
       const noon = new Date(`${d}T10:00:00Z`);
       const db = mongoose.connection;
@@ -303,6 +345,9 @@ describe('Closing the day', { skip: real ? false : skipNote }, () => {
       assert.equal(sum('received'), figures.sales.received);
       assert.equal(sum('refunds'), figures.sales.refunds);
       assert.equal(figures.cash.difference, 0);
+      assert.deepEqual([figures.sales.payments, figures.sales.received], [5, 1160 * 3 + owed]);
+      const statement = figures.accounts.find((a) => a.account === 'EasyPaisa');
+      assert.deepEqual([statement.received, statement.refunds], [1160 + 699.75, Math.round((33.33 + 5.55) * back * 100) / 100]);
       total += figures.sales.net; refunds += figures.sales.refunds; expenses += figures.expenses.total;
     }
     const range = `startDate=${shift(day, -10)}&endDate=${day}`;

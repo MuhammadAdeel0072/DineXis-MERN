@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-// Money for one order. Only services/paymentRecordService.js writes this.
+// Money for one order: one record for each way the guest paid. Only services/paymentRecordService.js writes this.
 const paymentSchema = new mongoose.Schema({
     order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true },
     method: { type: String, required: true, enum: ['cash', 'EasyPaisa', 'JazzCash', 'Bank', 'other'] },
@@ -12,8 +12,9 @@ const paymentSchema = new mongoose.Schema({
     // The reference without spaces and capitals. Removed when rejected, so a
     // mistyped reference does not block the person who really used it.
     referenceKey: { type: String },
-    // True except when rejected: an order has one payment that counts.
+    // True except when rejected. The live payments of an order make up its bill.
     live: { type: Boolean },
+    part: { type: Number, default: 1 }, // 2 and up when the bill was split
 
     paidAt: { type: Date },
     verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -46,7 +47,8 @@ const paymentSchema = new mongoose.Schema({
     timestamps: true
 });
 
-paymentSchema.index({ order: 1 }, { unique: true, partialFilterExpression: { live: true } });
+// Two people cannot record the same part at once.
+paymentSchema.index({ order: 1, part: 1 }, { unique: true, partialFilterExpression: { live: true } });
 paymentSchema.index({ method: 1, referenceKey: 1 }, { unique: true, partialFilterExpression: { referenceKey: { $exists: true } } });
 paymentSchema.index({ paidAt: 1 });
 paymentSchema.index({ 'refunds.at': 1 });

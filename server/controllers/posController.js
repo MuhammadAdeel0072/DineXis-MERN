@@ -6,7 +6,7 @@ const { priceOrderItems, computeOrderTotals } = require('../services/pricingServ
 const { getSettings } = require('../services/settingsService');
 const { readPaymentMethod, isCash } = require('../services/paymentRules');
 const { assertMethodAvailable } = require('../services/paymentConfigService');
-const { openTransfer, verifyTransfer, switchToCash, recordCash } = require('../services/paymentRecordService');
+const { openTransfer, verifyTransfer, switchToCash, recordCash, payInParts } = require('../services/paymentRecordService');
 const { useOwnShift } = require('../services/shiftService');
 const { isDelivery } = require('../services/orderRules');
 const { httpError } = require('../services/httpError');
@@ -24,7 +24,7 @@ const quote = asyncHandler(async (req, res) => {
  * How the guest pays. For a transfer, `received` means the cashier has seen it
  * arrive; without it the payment waits in the queue like any other.
  */
-const readPayment = async (payment) => {
+const readOne = async (payment) => {
   if (!payment || typeof payment !== 'object') throw httpError(400, 'Choose how the guest pays');
   if (typeof payment.method !== 'string' || !payment.method) throw httpError(400, 'Choose how the guest pays');
   const method = readPaymentMethod(payment.method);
@@ -38,8 +38,25 @@ const readPayment = async (payment) => {
   return { method, reference, received: payment.received === true };
 };
 
-const takePayment = async (order, { method, tendered, reference, received }, actor) => {
+/** One payment for the whole bill, or { parts: [...] } that each say how much. */
+const readPayment = async (payment) => {
+  if (payment?.parts === undefined) return [await readOne(payment)];
+  const { parts } = payment;
+  if (!Array.isArray(parts) || parts.length < 2 || parts.length > 10) throw httpError(400, 'Enter at least two payments to split the bill');
+  const read = [];
+  for (const part of parts) read.push({ ...await readOne(part), amount: readAmount(part.amount, 'Enter the amount of each part') });
+  if (read.filter((part) => part.method === 'cod').length > 1) throw httpError(400, 'Enter all the cash as one part');
+  return read;
+};
+
+const takePayment = async (order, parts, actor) => {
   if (order.isPaid) throw httpError(409, 'This order is already paid');
+  if (parts.length > 1 || order.paidAmount > 0) {
+    const shift = parts.some((part) => part.method === 'cod') ? (await useOwnShift(actor))._id : undefined;
+    await payInParts(order, { parts, actor, shift });
+    return;
+  }
+  const [{ method, tendered, reference, received }] = parts;
   if (method === 'cod') {
     if (!isCash(order)) await switchToCash(order, { actor });
     const shift = await useOwnShift(actor);
@@ -53,7 +70,11 @@ const takePayment = async (order, { method, tendered, reference, received }, act
   if (received) await verifyTransfer(order, { actor });
 };
 
-const paymentOf = (order) => Payment.findOne({ order: order._id, live: true }).select('method status amount tendered change reference').lean();
+/** The payments of the bill, and the one with change to give back. */
+const paid = async (order) => {
+  const payments = await Payment.find({ order: order._id, live: true }).sort({ part: 1 }).select('method status amount tendered change reference').lean();
+  return { payments, payment: payments.findLast((p) => p.change > 0) || payments.at(-1) || null };
+};
 
 // @desc    Take an order at the counter, paid now or later
 // @route   POST /api/pos/orders
@@ -84,7 +105,7 @@ const createCounterOrder = asyncHandler(async (req, res) => {
     within: payment ? (draft) => takePayment(draft, payment, req.user) : undefined,
   });
   if (created) announceNewOrder(order);
-  res.status(created ? 201 : 200).json({ order, payment: await paymentOf(order) });
+  res.status(created ? 201 : 200).json({ order, ...await paid(order) });
 });
 
 // @desc    Pay for an order the guest is collecting or eating here
@@ -97,7 +118,7 @@ const payCounterOrder = asyncHandler(async (req, res) => {
     await takePayment(loaded, payment, req.user);
   });
   announceUpdate(order);
-  res.json({ order, payment: await paymentOf(order) });
+  res.json({ order, ...await paid(order) });
 });
 
 module.exports = { quote, createCounterOrder, payCounterOrder };

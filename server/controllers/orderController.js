@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const Cart = require('../models/Cart');
+const Payment = require('../models/Payment');
 const { generateReceipt } = require('../services/pdfService');
 const { calculateETA } = require('../services/ETAService');
 const { awardPoints } = require('../services/LoyaltyService');
@@ -113,9 +114,10 @@ const getOrderReceipt = asyncHandler(async (req, res) => {
 
   const ownerId = order?.user?._id?.toString();
   if (order && (ownerId === req.user._id.toString() || mayDo(req, 'orders.view'))) {
+    const payments = await Payment.find({ order: order._id, live: true, paidAt: { $exists: true } }).sort({ part: 1 }).select('method amount').lean();
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename=receipt-${order.orderNumber}.pdf`);
-    generateReceipt(order, res);
+    generateReceipt(order, res, payments);
   } else {
     res.status(404);
     throw new Error('Order not found');

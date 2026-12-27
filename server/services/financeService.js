@@ -17,6 +17,7 @@ const { runInTransaction } = require('./transaction');
 const { recordAudit } = require('./auditService');
 const { moneyTime } = require('./numberService');
 const { HELD } = require('./riderService');
+const { paymentsInQueue, queueTotals } = require('./paymentQueueService');
 const { ORDER_QUEUES, TRANSFERS } = require('./paymentRules');
 const { httpError } = require('./httpError');
 const { round } = require('./money');
@@ -116,7 +117,7 @@ const LABELS = {
   transfers_unchecked: 'Transfers nobody has checked',
   rider_cash: 'Cash still with riders',
   no_drawer: 'Cash taken without a drawer',
-  refunds_due: 'Cancelled orders that still need a refund',
+  refunds_due: 'Payments of cancelled orders to give back',
   unfinished_orders: 'Orders not finished',
 };
 
@@ -130,6 +131,11 @@ const findChecks = async (day, { end }, figures, matches, actor) => {
     const rows = await Model.find(filter).select(field).lean();
     return [rows.length, sum(rows, (r) => r[field])];
   };
+  const waiting = async (queue) => {
+    const orders = await Order.find({ ...ORDER_QUEUES[queue], createdAt: { $lt: end } }).select('paymentMethod totalPrice refundedAmount').lean();
+    const { count, amount } = queueTotals(await paymentsInQueue(orders, queue));
+    return [count, amount];
+  };
   // An owner may be the only one who can approve, so they may leave it open.
   const strict = !isOwner(actor);
   add('open_shifts', await CashShift.countDocuments({ status: 'open', openedAt: { $lt: end } }), undefined, true);
@@ -137,13 +143,12 @@ const findChecks = async (day, { end }, figures, matches, actor) => {
   add('rider_differences', ...await total(RiderSettlement, { status: 'review', createdAt: { $lt: end } }, 'difference'), strict);
   add('account_differences', ...await total(AccountMatch, { status: 'review', day: { $lte: day } }, 'difference'), strict);
   add('accounts_unmatched', figures.accounts.filter((row) => moved(row) && !matches.some((m) => m.account === row.account && isCurrent(m, row))).length);
-  add('transfers_unchecked', ...await total(Order, { ...ORDER_QUEUES.pending, createdAt: { $lt: end } }, 'totalPrice'));
+  add('transfers_unchecked', ...await waiting('pending'));
   const held = await Payment.find({ ...HELD, paidAt: { $lt: end }, collectedBy: { $exists: true } }).populate('collectedBy', 'role').select('amount collectedBy').lean();
   const withRiders = held.filter((p) => p.collectedBy?.role !== 'admin');
   add('rider_cash', withRiders.length, sum(withRiders, (p) => p.amount));
   add('no_drawer', figures.cash.noDrawer > 0 ? 1 : 0, figures.cash.noDrawer);
-  const due = await Order.find({ ...ORDER_QUEUES.refund_due, createdAt: { $lt: end } }).select('totalPrice refundedAmount').lean();
-  add('refunds_due', due.length, sum(due, (o) => o.totalPrice - (o.refundedAmount || 0)));
+  add('refunds_due', ...await waiting('refund_due'));
   add('unfinished_orders', ...await total(Order, {
     status: { $nin: ['DELIVERED', 'CANCELLED', 'SCHEDULED'] }, isSubscriptionOrder: { $ne: true }, createdAt: { $lt: end },
   }, 'totalPrice'));

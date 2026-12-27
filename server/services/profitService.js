@@ -2,6 +2,7 @@
 // entered. Nothing is estimated: what is not known is reported as not known.
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
+const Payment = require('../models/Payment');
 const Product = require('../models/Product');
 const DishCost = require('../models/DishCost');
 const Subscription = require('../models/Subscription');
@@ -37,8 +38,9 @@ const cancelledUncooked = (order) => order.status === 'CANCELLED' && NOT_STARTED
 const dishFigures = async ({ paid, refunds }, range) => {
   // Money for a dish that was cancelled before cooking bought no food.
   const when = { ...(range?.start && { $gte: range.start }), ...(range?.end && { $lt: range.end }) };
-  const stopped = (await Order.find({ status: 'CANCELLED', isPaid: true, isSubscriptionOrder: { $ne: true }, cancelledAt: range ? when : { $exists: true } })
-    .select('orderItems status statusHistory paidAt createdAt cancelledAt').lean()).filter(cancelledUncooked);
+  const stopped = (await Order.find({ status: 'CANCELLED', $or: [{ isPaid: true }, { paidAmount: { $gt: 0 } }], isSubscriptionOrder: { $ne: true }, cancelledAt: range ? when : { $exists: true } })
+    .select('orderItems status statusHistory totalPrice paidAt createdAt cancelledAt').lean()).filter(cancelledUncooked);
+  const paymentsOfStopped = await Payment.find({ order: { $in: stopped.map((o) => o._id) }, live: true, paidAt: { $exists: true } }).select('order amount paidAt').lean();
   const ids = [...paid, ...refunds].map((m) => m.order);
   const orders = new Map((await Order.find({ _id: { $in: ids } }).select('orderItems totalPrice taxPrice').lean()).map((o) => [String(o._id), o]));
   const costs = await loadCosts();
@@ -55,21 +57,32 @@ const dishFigures = async ({ paid, refunds }, range) => {
     row.costedSales += sales;
     row.cost += unit * item.qty * cost;
   };
-  const paidAt = new Map(paid.map((p) => [String(p.order), p.at]));
-  for (const { order, at } of paid) for (const item of orders.get(String(order))?.orderItems || []) line(item, at, 1, { qty: 1, cost: 1 });
+  // Each payment of a split bill stands for its share of every dish on it.
+  const shareOf = (order, amount) => (order.totalPrice ? amount / order.totalPrice : 1);
+  for (const { order: id, amount, at } of paid) {
+    const order = orders.get(String(id));
+    const share = order && shareOf(order, amount);
+    for (const item of order?.orderItems || []) line(item, at, share, { qty: share, cost: share });
+  }
   for (const back of refunds) {
     const order = orders.get(String(back.order));
     const beforeTax = order ? order.totalPrice - (order.taxPrice || 0) : 0;
     if (!beforeTax) continue;
-    const soldAt = paidAt.get(String(back.order)) || back.paidAt;
-    for (const item of order.orderItems) line(item, soldAt, -(back.amount - back.tax) / beforeTax, {});
+    for (const item of order.orderItems) line(item, back.paidAt, -(back.amount - back.tax) / beforeTax, {});
   }
-  for (const order of stopped) for (const item of order.orderItems) line(item, order.paidAt || order.createdAt, 0, { qty: -1, cost: -1 });
+  for (const order of stopped) {
+    const payments = paymentsOfStopped.filter((p) => String(p.order) === String(order._id));
+    if (!payments.length) payments.push({ amount: order.totalPrice, paidAt: order.paidAt || order.createdAt });
+    for (const { amount, paidAt } of payments) {
+      const share = shareOf(order, amount);
+      for (const item of order.orderItems) line(item, paidAt, 0, { qty: -share, cost: -share });
+    }
+  }
 
   const list = [...rows.values()].map((row) => {
     const known = Math.abs(row.costedSales) > 0.004 || Math.abs(row.cost) > 0.004;
     return {
-      name: row.name, variantName: row.variantName, qty: row.qty, sales: round(row.sales), costedSales: round(row.costedSales),
+      name: row.name, variantName: row.variantName, qty: round(row.qty), sales: round(row.sales), costedSales: round(row.costedSales),
       cost: known ? round(row.cost) : null, margin: known ? round(row.costedSales - row.cost) : null,
     };
   }).sort((a, b) => b.sales - a.sales);

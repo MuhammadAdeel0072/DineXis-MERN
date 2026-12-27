@@ -12,6 +12,16 @@ if (!process.env.VERCEL) {
 // instead of opening a new one per request.
 let connectionPromise = null;
 
+// One payment per order was a rule of the database before bills could be split.
+// Mongoose adds the new index but never removes an old one.
+const allowSplitPayments = async (connection) => {
+    try {
+        await connection.collection('payments').dropIndex('order_1');
+    } catch (error) {
+        if (!['IndexNotFound', 'NamespaceNotFound'].includes(error.codeName)) console.error(`Old payment index not removed: ${error.message}`);
+    }
+};
+
 const connectDB = async () => {
     if (mongoose.connection.readyState === 1) {
         return mongoose.connection;
@@ -29,7 +39,8 @@ const connectDB = async () => {
         connectTimeoutMS: process.env.VERCEL ? 10000 : 30000,
         family: 4,
         maxPoolSize: process.env.VERCEL ? 5 : 10,
-    }).then((conn) => {
+    }).then(async (conn) => {
+        await allowSplitPayments(conn.connection);
         console.log(`MongoDB Connected: ${conn.connection.host}`);
         return conn.connection;
     }).catch((error) => {
@@ -41,3 +52,4 @@ const connectDB = async () => {
 };
 
 module.exports = connectDB;
+module.exports.allowSplitPayments = allowSplitPayments;

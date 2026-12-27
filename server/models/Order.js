@@ -90,8 +90,11 @@ const orderSchema = new mongoose.Schema({
     paidAt: { type: Date },
     // Kept in step with the Payment record by paymentRecordService. Missing on
     // orders from before payments were recorded.
-    paymentStatus: { type: String, enum: ['unpaid', 'pending', 'verified', 'rejected', 'partly_refunded', 'refunded'] },
+    paymentStatus: { type: String, enum: ['unpaid', 'pending', 'partly_paid', 'verified', 'rejected', 'partly_refunded', 'refunded'] },
     paymentNote: { type: String }, // why a transfer was rejected
+    // What came in so far. Less than the total while a part of a split bill is
+    // missing. Not on orders paid before bills could be split.
+    paidAmount: { type: Number },
     refundedAmount: { type: Number, default: 0 },
     status: {
         type: String,

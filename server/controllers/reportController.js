@@ -68,6 +68,7 @@ const getSalesReport = asyncHandler(async (req, res) => {
       totalPrice: o.totalPrice,
       paymentMethod: o.paymentMethod,
       isPaid: o.isPaid,
+      paidAmount: o.paidAmount,
       status: o.status,
       paymentStatus: o.paymentStatus,
       refundedAmount: o.refundedAmount || 0,

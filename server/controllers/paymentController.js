@@ -9,9 +9,10 @@ const { verifyTransfer, rejectTransfer, resubmitTransfer, switchToCash, refund }
 const { runInTransaction } = require('../services/transaction');
 const { recordAudit } = require('../services/auditService');
 const { httpError } = require('../services/httpError');
+const { paymentsInQueue } = require('../services/paymentQueueService');
 const { drawerForRefund } = require('../services/shiftService');
 const { readAmount } = require('../services/money');
-const { paymentKind, ORDER_QUEUES, TRANSFERS } = require('../services/paymentRules');
+const { ORDER_QUEUES, TRANSFERS } = require('../services/paymentRules');
 
 // @desc    Get payment configuration
 // @route   GET /api/payments/config
@@ -66,10 +67,7 @@ const listPayments = asyncHandler(async (req, res) => {
   if (queue) {
     const orders = await paged(Order.find(queue).sort({ createdAt: 1 }).populate('user', 'firstName lastName'));
     total = await Order.countDocuments(queue);
-    payments = orders.map((order) => ({
-      ...orderRow(order), method: paymentKind(order), reference: order.paymentReference, amount: order.totalPrice,
-      refundedAmount: order.refundedAmount || 0, status: status === 'pending' ? 'pending' : order.paymentStatus || 'verified',
-    }));
+    payments = (await paymentsInQueue(orders, status)).map(({ order, ...payment }) => ({ ...orderRow(order), ...payment }));
   } else {
     if (status && !['verified', 'rejected', 'refunded'].includes(status)) throw httpError(400, 'Unknown payment status');
     const filter = status ? { status } : { status: { $ne: 'pending' } };
@@ -87,6 +85,15 @@ const listPayments = asyncHandler(async (req, res) => {
   res.json({ payments, page, pages: Math.max(1, Math.ceil(total / limit)), total, counts });
 });
 
+// @desc    What came in for one order, to choose what to refund
+// @route   GET /api/payments/orders/:orderId
+const orderPayments = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.orderId)) throw httpError(404, 'Order not found');
+  const payments = await Payment.find({ order: req.params.orderId, live: true, paidAt: { $exists: true } })
+    .sort({ part: 1 }).select('method reference amount refundedAmount status').lean();
+  res.json({ payments });
+});
+
 const onOrder = (work) => asyncHandler(async (req, res) => {
   const input = work.read?.(req) || {};
   const { order } = await changeOrder(req.params.orderId, (loaded) => work.run(loaded, { actor: req.user, ...input }));
@@ -100,28 +107,43 @@ const readReason = (req) => {
   return reason;
 };
 
-// @route   POST /api/payments/orders/:orderId/verify
-const verifyPayment = onOrder({ run: verifyTransfer, read: (req) => ({ reference: cleanText(req.body.reference, 200) }) });
+// Which payment of a split bill is meant. Not needed when only one can be.
+const readPaymentId = ({ paymentId }) => {
+  if (paymentId === undefined) return undefined;
+  if (typeof paymentId !== 'string' || !mongoose.isValidObjectId(paymentId)) throw httpError(400, 'Unknown payment');
+  return paymentId;
+};
+
+// @route   POST /api/payments/orders/:orderId/verify {paymentId}
+const verifyPayment = onOrder({
+  run: verifyTransfer, read: (req) => ({ reference: cleanText(req.body.reference, 200), paymentId: readPaymentId(req.body) }),
+});
 // @route   POST /api/payments/orders/:orderId/reject
-const rejectPayment = onOrder({ run: rejectTransfer, read: (req) => ({ reason: readReason(req) }) });
+const rejectPayment = onOrder({ run: rejectTransfer, read: (req) => ({ reason: readReason(req), paymentId: readPaymentId(req.body) }) });
 // @route   POST /api/payments/orders/:orderId/switch-to-cash
-const changeToCash = onOrder({ run: switchToCash });
-// @route   POST /api/payments/orders/:orderId/refund
+const changeToCash = onOrder({ run: switchToCash, read: (req) => ({ paymentId: readPaymentId(req.body) }) });
+const readRefund = (part) => {
+  if (!part || typeof part !== 'object') throw httpError(400, 'Enter what to refund');
+  const { method, shiftId, account } = part;
+  const amount = readAmount(part.amount, 'Enter the amount to refund');
+  if (shiftId !== undefined && !mongoose.isValidObjectId(shiftId)) throw httpError(400, 'Unknown cash shift');
+  if (!['cash', 'transfer'].includes(method)) throw httpError(400, 'Refund by cash or transfer');
+  if (method === 'transfer' && account !== undefined && !TRANSFERS.includes(account)) throw httpError(400, 'Choose EasyPaisa, JazzCash or Bank');
+  return { amount, method, shiftId, account, reference: cleanText(part.reference, 200), paymentId: readPaymentId(part) };
+};
+// @desc    Give money back: one payment, or `parts` for several of a split bill
+// @route   POST /api/payments/orders/:orderId/refund {reason, requestId, paymentId, amount, method, ... | parts}
 const refundPayment = onOrder({
   // Cash comes out of an open drawer: the one named, or the person's own.
-  run: (order, { shiftId, ...input }) => refund(order, {
-    ...input, drawer: input.method === 'cash' ? () => drawerForRefund(input.actor, shiftId) : undefined,
+  run: (order, { parts, ...input }) => refund(order, {
+    ...input,
+    parts: parts.map(({ shiftId, ...part }) => ({ ...part, drawer: part.method === 'cash' ? () => drawerForRefund(input.actor, shiftId) : undefined })),
   }),
   read: (req) => {
-    const { method, shiftId, account } = req.body;
-    const amount = readAmount(req.body.amount, 'Enter the amount to refund');
-    if (shiftId !== undefined && !mongoose.isValidObjectId(shiftId)) throw httpError(400, 'Unknown cash shift');
-    if (!['cash', 'transfer'].includes(method)) throw httpError(400, 'Refund by cash or transfer');
-    if (method === 'transfer' && account !== undefined && !TRANSFERS.includes(account)) throw httpError(400, 'Choose EasyPaisa, JazzCash or Bank');
+    const { parts } = req.body;
+    if (parts !== undefined && (!Array.isArray(parts) || !parts.length || parts.length > 20)) throw httpError(400, 'Enter what to refund');
     const requestId = cleanText(req.body.requestId, 100);
-    return {
-      amount, method, shiftId, account, reason: readReason(req), reference: cleanText(req.body.reference, 200), requestKey: requestId ? `${req.user._id}:${requestId}` : undefined,
-    };
+    return { parts: (parts || [req.body]).map(readRefund), reason: readReason(req), requestKey: requestId ? `${req.user._id}:${requestId}` : undefined };
   },
 });
 // @desc    A customer sends the reference of their transfer (again)
@@ -139,5 +161,5 @@ const submitReference = onOrder({
 });
 
 module.exports = {
-  getPaymentConfig, updatePaymentConfig, listPayments, verifyPayment, rejectPayment, changeToCash, refundPayment, submitReference,
+  getPaymentConfig, updatePaymentConfig, listPayments, orderPayments, verifyPayment, rejectPayment, changeToCash, refundPayment, submitReference,
 };
