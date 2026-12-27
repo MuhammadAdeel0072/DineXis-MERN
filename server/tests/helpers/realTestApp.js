@@ -21,7 +21,7 @@ let data; try { data = JSON.parse(text); } catch { data = text; }
   return { status: res.status, body: data };
 };
 const login = (email, password) => request('POST', '/api/auth/login', { body: { email, password } });
-const latestCode = (email) => outbox.filter((m) => m.to === email).at(-1)?.code;
+const latestCode = (email) => outbox.filter((m) => m.to === email && m.code).at(-1)?.code;
 
 const fs = require('node:fs');
 const src = fs.readFileSync(path.join(__dirname, '../../server.js'), 'utf8');

@@ -3,20 +3,22 @@ const Order = require('../models/Order');
 const Product = require('../models/Product');
 const Cart = require('../models/Cart');
 const Payment = require('../models/Payment');
+const Review = require('../models/Review');
 const { generateReceipt } = require('../services/pdfService');
 const { calculateETA } = require('../services/ETAService');
 const { awardPoints } = require('../services/LoyaltyService');
 const { priceOrderItems, computeOrderTotals } = require('../services/pricingService');
 const { getSettings } = require('../services/settingsService');
+const { checkDelivery } = require('../services/zoneService');
 const { readPaymentMethod, isCash, paymentKind } = require('../services/paymentRules');
 const { priceOptions } = require('../services/menuRules');
 const { assertMethodAvailable } = require('../services/paymentConfigService');
 const { drawerFor } = require('../services/shiftService');
 const { openTransfer, verifyTransfer, recordCash } = require('../services/paymentRecordService');
 const {
-  createOrder, transitionOrder, changeOrder, announceNewOrder, announceUpdate, sameId, cleanText,
+  createOrder, findRepeated, forCustomer, transitionOrder, changeOrder, announceNewOrder, announceUpdate, sameId, cleanText,
 } = require('../services/orderService');
-const { normalizeStatus, nextStatuses, canReassign, isDelivery } = require('../services/orderRules');
+const { normalizeStatus, nextStatuses, canReassign, isDelivery, RIDER_STATUSES } = require('../services/orderRules');
 const { httpError } = require('../services/httpError');
 const { addressForRider } = require('../services/riderService');
 const asyncHandler = require('express-async-handler');
@@ -38,7 +40,7 @@ const readOrderType = (value, settings) => {
   return 'pickup';
 };
 
-const readAddress = (address, user, delivery) => {
+const readAddress = (address, user, delivery, area) => {
   const from = address && typeof address === 'object' ? address : {};
   const phoneNumber = cleanText(from.phoneNumber, 30);
   const street = cleanText(from.address, 500);
@@ -51,38 +53,68 @@ const readAddress = (address, user, delivery) => {
     phoneNumber,
     address: street,
     streetAddress: cleanText(from.streetAddress, 500) || street,
-    city: cleanText(from.city, 100) || 'isb',
-    area: cleanText(from.area, 100) || 'isb',
-    postalCode: cleanText(from.postalCode, 20) || '44000',
+    city: cleanText(from.city, 100),
+    area,
+    postalCode: cleanText(from.postalCode, 20),
     landmark: cleanText(from.landmark, 200),
   };
 };
+
+// What a basket costs, from our own menu, taxes and delivery zones. `problem`
+// is why it cannot be ordered like this yet.
+const priceBasket = async ({ orderItems, orderType: type, paymentMethod: method, area }) => {
+  validateItems(orderItems);
+  const settings = await getSettings();
+  const orderType = readOrderType(type, settings);
+  const paymentMethod = readPaymentMethod(method);
+  const { items, itemsPrice } = await priceOrderItems(orderItems);
+  const delivery = orderType === 'delivery';
+  const place = delivery ? await checkDelivery(area, itemsPrice, settings) : { settings };
+  const totals = computeOrderTotals(itemsPrice, place.settings || settings, delivery, paymentKind({ paymentMethod }));
+  return { items, totals, place, orderType, delivery, paymentMethod };
+};
+
+// @desc    What this basket costs now. The order is charged the same way.
+// @route   POST /api/orders/quote {orderItems, orderType, area, paymentMethod}
+// @access  Private
+const quoteOrder = asyncHandler(async (req, res) => {
+  const { items, totals, place } = await priceBasket(req.body);
+  const known = Boolean(place.settings); // without an area there is no delivery fee yet
+  res.json({
+    items, itemsPrice: totals.itemsPrice, taxPrice: totals.taxPrice,
+    shippingPrice: known ? totals.shippingPrice : null, totalPrice: known ? totals.totalPrice : null, problem: place.problem,
+  });
+});
 
 // @desc    Create new order
 // @route   POST /api/orders
 // @access  Private
 const addOrderItems = asyncHandler(async (req, res) => {
-  const { orderItems, shippingAddress, paymentReference, specialInstructions, requestId } = req.body;
-  validateItems(orderItems);
-  const settings = await getSettings();
-  const orderType = readOrderType(req.body.orderType, settings);
-  const delivery = orderType === 'delivery';
-  const paymentMethod = readPaymentMethod(req.body.paymentMethod);
-  await assertMethodAvailable(paymentMethod);
+  const { orderItems, shippingAddress, paymentReference, specialInstructions, requestId, expectedTotal } = req.body;
+  // A retry after a lost reply gets its order, even if a dish has sold out since.
+  const placed = await findRepeated(req.user, requestId);
+  if (placed) return res.json(forCustomer(placed));
 
   // Prices and totals are recomputed server-side from Product/Deal records
   // (see pricingService). Client-sent item prices, totals and isPaid are
   // ignored: a stale or tampered cart is charged the current menu price shown
   // in the response. paymentReference is kept so a transfer can be verified.
-  const { items, itemsPrice } = await priceOrderItems(orderItems);
-  const totals = computeOrderTotals(itemsPrice, settings, delivery, paymentKind({ paymentMethod }));
+  const { items, totals, place, orderType, delivery, paymentMethod } = await priceBasket({ ...req.body, orderItems, area: shippingAddress?.area });
+  await assertMethodAvailable(paymentMethod);
+  if (place.problem) throw httpError(400, place.problem);
+  // Nobody pays more, or less, than the total they agreed to.
+  if (expectedTotal !== undefined && expectedTotal !== null) {
+    if (typeof expectedTotal !== 'number') throw httpError(400, 'expectedTotal must be a number');
+    if (expectedTotal !== totals.totalPrice) throw httpError(409, `Prices have changed: your order now comes to Rs. ${totals.totalPrice}. Please check it and confirm again.`);
+  }
 
   const { order, created } = await createOrder({
     orderItems: items,
     user: req.user._id,
     orderType,
     specialInstructions: cleanText(specialInstructions, 500),
-    shippingAddress: readAddress(shippingAddress, req.user, delivery),
+    shippingAddress: readAddress(shippingAddress, req.user, delivery, place.area),
+    ...(place.zone && { deliveryZone: place.zone._id, deliveryZoneName: place.zone.name }),
     paymentMethod,
     paymentStatus: 'unpaid',
     ...totals,
@@ -94,8 +126,8 @@ const addOrderItems = asyncHandler(async (req, res) => {
     within: (draft) => (paymentMethod === 'cod' ? undefined : openTransfer(draft, cleanText(paymentReference, 200))),
   });
 
-  res.status(created ? 201 : 200).json(order);
-  if (!created) return;
+  res.status(created ? 201 : 200).json(forCustomer(order));
+  if (!created) return undefined;
 
   calculateETA(order._id).catch((err) => console.error('ETA Calculation Failure:', err));
   try {
@@ -105,6 +137,7 @@ const addOrderItems = asyncHandler(async (req, res) => {
   } catch (error) {
     console.warn('After-order step failed (non-critical):', error.message);
   }
+  return undefined;
 });
 
 // @desc    Get order receipt PDF
@@ -137,18 +170,32 @@ const getOrderById = asyncHandler(async (req, res) => {
   const ownerId = order?.user?._id?.toString();
   const isAssignedRider = isOnDutyAs(req, 'rider', 'admin') && order?.rider?._id?.toString() === req.user._id.toString();
   if (order && (ownerId === req.user._id.toString() || isOnDutyAs(req, 'admin', 'chef') || mayDo(req, 'orders.view') || isAssignedRider)) {
+    const isTheirs = ownerId === req.user._id.toString();
+    const isStaff = isAssignedRider || isOnDutyAs(req, 'admin', 'chef') || mayDo(req, 'orders.view');
+    // A customer may call the rider while they are bringing the order.
+    const showPhone = isStaff || [...RIDER_STATUSES, 'OUT_FOR_DELIVERY'].includes(order.status);
+    const review = isTheirs ? await Review.findOne({ order: order._id, user: req.user._id }).select('rating comment reply repliedAt createdAt').lean() : null;
     // Return a clean structure for the tracking system
     res.json({
+      timeline: (order.statusHistory || []).map(({ status, timestamp }) => ({ status, at: timestamp })),
+      canCancel: isTheirs && order.status === 'PENDING',
+      canReview: isTheirs && order.status === 'DELIVERED' && !review && !order.reviewedAt,
+      review: review ? { rating: review.rating, comment: review.comment, reply: review.reply, repliedAt: review.repliedAt, createdAt: review.createdAt } : null,
+      itemsPrice: order.itemsPrice,
+      taxPrice: order.taxPrice,
+      shippingPrice: order.shippingPrice,
+      deliveryZoneName: order.deliveryZoneName,
+      estimatedFrom: order.estimatedFrom,
       orderId: order._id,
       orderNumber: order.orderNumber,
       status: order.status,
       estimatedDeliveryTime: order.estimatedDeliveryTime,
       rider: order.rider ? {
-        name: `${order.rider.firstName} ${order.rider.lastName}`,
-        phone: order.rider.phoneNumber
+        name: `${order.rider.firstName || ''} ${order.rider.lastName || ''}`.trim(),
+        phone: showPhone ? order.rider.phoneNumber : undefined
       } : null,
       shippingAddress: isAssignedRider ? addressForRider(order) : order.shippingAddress,
-      orderItems: order.orderItems,
+      orderItems: isStaff ? order.orderItems : forCustomer(order).orderItems,
       totalPrice: order.totalPrice,
       isPaid: order.isPaid,
       paymentMethod: order.paymentMethod,
@@ -251,16 +298,26 @@ const cancelOrder = asyncHandler(async (req, res) => {
       return undefined;
     },
   });
-  res.json(order);
+  res.json(staff ? order : forCustomer(order));
 });
 
-// @desc    Get logged in user orders
+const FINISHED = ['DELIVERED', 'CANCELLED'];
+
+// @desc    My orders, newest first: all, or in pages when ?page or ?limit is
+//          sent. ?state=active or finished chooses some of them.
 // @route   GET /api/orders/myorders
 // @access  Private
 const getMyOrders = asyncHandler(async (req, res) => {
-  console.log('Order Route Hit (MyOrders)');
-  const orders = await Order.find({ user: req.user._id }).select('-deliveryFailures').sort({ createdAt: -1 }).lean();
-  res.json({ orders });
+  const { state, page: pageNumber, limit: most } = req.query;
+  const filter = { user: req.user._id };
+  if (state === 'active') filter.status = { $nin: FINISHED };
+  if (state === 'finished') filter.status = { $in: FINISHED };
+  const list = Order.find(filter).sort({ createdAt: -1, _id: -1 });
+  if (pageNumber === undefined && most === undefined) return res.json({ orders: (await list.lean()).map(forCustomer) });
+  const page = Math.max(1, parseInt(pageNumber, 10) || 1);
+  const limit = Math.min(200, Math.max(1, parseInt(most, 10) || 10));
+  const [orders, total] = await Promise.all([list.skip((page - 1) * limit).limit(limit).lean(), Order.countDocuments(filter)]);
+  return res.json({ orders: orders.map(forCustomer), page, pages: Math.max(1, Math.ceil(total / limit)), total });
 });
 
 // Names for groups of statuses, as the order screen's tabs use them.
@@ -418,7 +475,7 @@ const getUserOrderHistory = asyncHandler(async (req, res) => {
     }
   }
 
-  res.json({ orders });
+  res.json({ orders: orders.map(forCustomer) });
 });
 
 // @desc    Reorder items from a previous order
@@ -509,6 +566,7 @@ const reorderItems = asyncHandler(async (req, res) => {
 module.exports = {
   validateItems,
   addOrderItems,
+  quoteOrder,
   getOrderById,
   updateOrderToPaid,
   updateOrderStatus,

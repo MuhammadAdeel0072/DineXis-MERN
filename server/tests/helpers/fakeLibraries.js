@@ -279,6 +279,7 @@ const services = {
   LoyaltyService: { awardPoints: async () => {} },
   RecommendationService: {},
   pdfService: {},
+  notificationService: { noteStatus: async () => {}, notePayment: async () => {}, noteReply: async () => {}, sendNotices: async () => {} },
   reportService: {},
   cacheService: { get() {}, set() {}, del() {} },
 };
@@ -287,7 +288,7 @@ const install = () => {
   const load = Module._load;
   Module._load = function (request, ...rest) {
     if (libraries[request]) return libraries[request];
-    const service = /services\/(\w+)$/.exec(request);
+    const service = /(?:services\/|^\.\/(?=notificationService))(\w+)$/.exec(request);
     if (service && services[service[1]]) return services[service[1]];
     if (!request.startsWith('.') && !request.startsWith('/') && !/^[A-Za-z]:/.test(request)
         && !Module.isBuiltin(request)) {

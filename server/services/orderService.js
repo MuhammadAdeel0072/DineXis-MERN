@@ -8,6 +8,7 @@ const { recordAudit } = require('./auditService');
 const { httpError } = require('./httpError');
 const { assertPaidBefore } = require('./paymentRules');
 const { takeStock, releaseStock, announceStock } = require('./inventoryService');
+const { noteStatus, sendNotices } = require('./notificationService');
 const { isDelivery, canMove, canReassign, statusText, NOT_STARTED } = require('./orderRules');
 
 const sameId = (a, b) => Boolean(a && b) && String(a) === String(b);
@@ -36,9 +37,16 @@ const withOrderNumber = async (work) => {
   }
 };
 
+const requestKeyOf = (actor, requestId) => (cleanText(requestId, 100) ? `${actor._id}:${cleanText(requestId, 100)}` : undefined);
+/** The order this request already made, if it did. */
+const findRepeated = (actor, requestId) => {
+  const requestKey = requestKeyOf(actor, requestId);
+  return requestKey ? Order.findOne({ requestKey }) : null;
+};
+
 const createOrder = async (fields, { actor, requestId, within } = {}) => {
-  const requestKey = cleanText(requestId, 100) ? `${actor._id}:${cleanText(requestId, 100)}` : undefined;
-  const existing = () => (requestKey ? Order.findOne({ requestKey }) : null);
+  const requestKey = requestKeyOf(actor, requestId);
+  const existing = () => findRepeated(actor, requestId);
 
   const first = await existing();
   if (first) return { order: first, created: false };
@@ -58,9 +66,11 @@ const createOrder = async (fields, { actor, requestId, within } = {}) => {
         await takeStock(draft, { actor, batch: 'round-1' });
         await within?.(draft);
         if (draft.isModified()) await draft.save();
+        await noteStatus(draft, draft.status);
         return draft;
       });
       announceStock(productsOf(order));
+      await afterwards(sendNotices(order));
       return { order, created: true };
     } catch (error) {
       // The same checkout arrived twice at once and the other one was first.
@@ -138,6 +148,7 @@ const moveOrder = async (order, to, { actor, reason, oneItem, reassign } = {}) =
     status: to, timestamp: now, by: actor?._id, role: actor?.role, ...(reason && { reason }),
   });
   await ON_ENTER[to]?.(order, now, { actor, reason, oneItem, from });
+  await noteStatus(order, to);
 };
 
 /**
@@ -187,7 +198,7 @@ const transitionOrder = async (orderId, to, { actor, reason, guard, prepare, via
     return { changed: true };
   });
   if (changed) {
-    announceStatus(order);
+    await announceStatus(order);
     if (['CANCELLED', 'RECEIVED'].includes(to)) announceStock(productsOf(order));
   }
   return { order, changed };
@@ -205,19 +216,29 @@ const STATUS_EVENTS = {
   DELIVERED: 'orderDelivered',
 };
 
-// A rider's notes about a failed delivery are for staff.
+// What staff write about an order, and who did what, stays with the staff.
+const STAFF_ONLY = ['deliveryFailures', 'chefFeedback', 'requestKey', 'chef', 'rider', 'cancelledBy', 'routeGroupId', 'sequenceNumber', 'deliveryClusterId', 'rounds', 'mergedInto', 'codCollected', 'stockOnItems', 'riderLocation', '__v'];
 const forCustomer = (order) => {
-  const { deliveryFailures, ...rest } = typeof order.toObject === 'function' ? order.toObject() : order;
+  const rest = { ...(typeof order.toObject === 'function' ? order.toObject() : order) };
+  for (const key of STAFF_ONLY) delete rest[key];
+  if (['DELIVERED', 'CANCELLED'].includes(rest.status)) delete rest.riderPhone;
+  rest.statusHistory = rest.statusHistory?.map(({ status, timestamp }) => ({ status, timestamp }));
+  rest.orderItems = rest.orderItems?.map(({ ingredientUse, stockTaken, ...item }) => item);
   return rest;
 };
+
+// A serverless host stops when the reply is out, so there we wait for the
+// emails. Elsewhere they are sent while the reply is on its way.
+const afterwards = (sending) => (process.env.VERCEL ? sending : undefined);
 
 /** Tell every screen that shows this order. Call after the change is saved. */
 const announceUpdate = (order) => {
   emitEvent(null, 'orderUpdate', order);
   if (order.user) emitEvent(String(order.user._id || order.user), 'orderUpdate', forCustomer(order));
+  return afterwards(sendNotices(order));
 };
 const announceStatus = (order) => {
-  announceUpdate(order);
+  const sending = announceUpdate(order);
   const event = STATUS_EVENTS[order.status];
   if (event && (isDelivery(order) || order.status === 'DELIVERED')) emitEvent(null, event, order);
   if (order.user) {
@@ -232,8 +253,9 @@ const announceStatus = (order) => {
   }
   // Sent to every visitor, so it says only that something changed.
   emitEvent(null, 'adminAction', { type: 'orderStatusUpdated' });
+  return sending;
 };
 
 module.exports = {
-  createOrder, withOrderNumber, fitStatusToItems, changeOrder, moveOrder, transitionOrder, announceNewOrder, announceUpdate, announceStatus, sameId, cleanText,
+  createOrder, findRepeated, forCustomer, withOrderNumber, fitStatusToItems, changeOrder, moveOrder, transitionOrder, announceNewOrder, announceUpdate, announceStatus, sameId, cleanText,
 };

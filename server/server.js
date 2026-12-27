@@ -10,6 +10,7 @@ const path = require('path');
 const connectDB = require('./config/db');
 const { init, getIO } = require('./services/socketService');
 const { initSubscriptionScheduler, runSubscriptionJobs } = require('./services/SubscriptionService');
+const { sendEmails } = require('./services/notificationService');
 const mongoose = require('mongoose');
 const { errorHandler } = require('./middleware/errorHandler');
 
@@ -29,6 +30,10 @@ const IS_SERVERLESS = Boolean(process.env.VERCEL);
 if (!IS_SERVERLESS) {
   init(server);
   initSubscriptionScheduler();
+  // Emails that could not be sent at once, for example while the mail server was down.
+  if (process.env.NODE_ENV !== 'test') {
+    setInterval(() => { if (mongoose.connection.readyState === 1) sendEmails().catch((error) => console.error('Waiting emails failed:', error.message)); }, 60 * 1000).unref();
+  }
 }
 app.set('trust proxy', 1);
 
@@ -112,6 +117,8 @@ const purchaseRoutes = require('./routes/purchaseRoutes');
 const financeRoutes = require('./routes/financeRoutes');
 const tableRoutes = require('./routes/tableRoutes');
 const menuRoutes = require('./routes/menuRoutes');
+const zoneRoutes = require('./routes/zoneRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
 
 // Diagnostic: Verify all routes are correctly loaded
 console.log('--- Initializing Dynamic Route Protocols ---');
@@ -173,6 +180,8 @@ app.use('/api/purchases', purchaseRoutes);
 app.use('/api/finance', financeRoutes);
 app.use('/api/tables', tableRoutes);
 app.use('/api/menus', menuRoutes);
+app.use('/api/zones', zoneRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // ======================
 // 🏠 ROOT ROUTE
@@ -197,6 +206,7 @@ app.get('/api/cron/subscriptions', async (req, res) => {
   try {
     await connectDB();
     await runSubscriptionJobs();
+    await sendEmails();
     return res.json({ ok: true });
   } catch (error) {
     console.error('Subscription cron failed:', error.message);

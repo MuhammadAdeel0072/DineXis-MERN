@@ -13,7 +13,8 @@ const {
   resetPassword,
   changePassword,
   verifyStaffOTP,
-  setupStaffPassword
+  setupStaffPassword,
+  getAddresses, createAddress, updateAddress, deleteAddress
 } = require('../controllers/authController');
 const { protect } = require('../middleware/authMiddleware');
 const { otpSendLimiter, otpVerifyLimiter, loginLimiter } = require('../middleware/otpMiddleware');
@@ -38,6 +39,8 @@ router.use(protect);
 
 router.get('/profile', getUserProfile);
 router.put('/profile', updateUserProfile);
+router.route('/addresses').get(getAddresses).post(createAddress);
+router.route('/addresses/:id').put(updateAddress).delete(deleteAddress);
 
 router.get('/loyalty', getLoyaltyStatus);
 router.post('/change-password', changePassword);

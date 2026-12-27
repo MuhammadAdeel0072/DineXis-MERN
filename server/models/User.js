@@ -35,13 +35,17 @@ const userSchema = new mongoose.Schema({
     },
     addresses: [
         {
+            label: String, // "Home"
             street: String,
+            area: String,
+            landmark: String,
             city: String,
             state: String,
             zipCode: String,
             isDefault: { type: Boolean, default: false }
         }
     ],
+    emailUpdates: { type: Boolean, default: true }, // emails about their orders
     favorites: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }],
     walletBalance: { type: Number, default: 0 },
     loyaltyPoints: { type: Number, default: 0 },

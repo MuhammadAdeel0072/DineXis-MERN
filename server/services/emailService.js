@@ -138,4 +138,27 @@ const sendClosingEmail = async (email, closing) => {
   }
 };
 
-module.exports = { sendOTPEmail, sendClosingEmail };
+const cell = (text, right) => `<td style="padding:4px ${right ? 0 : 16}px 4px 0;${right ? 'text-align:right;white-space:nowrap' : ''}">${escapeHtml(text)}</td>`;
+/** News about an order. A new order also lists what was ordered. */
+const sendNoticeEmail = async (email, { kind, title, body, order }) => {
+  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) return false;
+  const line = (label, amount) => `<tr>${cell(label)}${cell(`Rs. ${amount}`, true)}</tr>`;
+  const details = kind === 'placed' && order ? `<table style="width:100%;border-collapse:collapse;margin:16px 0">
+    ${order.orderItems.map((item) => line(`${item.qty} x ${[item.name, item.variantName, ...item.selectedOptions.map((o) => o.optionName)].filter(Boolean).join(', ')}`, item.price * item.qty)).join('')}
+    ${line('Tax', order.taxPrice)}${line('Delivery', order.shippingPrice)}
+    <tr style="font-weight:bold;border-top:1px solid #ccc">${cell('Total')}${cell(`Rs. ${order.totalPrice}`, true)}</tr></table>` : '';
+  try {
+    await createTransporter().sendMail({
+      from: `"DineXis" <${process.env.EMAIL_FROM || process.env.EMAIL_USER}>`,
+      to: email,
+      subject: title,
+      html: `<div style="font-family:Arial,sans-serif;color:#222;max-width:480px"><h2 style="margin:0 0 8px">${escapeHtml(title)}</h2><p>${escapeHtml(body)}</p>${details}<p style="color:#777;font-size:12px">You can switch these emails off in the app, under Profile, Notifications.</p></div>`,
+    });
+    return true;
+  } catch (error) {
+    console.error('Order email failed:', error.message);
+    return false;
+  }
+};
+
+module.exports = { sendOTPEmail, sendClosingEmail, sendNoticeEmail };

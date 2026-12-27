@@ -69,8 +69,9 @@ const orderSchema = new mongoose.Schema({
     estimatedPrepTime: { type: Number, default: 20 }, // in minutes
     actualStartTime: { type: Date },
     deliveryStartTime: { type: Date },
+    // How long recent orders took: from the quicker ones to the slower ones.
+    estimatedFrom: { type: Date },
     estimatedDeliveryTime: { type: Date },
-    etaMinutes: { type: Number },
     prepTime: { type: Number }, // Actual prep time in minutes
     shippingAddress: {
         fullName: { type: String },
@@ -85,6 +86,10 @@ const orderSchema = new mongoose.Schema({
         lat: { type: Number },
         lng: { type: Number },
     },
+    // The zone and its name when it was ordered. None on orders at the one fee.
+    deliveryZone: { type: mongoose.Schema.Types.ObjectId, ref: 'DeliveryZone' },
+    deliveryZoneName: { type: String },
+    reviewedAt: { type: Date },
     paymentMethod: { type: String, required: true },
     paymentReference: { type: String },
     paymentScreenshot: { type: String }, // URL to screenshot

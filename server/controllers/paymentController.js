@@ -4,7 +4,7 @@ const PaymentConfig = require('../models/PaymentConfig');
 const Payment = require('../models/Payment');
 const Order = require('../models/Order');
 const { getAccounts, FIELDS } = require('../services/paymentConfigService');
-const { changeOrder, announceUpdate, sameId, cleanText } = require('../services/orderService');
+const { changeOrder, announceUpdate, forCustomer, sameId, cleanText } = require('../services/orderService');
 const { verifyTransfer, rejectTransfer, resubmitTransfer, switchToCash, refund } = require('../services/paymentRecordService');
 const { runInTransaction } = require('../services/transaction');
 const { recordAudit } = require('../services/auditService');
@@ -94,11 +94,11 @@ const orderPayments = asyncHandler(async (req, res) => {
   res.json({ payments });
 });
 
-const onOrder = (work) => asyncHandler(async (req, res) => {
+const onOrder = (work, view = (order) => order) => asyncHandler(async (req, res) => {
   const input = work.read?.(req) || {};
   const { order } = await changeOrder(req.params.orderId, (loaded) => work.run(loaded, { actor: req.user, ...input }));
-  announceUpdate(order);
-  res.json(order);
+  await announceUpdate(order);
+  res.json(view(order));
 });
 
 const readReason = (req) => {
@@ -158,7 +158,7 @@ const submitReference = onOrder({
     if (reference.length < 4) throw httpError(400, 'Enter the reference from your payment app');
     return { reference };
   },
-});
+}, forCustomer);
 
 module.exports = {
   getPaymentConfig, updatePaymentConfig, listPayments, orderPayments, verifyPayment, rejectPayment, changeToCash, refundPayment, submitReference,

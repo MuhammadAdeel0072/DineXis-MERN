@@ -10,13 +10,14 @@ const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const OTP = require('../models/OTP');
 const Cart = require('../models/Cart');
-const Order = require('../models/Order');
 const LoyaltyTransaction = require('../models/Loyalty');
 const Staff = require('../models/Staff');
 const {
   changeStaffAccess, loginRoleFor, resolveAccess, revokeTokens, hasAnotherAdmin,
 } = require('../services/accountAccess');
 const { sendOTPEmail } = require('../services/emailService');
+const { readProfile, addAddress, changeAddress, removeAddress } = require('../services/profileService');
+const { forgetCustomer } = require('../services/forgetService');
 const { runInTransaction } = require('../services/transaction');
 
 // Generate JWT
@@ -374,14 +375,8 @@ const updateUserProfile = asyncHandler(async (req, res, next) => {
     throw new Error('User not found');
   }
 
-  const { firstName, lastName, phone, addresses, avatar, password, currentPassword, favorites } = req.body;
-  if (firstName !== undefined) user.firstName = firstName;
-  if (lastName !== undefined) user.lastName = lastName;
-  if (avatar !== undefined) user.avatar = avatar;
-  if (phone !== undefined) user.phone = phone;
-
-  if (addresses !== undefined) user.addresses = addresses;
-  if (favorites !== undefined) user.favorites = favorites;
+  const { password, currentPassword } = req.body;
+  Object.assign(user, readProfile(req.body));
 
   if (password) {
     if (!isNonEmptyString(password) || password.length < 6) {
@@ -409,6 +404,8 @@ const updateUserProfile = asyncHandler(async (req, res, next) => {
     lastName: updated.lastName,
     email: updated.email,
     phone: updated.phone,
+    phoneNumber: updated.phoneNumber,
+    emailUpdates: updated.emailUpdates,
     role: updated.role,
     avatar: updated.avatar,
     addresses: updated.addresses,
@@ -417,6 +414,22 @@ const updateUserProfile = asyncHandler(async (req, res, next) => {
     loyaltyTier: updated.loyaltyTier,
     token: generateToken(updated),
   });
+});
+
+// @desc    My delivery addresses. Every change answers with the whole list.
+// @route   GET, POST /api/auth/addresses and PUT, DELETE /api/auth/addresses/:id
+const getAddresses = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user._id).select('addresses').lean();
+  res.json({ addresses: user.addresses || [] });
+});
+const createAddress = asyncHandler(async (req, res) => {
+  res.status(201).json({ addresses: await addAddress(req.user._id, req.body) });
+});
+const updateAddress = asyncHandler(async (req, res) => {
+  res.json({ addresses: await changeAddress(req.user._id, req.params.id, req.body) });
+});
+const deleteAddress = asyncHandler(async (req, res) => {
+  res.json({ addresses: await removeAddress(req.user._id, req.params.id) });
 });
 
 // --- CART FEATURES ---
@@ -478,11 +491,7 @@ const deleteUserAccount = asyncHandler(async (req, res, next) => {
   const deleteData = async () => {
     await Cart.findOneAndDelete({ user: userId });
     await LoyaltyTransaction.deleteMany({ user: userId });
-
-    if (process.env.NODE_ENV === 'development') {
-      await Order.deleteMany({ user: userId });
-    }
-
+    await forgetCustomer(userId);
     await User.findByIdAndDelete(userId);
   };
 
@@ -495,12 +504,12 @@ const deleteUserAccount = asyncHandler(async (req, res, next) => {
         await deleteData();
       }, req.user);
     } else {
-      await deleteData();
+      await runInTransaction(deleteData);
     }
 
     res.status(200).json({
       success: true,
-      message: 'Account and all associated data successfully deleted'
+      message: 'Your account was deleted. Past orders are kept for the restaurant\'s accounts, without your name, phone number or address.'
     });
   } catch (error) {
     if (error.status) throw error;
@@ -757,6 +766,7 @@ const setupStaffPassword = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+  getAddresses, createAddress, updateAddress, deleteAddress,
   sendOTP,
   verifyOTP,
   registerUser,

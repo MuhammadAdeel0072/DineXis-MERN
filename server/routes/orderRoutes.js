@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const {
   addOrderItems,
+  quoteOrder,
   getOrderById,
   updateOrderToPaid,
   updateOrderStatus,
@@ -21,6 +22,8 @@ const { isChef } = require('../middleware/chefMiddleware');
 router.route('/')
   .post(protect, addOrderItems)
   .get(protect, adminOr('orders.view'), getOrders);
+
+router.post('/quote', protect, quoteOrder);
 
 // Reorder routes (MUST be before /:id catch-all)
 router.route('/user-history')

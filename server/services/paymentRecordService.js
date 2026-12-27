@@ -10,6 +10,7 @@ const { round } = require('./money');
 const { leftToPay, shareParts } = require('./billRules');
 const { isCash, paymentKind, referenceKey, TRANSFERS, SPLIT } = require('./paymentRules');
 const { refundTax } = require('./salesService');
+const { notePayment } = require('./notificationService');
 
 const name = (order) => `#${order.orderNumber}`;
 const livePayments = (order) => Payment.find({ order: order._id, live: true }).sort({ part: 1 });
@@ -135,6 +136,7 @@ const verifyTransfer = async (order, { actor, reference, paymentId }) => {
   await recordAudit(actor, 'payment.verified', `Verified ${order.paymentMethod === SPLIT ? payment.method : order.paymentMethod} payment of Rs ${payment.amount} for order ${name(order)}`, {
     entity: 'order', entityId: order._id, details: { reference: payment.reference },
   });
+  await notePayment(order, 'received');
 };
 
 const closeUnpaid = (payment, { actor, reason }) => {
@@ -157,6 +159,7 @@ const rejectTransfer = async (order, { actor, reason, paymentId }) => {
   await recordAudit(actor, 'payment.rejected', `Rejected ${split ? payment.method : order.paymentMethod} payment for order ${name(order)}: ${reason}`, {
     entity: 'order', entityId: order._id, details: { reference },
   });
+  await notePayment(order, 'problem', reason);
 };
 
 /** The customer corrects their reference, or pays again after a rejection. */
@@ -309,6 +312,7 @@ const refund = async (order, { actor, parts, reason, requestKey }) => {
     await refundPart(order, payment, { ...part, actor, reason, requestKey });
   }
   await updateOrder(order);
+  await notePayment(order, 'refunded', sum(parts, 'amount'));
 };
 
 module.exports = {

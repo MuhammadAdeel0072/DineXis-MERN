@@ -30,7 +30,7 @@ const outbox = [];
 const nodemailer = require('nodemailer');
 nodemailer.createTransport = () => ({
   verify: async () => { if (!mail.working) throw new Error('smtp down'); },
-  sendMail: async (m) => { outbox.push({ to: m.to, code: (/>\s*(\d{6})\s*</.exec(m.html) || [])[1] }); return { messageId: 'test' }; },
+  sendMail: async (m) => { if (!mail.working) throw new Error('smtp down'); outbox.push({ to: m.to, subject: m.subject, html: m.html, code: (/>\s*(\d{6})\s*</.exec(m.html) || [])[1] }); return { messageId: 'test' }; },
 });
 const disconnected = [];
 const sockets = require('../../services/socketService');

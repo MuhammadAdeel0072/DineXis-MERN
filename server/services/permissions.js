@@ -4,7 +4,7 @@ const ROLE_PERMISSIONS = {
   manager: [
     'orders.view', 'orders.manage', 'orders.cancel', 'menu.manage', 'menu.availability', 'stock.manage', 'stock.record',
     'payments.view', 'payments.verify', 'payments.refund', 'reports.sales',
-    'pos.use', 'tables.use', 'tables.manage', 'reservations.manage', 'expenses.record', 'expenses.manage', 'finance.view', 'day.close', 'shifts.manage', 'riders.assign', 'riders.settle', 'staff.invite', 'audit.view',
+    'pos.use', 'tables.use', 'tables.manage', 'reservations.manage', 'expenses.record', 'expenses.manage', 'finance.view', 'day.close', 'feedback.manage', 'shifts.manage', 'riders.assign', 'riders.settle', 'staff.invite', 'audit.view',
   ],
   cashier: [
     'orders.view', 'orders.handover', 'menu.availability', 'payments.view', 'payments.verify', 'pos.use', 'tables.use', 'reservations.manage', 'expenses.record', 'riders.settle',
