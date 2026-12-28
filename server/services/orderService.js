@@ -6,10 +6,10 @@ const { runInTransaction } = require('./transaction');
 const { nextNumber } = require('./numberService');
 const { recordAudit } = require('./auditService');
 const { httpError } = require('./httpError');
-const { assertPaidBefore } = require('./paymentRules');
+const { assertPaidBefore, awaitsOnline } = require('./paymentRules');
 const { takeStock, releaseStock, announceStock } = require('./inventoryService');
 const { noteStatus, sendNotices } = require('./notificationService');
-const { awardPoints } = require('./LoyaltyService');
+const { awardPoints, returnReward } = require('./LoyaltyService');
 const { isDelivery, canMove, canReassign, statusText, NOT_STARTED } = require('./orderRules');
 
 const sameId = (a, b) => Boolean(a && b) && String(a) === String(b);
@@ -67,7 +67,7 @@ const createOrder = async (fields, { actor, requestId, within } = {}) => {
         await takeStock(draft, { actor, batch: 'round-1' });
         await within?.(draft);
         if (draft.isModified()) await draft.save();
-        await noteStatus(draft, draft.status);
+        if (!awaitsOnline(draft)) await noteStatus(draft, draft.status);
         return draft;
       });
       announceStock(productsOf(order));
@@ -124,6 +124,7 @@ const ON_ENTER = {
     order.cancelledAt = now;
     order.cancelledBy = actor?._id;
     order.cancelReason = reason || 'No reason given';
+    await returnReward(order);
     await releaseStock(order, { actor, cooked: !NOT_STARTED.includes(from), reason: order.cancelReason });
     if (actor && actor.role !== 'customer') {
       await recordAudit(actor, 'order.cancelled', `Cancelled order ${order.orderNumber}: ${order.cancelReason}`, {

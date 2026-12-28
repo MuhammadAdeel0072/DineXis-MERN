@@ -10,8 +10,8 @@ const { spec } = require('node:test/reporters');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const NO_DATABASE = ['auth-security', 'staff-access', 'money-rules', 'order-rules', 'insight-rules'];
-const PURE = ['money-rules', 'order-rules', 'insight-rules']; // the same with or without one
+const NO_DATABASE = ['auth-security', 'staff-access', 'money-rules', 'order-rules', 'insight-rules', 'fiscal-rules'];
+const PURE = ['money-rules', 'order-rules', 'insight-rules', 'fiscal-rules']; // the same with or without one
 // Checked without a database, where every message can be inspected.
 const COVERED_ELSEWHERE = ['Live connections'];
 

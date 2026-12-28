@@ -15,9 +15,15 @@ const OPTIONAL_FIELDS = [
   'isSpecial', 'isVegetarian', 'spicyLevel', 'dietaryInfo', 'tags', 'preparationTime', 'lowStockThreshold', 'isBestSeller',
 ];
 
+const readPct = (value) => {
+  const code = cleanText(value, 12).replace(/\D/g, '');
+  if (code && code.length !== 8) throw httpError(400, 'A PCT code has 8 digits');
+  return code || undefined;
+};
 // Only what was sent. An empty code is removed, because codes are unique.
 const readMenuFields = (body) => ({
   ...(body.variationGroups !== undefined && { variationGroups: readGroups(body.variationGroups) }),
+  ...(body.pctCode !== undefined && { pctCode: readPct(body.pctCode) }),
   ...(body.code !== undefined && { code: cleanText(body.code, 12).toUpperCase() || undefined }),
 });
 const codeTaken = (error) => { throw error.code === 11000 && error.keyPattern?.code ? httpError(409, 'Another dish has this code') : error; };

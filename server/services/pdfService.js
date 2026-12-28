@@ -4,7 +4,7 @@ const { WAYS, leftToPay } = require('./billRules');
 const { round } = require('./money');
 
 const rupees = (amount) => `Rs. ${Number(amount || 0).toLocaleString('en-US')}`;
-const METHODS = { cash: 'Cash', cod: 'Cash', Bank: 'Bank transfer', other: 'Other' };
+const METHODS = { cash: 'Cash', cod: 'Cash', Bank: 'Bank transfer', Online: 'Paid online', other: 'Other' };
 const methodName = (method) => METHODS[method] || method;
 
 const orderKind = (order) => {
@@ -26,7 +26,7 @@ const A4 = { size: 'A4', margin: 50, text: 10, heading: 22 };
 const ROLL = { width: 227, margin: 12, text: 8, heading: 13 }; // 80 mm
 const TALLEST = 14400; // the longest page a PDF may have
 
-const draw = (doc, page, order, payments, settings) => {
+const draw = (doc, page, order, payments, settings, fiscal) => {
   const left = page.margin;
   const width = doc.page.width - 2 * page.margin;
   const line = (value, options = {}) => doc.text(String(value), left, doc.y, { width, ...options });
@@ -77,6 +77,7 @@ const draw = (doc, page, order, payments, settings) => {
   rule();
 
   row(['Subtotal', rupees(order.itemsPrice ?? round(order.orderItems.reduce((sum, item) => sum + item.qty * item.price, 0)))]);
+  if (order.discount > 0) row([`Reward${order.reward?.name ? `: ${order.reward.name}` : ''}`, `- ${rupees(order.discount)}`]);
   if (order.taxPrice > 0) row([settings.taxName || 'Tax', rupees(order.taxPrice)]);
   if (order.shippingPrice > 0) row(['Delivery', rupees(order.shippingPrice)]);
   doc.fontSize(page.text + 2);
@@ -96,6 +97,18 @@ const draw = (doc, page, order, payments, settings) => {
     bold(() => line(order.paidAmount > 0 ? 'Partly paid' : 'Not paid yet'));
     for (const [label, amount] of openAmounts(order)) row([label, rupees(amount)]);
   }
+  if (fiscal) {
+    doc.moveDown(0.8);
+    const test = fiscal.isTest ? 'TEST, not a tax invoice. ' : '';
+    if (fiscal.number) {
+      centre(`${test}${fiscal.label}: ${fiscal.number}`);
+      const side = 80;
+      if (doc.y + side + 14 > doc.page.height - page.margin) doc.addPage();
+      doc.image(fiscal.qr, left + (width - side) / 2, doc.y + 4, { width: side });
+      doc.y += side + 8;
+      centre('Scan to check this bill with PRA');
+    } else centre(`${test}${fiscal.label}: not received yet`);
+  }
   if (settings.receiptNote) { doc.moveDown(0.8); centre(settings.receiptNote); }
 };
 
@@ -103,18 +116,18 @@ const draw = (doc, page, order, payments, settings) => {
  * The bill or receipt of an order. `payments`: what came in. `settings`: the
  * restaurant's own details; what it has not entered is left out.
  */
-const generateReceipt = (order, stream, payments = [], settings = {}, { size } = {}) => {
+const generateReceipt = (order, stream, payments = [], settings = {}, { size, fiscal } = {}) => {
   let page = A4;
   if (size === '80mm') {
     // A till roll is cut after the last line, so measure it first. The extra
     // room keeps the last line from moving to a second page.
     const trial = new PDFDocument({ size: [ROLL.width, TALLEST], margin: ROLL.margin });
-    draw(trial, ROLL, order, payments, settings);
+    draw(trial, ROLL, order, payments, settings, fiscal);
     page = { ...ROLL, size: [ROLL.width, Math.min(TALLEST, Math.ceil(trial.y + ROLL.margin * 3))] };
   }
   const doc = new PDFDocument({ size: page.size, margin: page.margin });
   doc.pipe(stream);
-  draw(doc, page, order, payments, settings);
+  draw(doc, page, order, payments, settings, fiscal);
   doc.end();
 };
 

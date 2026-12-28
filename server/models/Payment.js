@@ -5,7 +5,7 @@ const { byBranch } = require('../services/branchScope');
 const paymentSchema = new mongoose.Schema({
     branch: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' }, // none: the main branch
     order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true },
-    method: { type: String, required: true, enum: ['cash', 'EasyPaisa', 'JazzCash', 'Bank', 'other'] },
+    method: { type: String, required: true, enum: ['cash', 'EasyPaisa', 'JazzCash', 'Bank', 'Online', 'other'] },
     amount: { type: Number, required: true, min: 0 },
     tax: { type: Number, default: 0 }, // the part of amount that is tax
     status: { type: String, required: true, enum: ['pending', 'verified', 'rejected', 'refunded'] },
@@ -33,11 +33,12 @@ const paymentSchema = new mongoose.Schema({
     change: { type: Number },
 
     refundedAmount: { type: Number, default: 0 },
+    refundsWaiting: { type: Number }, // asked from the payment provider, not confirmed yet
     refunds: [{
         amount: { type: Number, required: true },
         tax: { type: Number }, // the part of amount that is tax
         reason: { type: String, required: true },
-        method: { type: String, enum: ['cash', 'transfer'], required: true },
+        method: { type: String, enum: ['cash', 'transfer', 'online'], required: true },
         account: { type: String, enum: ['EasyPaisa', 'JazzCash', 'Bank'] }, // that a transfer left
         reference: { type: String },
         requestKey: { type: String }, // one per attempt, so a double tap refunds once

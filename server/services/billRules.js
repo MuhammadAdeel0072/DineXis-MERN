@@ -5,9 +5,11 @@ const { round } = require('./money');
 
 const WAYS = ['cash', 'EasyPaisa', 'JazzCash', 'Bank'];
 
-const sameForAll = (rates) => WAYS.every((way) => rates[way] === rates.cash);
 const rateFor = (rates, way) => rates[way] ?? rates.cash;
-const beforeTax = (order) => round((order.itemsPrice || 0) + (order.shippingPrice || 0));
+const sameForAll = (rates) => [...WAYS, 'Online'].every((way) => rateFor(rates, way) === rates.cash);
+/** The dishes less a reward. A reward lowers the price before tax, as a deal does. */
+const dishesOf = (order) => round((order.itemsPrice || 0) - (order.discount || 0));
+const beforeTax = (order) => round(dishesOf(order) + (order.shippingPrice || 0));
 
 /** Whole rupees, on the dishes and not on delivery. */
 const taxOn = (itemsPrice, percent) => Math.round(itemsPrice * (percent / 100));
@@ -21,7 +23,7 @@ const leftToPay = (order, way, { amount: paid = 0, tax: paidTax = 0 } = {}) => {
   if (!order.taxRates) return { amount: round(order.totalPrice - paid), tax: round((order.taxPrice || 0) - paidTax) };
   const all = beforeTax(order);
   const open = round(all - (paid - paidTax));
-  const whole = taxOn(order.itemsPrice, rateFor(order.taxRates, way));
+  const whole = taxOn(dishesOf(order), rateFor(order.taxRates, way));
   // With one rate the tax of the parts adds up to exactly the tax of the bill.
   const tax = !paid || sameForAll(order.taxRates) ? round(whole - paidTax) : round(whole * (open / all));
   return { amount: round(open + tax), tax };
@@ -66,4 +68,4 @@ const shareParts = (order, parts, paid) => {
 /** The total for each way to pay. */
 const totalsByWay = (order) => Object.fromEntries(WAYS.map((way) => [way, leftToPay(order, way).amount]));
 
-module.exports = { WAYS, taxOn, rateFor, leftToPay, shareParts, totalsByWay };
+module.exports = { WAYS, dishesOf, taxOn, rateFor, leftToPay, shareParts, totalsByWay };

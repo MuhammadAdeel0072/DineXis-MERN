@@ -123,15 +123,16 @@ const priceOrderItems = async (orderItems, known) => {
 
 // Whole rupees. Tax applies to the items, not to delivery, at the rate of the
 // way it will be paid.
-const computeOrderTotals = (itemsPrice, settings = DEFAULTS, delivery = true, way = 'cash') => {
-  const taxPrice = taxOn(itemsPrice, settings.taxRates ? rateFor(settings.taxRates, way) : settings.taxRatePercent);
+const computeOrderTotals = (itemsPrice, settings = DEFAULTS, delivery = true, way = 'cash', discount = 0) => {
+  const taxPrice = taxOn(itemsPrice - discount, settings.taxRates ? rateFor(settings.taxRates, way) : settings.taxRatePercent);
   const free = settings.freeDeliveryAbove > 0 && itemsPrice > settings.freeDeliveryAbove;
   const shippingPrice = delivery && !free ? settings.deliveryFee : 0;
   return {
     itemsPrice,
     taxPrice,
     shippingPrice,
-    totalPrice: itemsPrice + taxPrice + shippingPrice,
+    ...(discount > 0 && { discount }),
+    totalPrice: itemsPrice - discount + taxPrice + shippingPrice,
     ...(settings.taxRates && { taxRates: settings.taxRates }),
   };
 };

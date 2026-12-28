@@ -17,6 +17,7 @@ const refundTax = (payment, back) => {
 /** The account a refund was paid from. */
 const refundAccount = (payment, back) => {
   if (back.method === 'cash') return 'cash';
+  if (back.method === 'online') return 'Online';
   return back.account || (TRANSFERS.includes(payment.method) ? payment.method : 'other');
 };
 

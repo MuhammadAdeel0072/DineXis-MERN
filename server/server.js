@@ -33,6 +33,7 @@ if (!IS_SERVERLESS) {
   // Emails that could not be sent at once, for example while the mail server was down.
   if (process.env.NODE_ENV !== 'test') {
     setInterval(() => { if (mongoose.connection.readyState === 1) sendEmails().catch((error) => console.error('Waiting emails failed:', error.message)); }, 60 * 1000).unref();
+    setInterval(() => { if (mongoose.connection.readyState === 1) require('./services/integrations/worker').housekeeping().catch((error) => console.error('Daily housekeeping failed:', error.message)); }, 10 * 60 * 1000).unref();
   }
 }
 app.set('trust proxy', 1);
@@ -53,6 +54,9 @@ app.use(cors(corsOrigins.length
   ? { origin: corsOrigins, credentials: true }
   : { origin: '*', credentials: false }));
 
+// A provider signs the exact bytes it sends, so those are kept for its messages.
+const keepRaw = (req, res, body) => { if (req.originalUrl.startsWith('/api/webhooks/')) req.rawBody = body; };
+app.use('/api/webhooks/', express.json({ limit: '256kb', verify: keepRaw }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 // Express leaves the body undefined when a request has none.
@@ -123,6 +127,11 @@ const branchRoutes = require('./routes/branchRoutes');
 const workRoutes = require('./routes/workRoutes');
 const payrollRoutes = require('./routes/payrollRoutes');
 const checklistRoutes = require('./routes/checklistRoutes');
+const integrationRoutes = require('./routes/integrationRoutes');
+const webhookRoutes = require('./routes/webhookRoutes');
+const onlineRoutes = require('./routes/onlineRoutes');
+const loyaltyRoutes = require('./routes/loyaltyRoutes');
+const assistantRoutes = require('./routes/assistantRoutes');
 
 // Diagnostic: Verify all routes are correctly loaded
 console.log('--- Initializing Dynamic Route Protocols ---');
@@ -190,6 +199,11 @@ app.use('/api/branches', branchRoutes);
 app.use('/api/work', workRoutes);
 app.use('/api/payroll', payrollRoutes);
 app.use('/api/checklists', checklistRoutes);
+app.use('/api/integrations', integrationRoutes);
+app.use('/api/webhooks', webhookRoutes);
+app.use('/api/online', onlineRoutes);
+app.use('/api/loyalty', loyaltyRoutes);
+app.use('/api/assistant', assistantRoutes);
 
 // ======================
 // 🏠 ROOT ROUTE
@@ -215,10 +229,22 @@ app.get('/api/cron/subscriptions', async (req, res) => {
     await connectDB();
     await runSubscriptionJobs();
     await sendEmails();
+    await require('./services/integrations/worker').tick('scheduler', Date.now() + 15000);
     return res.json({ ok: true });
   } catch (error) {
     console.error('Subscription cron failed:', error.message);
     return res.status(500).json({ ok: false, error: 'Subscription cron failed' });
+  }
+});
+
+// The same for the integrations, where no worker can run (see docs/INTEGRATIONS.md).
+app.get('/api/cron/integrations', async (req, res) => {
+  try {
+    if (process.env.CRON_SECRET) await connectDB();
+    return await require('./controllers/integrationController').cron(req, res);
+  } catch (error) {
+    console.error('Integration cron failed:', error.message);
+    return res.status(500).json({ ok: false, error: 'Integration cron failed' });
   }
 });
 
@@ -244,6 +270,7 @@ const startServer = async (port) => {
     if (port === PORT) {
       console.log('🔄 Initializing Database Connection...');
       await connectDB();
+      if (process.env.WORKER_MODE === 'inline') require('./services/integrations/worker').start('inline');
     }
 
     server.listen(port, () => {

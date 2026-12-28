@@ -11,6 +11,7 @@ const User = require('../models/User');
 const OTP = require('../models/OTP');
 const Cart = require('../models/Cart');
 const LoyaltyTransaction = require('../models/Loyalty');
+const { statusFor } = require('../services/LoyaltyService');
 const Staff = require('../models/Staff');
 const {
   changeStaffAccess, loginRoleFor, resolveAccess, revokeTokens, hasAnotherAdmin,
@@ -472,9 +473,7 @@ const clearCart = asyncHandler(async (req, res, next) => {
 // @desc    Get loyalty status
 // @route   GET /api/auth/loyalty
 const getLoyaltyStatus = asyncHandler(async (req, res, next) => {
-  const user = await User.findById(req.user._id).select('loyaltyPoints loyaltyTier').lean();
-  const transactions = await LoyaltyTransaction.find({ user: req.user._id }).sort({ createdAt: -1 }).lean();
-  res.json({ ...user, transactions });
+  res.json(await statusFor(req.user._id));
 });
 
 // @desc    Delete user account

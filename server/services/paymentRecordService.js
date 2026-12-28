@@ -3,14 +3,19 @@
 // saving that order to the caller.
 const Payment = require('../models/Payment');
 const Transaction = require('../models/Transaction');
+const OnlinePayment = require('../models/OnlinePayment');
+const OnlineRefund = require('../models/OnlineRefund');
 const { recordAudit } = require('./auditService');
 const { httpError } = require('./httpError');
 const { nextNumber, moneyTime } = require('./numberService');
 const { round } = require('./money');
 const { leftToPay, shareParts } = require('./billRules');
-const { isCash, paymentKind, referenceKey, TRANSFERS, SPLIT } = require('./paymentRules');
+const { isCash, paymentKind, referenceKey, TRANSFERS, ONLINE, SPLIT } = require('./paymentRules');
 const { refundTax } = require('./salesService');
 const { notePayment } = require('./notificationService');
+const { reportSale, reportRefund } = require('./fiscalService');
+const { settlePoints } = require('./LoyaltyService');
+const { requestRefund } = require('./onlineRefunds');
 
 const name = (order) => `#${order.orderNumber}`;
 const livePayments = (order) => Payment.find({ order: order._id, live: true }).sort({ part: 1 });
@@ -82,6 +87,7 @@ const updateOrder = async (order) => {
     order.paymentNote = undefined;
     // Inside the payment's transaction, so receipts have no gaps.
     order.receiptNumber = `R-${String(await nextNumber('receipt')).padStart(6, '0')}`;
+    await reportSale(order);
   }
   if (live.some((p) => p.status === 'pending')) order.paymentStatus = 'pending';
   else if (back > 0) order.paymentStatus = back >= paid ? 'refunded' : 'partly_refunded';
@@ -115,6 +121,9 @@ const assertOpen = (order) => {
 const assertTransfer = (order) => {
   if (isCash(order)) throw httpError(409, 'This is a cash order');
 };
+const assertNotOnline = (order) => {
+  if (paymentKind(order) === ONLINE) throw httpError(409, 'Only the payment provider can confirm an online payment');
+};
 const assertNotOwn = (order, actor) => {
   if (order.user && String(order.user) === String(actor._id)) {
     throw httpError(403, 'Someone else must handle the payment of your own order');
@@ -124,6 +133,7 @@ const assertNotOwn = (order, actor) => {
 const verifyTransfer = async (order, { actor, reference, paymentId }) => {
   assertOpen(order);
   assertTransfer(order);
+  assertNotOnline(order);
   assertNotOwn(order, actor);
   const payment = (await waitingTransfer(order, paymentId)) || newPayment(order, { reference: order.paymentReference });
   if (reference) payment.reference = reference;
@@ -149,6 +159,7 @@ const closeUnpaid = (payment, { actor, reason }) => {
 const rejectTransfer = async (order, { actor, reason, paymentId }) => {
   assertOpen(order);
   assertTransfer(order);
+  assertNotOnline(order);
   if (order.paymentStatus === 'rejected') throw httpError(409, 'This payment was already rejected');
   const payment = (await waitingTransfer(order, paymentId)) || newPayment(order, { reference: order.paymentReference });
   const [split, { reference }] = [order.paymentMethod === SPLIT, payment];
@@ -200,6 +211,23 @@ const switchToCash = async (order, { actor, paymentId }) => {
   order.paymentNote = undefined;
   await retotal(order);
   await recordAudit(actor, 'payment.to_cash', `Order ${name(order)} changed from ${before} to cash`, { entity: 'order', entityId: order._id });
+};
+
+/**
+ * The payment provider confirmed that this order was paid online. Only
+ * onlinePaymentService calls this, after asking the provider itself. Money for
+ * an order that was cancelled meanwhile is recorded too, so it can be given back.
+ */
+const receiveOnline = async (order, { reference }) => {
+  assertOpen(order);
+  if (paymentKind(order) !== ONLINE) throw httpError(409, 'This order is not paid online');
+  const payment = newPayment(order, { status: 'verified', reference, referenceKey: referenceKey(reference), paidAt: await moneyTime() });
+  await saveUnique(payment);
+  order.paymentReference = reference;
+  await receive(order, payment, null);
+  await recordAudit(null, 'payment.online', `Received Rs ${payment.amount} online for order ${name(order)}`, { entity: 'order', entityId: order._id, details: { reference } });
+  await notePayment(order, 'received');
+  return payment;
 };
 
 /** Cash was handed over: to a rider, or at the counter in a cash shift. */
@@ -272,9 +300,24 @@ const taxInRefund = (payment, amount, left) => {
   return round((payment.tax || 0) * (amount / payment.amount));
 };
 
+const askOnlineRefund = async (order, payment, { actor, amount, reason, requestKey }) => {
+  const paid = payment.method === ONLINE && await OnlinePayment.findOne({ payment: payment._id });
+  if (!paid) throw httpError(400, 'This payment was not made online');
+  await requestRefund(paid, { order: order._id, payment: payment._id, actor, amount, reason, requestKey });
+  await recordAudit(actor, 'payment.refund_asked', `Asked ${paid.provider} to refund Rs ${amount} for order ${name(order)}: ${reason}`, { entity: 'order', entityId: order._id, details: { amount } });
+};
+
 const refundPart = async (order, payment, { actor, amount, reason, method, account, reference, requestKey, drawer }) => {
   const left = round(payment.amount - payment.refundedAmount);
-  if (amount > left) throw httpError(409, left > 0 ? `Only Rs ${left} can still be refunded` : 'This was already refunded in full');
+  const free = round(left - (payment.refundsWaiting || 0));
+  if (amount > free) throw httpError(409, free > 0 ? `Only Rs ${free} can still be refunded` : left > 0 ? 'A refund of this payment is already on its way' : 'This was already refunded in full');
+  if (method === 'online') {
+    // Counted as given back only once the provider says so: see finishOnlineRefund.
+    await askOnlineRefund(order, payment, { actor, amount, reason, requestKey });
+    payment.refundsWaiting = round((payment.refundsWaiting || 0) + amount);
+    await payment.save();
+    return 0;
+  }
   const from = method === 'transfer' ? account || (TRANSFERS.includes(payment.method) ? payment.method : null) : undefined;
   if (from === null) throw httpError(400, 'Choose the account the money was sent from');
   payment.refunds.push({
@@ -290,6 +333,31 @@ const refundPart = async (order, payment, { actor, amount, reason, method, accou
   await recordAudit(actor, 'payment.refunded', `Refunded Rs ${amount} for order ${name(order)}: ${reason}`, {
     entity: 'order', entityId: order._id, details: { amount, method, account: from },
   });
+  return amount;
+};
+
+/** What follows from money that was given back: points, and the tax office. */
+const afterRefund = async (order, amount) => {
+  await updateOrder(order);
+  await settlePoints(order);
+  await reportRefund(order, amount);
+  await notePayment(order, 'refunded', amount);
+};
+
+/** The provider answered about a refund. `ask` is the OnlineRefund. */
+const finishOnlineRefund = async (order, ask, { done }) => {
+  const payment = await Payment.findById(ask.payment);
+  payment.refundsWaiting = Math.max(0, round((payment.refundsWaiting || 0) - ask.amount));
+  if (!done) { await payment.save(); return; }
+  await payment.save();
+  const left = round(payment.amount - payment.refundedAmount);
+  payment.refunds.push({ amount: ask.amount, tax: taxInRefund(payment, ask.amount, left), reason: ask.reason, method: 'online', reference: payment.reference, requestKey: ask.requestKey, at: await moneyTime(), by: ask.by });
+  payment.refundedAmount = round(payment.refundedAmount + ask.amount);
+  if (payment.refundedAmount === payment.amount) payment.status = 'refunded';
+  await payment.save();
+  await Transaction.create({ type: 'refund', amount: ask.amount, category: 'refund', description: `Refund for order ${name(order)}: ${ask.reason}`, order: order._id, paymentMethod: 'online', performedBy: ask.by });
+  await recordAudit(null, 'payment.refunded', `Refunded Rs ${ask.amount} online for order ${name(order)}: ${ask.reason}`, { entity: 'order', entityId: order._id, details: { amount: ask.amount, method: 'online' } });
+  await afterRefund(order, ask.amount);
 };
 
 /**
@@ -302,19 +370,19 @@ const refund = async (order, { actor, parts, reason, requestKey }) => {
   assertNotOwn(order, actor);
   const payments = await paymentsReceived(order);
   if (!payments.length) throw httpError(409, 'Nothing has been paid for this order');
-  if (requestKey && payments.some((p) => p.refunds.some((back) => back.requestKey === requestKey))) return;
+  if (requestKey && (payments.some((p) => p.refunds.some((back) => back.requestKey === requestKey)) || await OnlineRefund.exists({ order: order._id, requestKey }))) return;
+  let given = 0;
   if (!order.isPaid && order.status !== 'CANCELLED') throw httpError(409, 'Take the rest of the payment or cancel the order before you refund it');
   for (const { paymentId, ...part } of parts) {
     const open = payments.filter((p) => p.refundedAmount < p.amount);
     if (!paymentId && open.length > 1) throw httpError(400, 'This bill was paid in parts. Choose which payment to refund.');
     const payment = paymentId ? payments.find((p) => String(p._id) === paymentId) : open[0] || payments[0];
     if (!payment) throw httpError(404, 'Payment not found');
-    await refundPart(order, payment, { ...part, actor, reason, requestKey });
+    given = round(given + await refundPart(order, payment, { ...part, actor, reason, requestKey }));
   }
-  await updateOrder(order);
-  await notePayment(order, 'refunded', sum(parts, 'amount'));
+  if (given) await afterRefund(order, given);
 };
 
 module.exports = {
-  openTransfer, verifyTransfer, rejectTransfer, resubmitTransfer, switchToCash, recordCash, payInParts, refund, retotal, openPayments: livePayments,
+  openTransfer, verifyTransfer, rejectTransfer, resubmitTransfer, switchToCash, recordCash, payInParts, refund, retotal, receiveOnline, finishOnlineRefund, openPayments: livePayments,
 };

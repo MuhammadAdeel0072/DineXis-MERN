@@ -9,7 +9,7 @@ let ip = 0;
 const ready = start().then((url) => { base = url; });
 const reset = async () => {
   await ready; ip += 1; mail.working = true; outbox.length = 0; disconnected.length = 0;
-  for (const m of Object.values(mongoose.models)) await m.collection.deleteMany({});
+  await Promise.all(Object.values(mongoose.models).map((m) => m.collection.deleteMany({})));
 };
 const request = async (method, url, { token, body, headers } = {}) => {
   const res = await fetch(base + url, {

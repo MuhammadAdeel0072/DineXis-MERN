@@ -5,6 +5,7 @@ const { normalizeStatus, statusText } = require('../services/orderRules');
 const { getSettings } = require('../services/settingsService');
 const { businessDate, dayStart } = require('../services/businessDay');
 const { httpError } = require('../services/httpError');
+const { awaitsOnline } = require('../services/paymentRules');
 
 // The kitchen cooks: it does not need phone numbers, addresses or references.
 const KITCHEN_FIELDS = '-shippingAddress.phoneNumber -shippingAddress.address -shippingAddress.lat -shippingAddress.lng -paymentReference';
@@ -21,14 +22,14 @@ const sentAt = (order) => (order.lastSentAt || order.createdAt).getTime();
 // @access  Private/Chef
 const getActiveOrders = asyncHandler(async (req, res) => {
   const orders = await Order.find({
-    status: { $in: ['PENDING', 'RECEIVED', 'PREPARING', 'READY_FOR_DELIVERY', 'COOKED', 'PACKED'] }
+    status: { $in: ['PENDING', 'RECEIVED', 'PREPARING', 'READY_FOR_DELIVERY', 'COOKED', 'PACKED'] },
   })
   .select(KITCHEN_FIELDS).populate('user', 'firstName lastName')
   .sort({ createdAt: 1 }).lean();
 
-  // Urgent and VIP first, then the oldest.
+  // Not while the customer is still paying online. Urgent and VIP first, then the oldest.
   const isNormal = (order) => (['urgent', 'vip'].includes(order.priority?.toLowerCase()) ? 0 : 1);
-  res.json(toCook(orders).sort((a, b) => isNormal(a) - isNormal(b)));
+  res.json(toCook(orders.filter((order) => !awaitsOnline(order))).sort((a, b) => isNormal(a) - isNormal(b)));
 });
 
 // @desc    Get single order details for chef

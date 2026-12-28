@@ -21,8 +21,9 @@ const target = /^mongodb:\/\/(127\.0\.0\.1|localhost):(\d+)\/?$/.exec(process.en
 if (!target) throw new Error('TEST_MONGO_URI must look like mongodb://127.0.0.1:27117 (this computer, no database name)');
 const database = `phase0_${(process.env.TEST_DB || path.basename(process.argv[1] || 'x')).replace(/\W/g, '_')}${process.env.TEST_RUN || ''}`;
 const uri = `mongodb://127.0.0.1:${target[2]}/${database}?directConnection=true`;
-for (const k of Object.keys(process.env)) if (/^(MONGO|EMAIL|STRIPE|CRON|CORS|ALLOW|JWT|VERCEL)/.test(k)) delete process.env[k];
-Object.assign(process.env, { MONGO_URI: uri, JWT_SECRET: 'integration-only-secret', NODE_ENV: 'test', EMAIL_USER: 'sender@example.test', EMAIL_PASS: 'unused' });
+for (const k of Object.keys(process.env)) if (/^(MONGO|EMAIL|STRIPE|CRON|CORS|ALLOW|JWT|VERCEL|INTEGRATIONS|PUBLIC_URL|ADMIN_URL|WORKER|ANTHROPIC)/.test(k)) delete process.env[k];
+Object.assign(process.env, { MONGO_URI: uri, JWT_SECRET: 'integration-only-secret', NODE_ENV: 'test', EMAIL_USER: 'sender@example.test', EMAIL_PASS: 'unused',
+  INTEGRATIONS_KEY: Buffer.alloc(32, 7).toString('base64'), PUBLIC_URL: 'http://shop.example.test', ADMIN_URL: 'http://shop.example.test/admin', CRON_SECRET: 'cron-only-secret' });
 if (!process.env.TEST_VERBOSE) { console.log = () => {}; console.error = () => {}; console.warn = () => {}; }
 
 const mail = { working: true };
@@ -59,4 +60,4 @@ const start = async ({ drop = true } = {}) => {
 };
 const stop = async () => { server.closeAllConnections(); server.close(); await mongoose.disconnect(); };
 
-module.exports = { start, stop, app: require('../../server'), mail, outbox, disconnected, blocked, mongoose, User, Staff, OTP };
+module.exports = { address: () => server.address(), start, stop, app: require('../../server'), mail, outbox, disconnected, blocked, mongoose, User, Staff, OTP };

@@ -276,7 +276,7 @@ const services = {
   socketService: { emitEvent() {}, disconnectUser: (id) => disconnected.push(String(id)) },
   // Not part of access control; they need packages that are not installed.
   ETAService: { calculateETA: async () => {} },
-  LoyaltyService: { awardPoints: async () => {} },
+  LoyaltyService: { awardPoints: async () => {}, readReward: async () => null, spendOn: async () => {}, returnReward: async () => {}, settlePoints: async () => {} },
   RecommendationService: {},
   pdfService: {},
   notificationService: { noteStatus: async () => {}, notePayment: async () => {}, noteReply: async () => {}, sendNotices: async () => {} },

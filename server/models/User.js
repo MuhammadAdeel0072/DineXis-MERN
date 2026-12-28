@@ -54,6 +54,12 @@ const userSchema = new mongoose.Schema({
         enum: ['Bronze', 'Silver', 'Gold', 'Platinum'],
         default: 'Bronze'
     },
+    // Kept in step with LoyaltyTransaction by LoyaltyService, which alone writes these.
+    loyaltyEarned: { type: Number }, // all points ever earned: decides the tier
+    loyaltySince: { type: Date }, // when the points history began
+    loyaltyChanges: { type: Number },
+    referralCode: { type: String, unique: true, sparse: true },
+    referredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     isOnboarded: {
         type: Boolean,
         default: true // Existing users are onboarded by default

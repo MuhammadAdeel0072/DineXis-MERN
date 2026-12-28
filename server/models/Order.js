@@ -105,8 +105,12 @@ const orderSchema = new mongoose.Schema({
     taxPrice: { type: Number, default: 0.0 },
     // The tax percentages of the day it was ordered. While the bill is open
     // its total is for what was paid plus the rest in the expected way.
-    taxRates: { type: new mongoose.Schema({ cash: Number, EasyPaisa: Number, JazzCash: Number, Bank: Number }, { _id: false }) },
+    taxRates: { type: new mongoose.Schema({ cash: Number, EasyPaisa: Number, JazzCash: Number, Bank: Number, Online: Number }, { _id: false }) },
     shippingPrice: { type: Number, default: 0.0 },
+    // A reward the customer paid for with points. It comes off the dishes, before tax.
+    discount: { type: Number, min: 0 },
+    reward: { type: new mongoose.Schema({ name: String, points: Number }, { _id: false }) },
+    rewardReturned: { type: Boolean }, // its points went back to the customer
     totalPrice: { type: Number, required: true, default: 0.0 },
     isPaid: { type: Boolean, required: true, default: false },
     paidAt: { type: Date },
@@ -150,6 +154,8 @@ const orderSchema = new mongoose.Schema({
     scheduledFor: { type: Date },
     prepStartAt: { type: Date },
     loyaltyPointsEarned: { type: Number, default: 0 },
+    loyaltyBase: { type: Number }, // the rupees those points were given for
+    loyaltyPointsReversed: { type: Number }, // taken back after refunds
     // --- Smart Batching Fields ---
     routeGroupId: { type: String },
     sequenceNumber: { type: Number, default: 0 },
