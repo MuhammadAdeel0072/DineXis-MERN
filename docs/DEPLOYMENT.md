@@ -63,6 +63,9 @@ process that handled the request.
 
 To go back, remove the two `VITE_` settings, restore `CRON_SECRET` and rebuild.
 
+The integrations need one more process, `node worker.js` in the same image, with
+a fixed outgoing address. See [INTEGRATIONS.md](INTEGRATIONS.md).
+
 More than one instance later needs the Socket.IO Redis adapter and a single
 scheduler.
 
