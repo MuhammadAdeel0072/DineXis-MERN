@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import ErrorBoundary from './components/ErrorBoundary';
 import AdminLayout from './components/AdminLayout';
@@ -40,6 +41,9 @@ import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './hooks/useAuth';
 import { Toaster } from 'react-hot-toast';
 
+// Loaded when it is opened: the charts are large.
+const Insights = lazy(() => import('./pages/Insights'));
+
 const ProtectedRoute = ({ children }) => {
   const { isSignedIn, isLoaded } = useAuth();
 
@@ -76,6 +80,7 @@ function App() {
               </ProtectedRoute>
             }>
               <Route index element={<Page path="/"><Dashboard /></Page>} />
+              <Route path="/insights/:section?" element={<Page path="/insights"><Suspense fallback={<div role="status" className="dx-skeleton h-72"><span className="sr-only">Loading…</span></div>}><Insights /></Suspense></Page>} />
               <Route path="/menu" element={<Page path="/menu"><MenuManagement /></Page>} />
               <Route path="/deals" element={<Page path="/deals"><DealManagement /></Page>} />
               <Route path="/orders" element={<Page path="/orders"><OrderManagement /></Page>} />

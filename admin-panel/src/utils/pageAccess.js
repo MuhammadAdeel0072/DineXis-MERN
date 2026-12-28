@@ -23,6 +23,7 @@ export const PAGE_PERMISSION = {
   '/branches': 'ordering.pause',
   '/checklists': 'checklists.use',
   '/reports': 'reports.sales',
+  '/insights': 'reports.sales',
   '/activity': 'audit.view',
 };
 

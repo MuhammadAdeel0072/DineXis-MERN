@@ -50,7 +50,7 @@ const dishFigures = async ({ paid, refunds }, range) => {
   const rows = new Map();
   const line = (item, soldAt, share, { qty = 0, cost = 0 }) => {
     const key = keyOf(item.product, item.variantName);
-    if (!rows.has(key)) rows.set(key, { name: item.name, variantName: item.variantName, qty: 0, sales: 0, costedSales: 0, cost: 0 });
+    if (!rows.has(key)) rows.set(key, { product: item.product, name: item.name, variantName: item.variantName, qty: 0, sales: 0, costedSales: 0, cost: 0 });
     const row = rows.get(key);
     const unit = costs.at(item.product, item.variantName, soldAt) ?? uses.get(String(item.ingredientUse))?.foodCost ?? null;
     const sales = item.price * item.qty * share;
@@ -86,7 +86,7 @@ const dishFigures = async ({ paid, refunds }, range) => {
   const list = [...rows.values()].map((row) => {
     const known = Math.abs(row.costedSales) > 0.004 || Math.abs(row.cost) > 0.004;
     return {
-      name: row.name, variantName: row.variantName, qty: round(row.qty), sales: round(row.sales), costedSales: round(row.costedSales),
+      product: row.product, name: row.name, variantName: row.variantName, qty: round(row.qty), sales: round(row.sales), costedSales: round(row.costedSales),
       cost: known ? round(row.cost) : null, margin: known ? round(row.costedSales - row.cost) : null,
     };
   }).sort((a, b) => b.sales - a.sales);
@@ -137,4 +137,4 @@ const setDishCost = (productId, { cost, variantName, actor }) => runInTransactio
   return saved;
 });
 
-module.exports = { profitReport, listDishCosts, setDishCost };
+module.exports = { USUAL, dishFigures, profitReport, listDishCosts, setDishCost };
