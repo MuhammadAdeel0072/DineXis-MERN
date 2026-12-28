@@ -3,7 +3,9 @@ import { useCart } from '../hooks/useCart';
 import { useAuth } from '../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
 import { createOrder } from '../services/orderService';
-import { getPaymentConfig } from '../services/paymentService';
+import { getPaymentConfig, startOnlinePayment } from '../services/paymentService';
+import { getLoyalty } from '../services/loyaltyService';
+import RewardPicker from '../components/RewardPicker';
 import { useBranches, useBusinessSettings } from '../services/settingsService';
 import { addAddress } from '../services/userService';
 import { useZones, zoneOf } from '../hooks/useZones';
@@ -47,6 +49,8 @@ const Checkout = () => {
   const [itemNotes, setItemNotes] = useState({});
   const [paymentMethod, setPaymentMethod] = useState('cod');
   const [paymentConfig, setPaymentConfig] = useState(null);
+  const [loyalty, setLoyalty] = useState(null);
+  const [rewardId, setRewardId] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [paymentRef, setPaymentRef] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
@@ -62,6 +66,7 @@ const Checkout = () => {
       }
     };
     fetchConfig();
+    getLoyalty().then(setLoyalty).catch(() => {}); // without it there is only no reward to choose
   }, []);
 
   const subtotal = cartItems.reduce((acc, item) => acc + item.qty * item.price, 0);
@@ -75,13 +80,15 @@ const Checkout = () => {
 
   const methods = [
     { id: 'cod', icon: Truck, label: isPickup ? 'Cash at counter' : 'Cash on delivery', account: true },
+    { id: 'Online', icon: CreditCard, label: 'Card or bank app', account: paymentConfig?.online },
     { id: 'EasyPaisa', icon: Smartphone, label: 'EasyPaisa', account: paymentConfig?.easypaisaNumber },
     { id: 'JazzCash', icon: Smartphone, label: 'JazzCash', account: paymentConfig?.jazzcashNumber },
     { id: 'Bank', icon: Landmark, label: 'Bank transfer', account: paymentConfig?.bankAccount && `${paymentConfig.bankName || 'Bank'} - ${paymentConfig.bankAccount}` },
   ].filter((m) => m.account); // only accounts the restaurant has set up
   const method = methods.find((m) => m.id === paymentMethod) || methods[0];
-  const isTransfer = method.id !== 'cod';
-  const { quote, error: quoteError, reload: reloadQuote } = useQuote({ cartItems, orderType, area: isPickup ? undefined : shippingAddress.area, branchId: isPickup && branchId ? branchId : undefined, paymentMethod: method.id });
+  const isOnline = method.id === 'Online';
+  const isTransfer = method.id !== 'cod' && !isOnline;
+  const { quote, error: quoteError, reload: reloadQuote } = useQuote({ cartItems, orderType, area: isPickup ? undefined : shippingAddress.area, branchId: isPickup && branchId ? branchId : undefined, paymentMethod: method.id, rewardId });
   const total = quote?.totalPrice ?? null;
   const pricesChanged = quote && quote.itemsPrice !== subtotal;
   const problem = quoteError || quote?.problem;
@@ -130,6 +137,7 @@ const Checkout = () => {
         specialInstructions: orderNote,
         paymentMethod: method.id,
         paymentReference: isTransfer ? paymentRef.trim() : '',
+        rewardId: rewardId || undefined,
         requestId: checkoutId(JSON.stringify([profile?._id, orderType, branchId, cartItems.map((item) => [item.product, item.qty, item.variantName, item.selectedOptions])])),
         expectedTotal: total,
       };
@@ -143,6 +151,13 @@ const Checkout = () => {
       }
       toast.dismiss(loadingToast);
       dispatch({ type: 'CLEAR_CART' });
+      if (isOnline) {
+        // The order waits. If the page cannot be opened, they can try again from there.
+        const { url } = await startOnlinePayment(order._id).catch(() => ({}));
+        if (url) { window.location.assign(url); return; }
+        navigate(`/order-success?id=${order._id}&cancelled=1`);
+        return;
+      }
       navigate(`/order-success?id=${order._id}`);
     } catch (error) {
       toast.dismiss(loadingToast);
@@ -304,7 +319,7 @@ const Checkout = () => {
               >
                 <div className="card-premium p-5 sm:p-10 shadow-2xl group hover:border-gold/20 transition-all">
                   <h2 className="text-2xl sm:text-3xl font-serif font-black text-white mb-8 sm:mb-10 border-b border-white/5 pb-6">Payment Mode</h2>
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
                     {methods.map((m) => (
                       <button
                         type="button"
@@ -318,6 +333,9 @@ const Checkout = () => {
                       </button>
                     ))}
                   </div>
+
+                  {isOnline && <p className="mt-6 text-sm text-muted">You pay on the secure page of our payment provider. We never see your card number. The kitchen starts when your payment arrives.</p>}
+                  <RewardPicker loyalty={loyalty} food={quote?.itemsPrice ?? subtotal} value={rewardId} onChange={setRewardId} />
 
                   {isTransfer && (
                     <div className="mt-8 sm:mt-10 p-5 sm:p-8 card-premium bg-gold/5 border border-gold/20 rounded-[1.5rem] sm:rounded-[2.5rem] animate-in fade-in slide-in-from-bottom-4">
@@ -426,7 +444,7 @@ const Checkout = () => {
                       aria-busy={isSubmitting}
                       className="flex-[2] bg-crimson text-white font-black py-5 rounded-[2rem] flex items-center justify-center gap-4 shadow-2xl shadow-crimson/20 active:scale-95 hover:opacity-90 transition-all disabled:opacity-30 uppercase tracking-[0.2em] text-xs"
                     >
-                      {isSubmitting ? <><Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" /> Placing order...</> : 'Confirm Order'}
+                      {isSubmitting ? <><Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" /> Placing order...</> : isOnline ? 'Confirm and pay' : 'Confirm Order'}
                       {!isSubmitting && <CheckCircle className="w-5 h-5" />}
                     </button>
                   </div>
@@ -444,6 +462,12 @@ const Checkout = () => {
                 <span>Cart Subtotal</span>
                 <span className="text-white text-base font-black">Rs. {quote?.itemsPrice ?? subtotal}</span>
               </div>
+              {quote?.discount > 0 && (
+                <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 text-muted font-bold uppercase tracking-wide sm:tracking-widest text-sm">
+                  <span>Reward, {quote.reward?.points} points</span>
+                  <span className="text-success text-base font-black">−Rs. {quote.discount}</span>
+                </div>
+              )}
               <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 text-muted font-bold uppercase tracking-wide sm:tracking-widest text-sm">
                 <span>Tax</span>
                 <span className="text-white text-base font-black">{quote ? `Rs. ${quote.taxPrice}` : '…'}</span>

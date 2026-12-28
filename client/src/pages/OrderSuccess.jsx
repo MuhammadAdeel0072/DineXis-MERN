@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { CheckCircle, ArrowRight, Home, Clock, CreditCard, Hash } from 'lucide-react';
 import { getOrderById } from '../services/orderService';
+import OnlinePaymentStatus from '../components/OnlinePaymentStatus';
 import { statusLabel } from '../utils/statusLabel';
 
 const OrderSuccess = () => {
@@ -43,6 +44,15 @@ const OrderSuccess = () => {
                     {[0, 1, 2].map((i) => <div key={i} className="dx-skeleton h-32" />)}
                 </div>
                 <p className="text-center dx-help">Loading your order confirmation…</p>
+            </div>
+        );
+    }
+
+    if (order?.paymentMethod === 'Online' && !order.isPaid) {
+        return (
+            <div className="container mx-auto px-4 sm:px-6 py-10 sm:py-20 flex flex-col items-center">
+                <OnlinePaymentStatus key={order.orderId} order={order} cancelled={new URLSearchParams(location.search).has('cancelled')} onPaid={fetchOrder} />
+                <Link to="/orders" className="dx-btn-ghost mt-8">View my orders</Link>
             </div>
         );
     }

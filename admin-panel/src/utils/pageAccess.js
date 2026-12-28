@@ -25,6 +25,7 @@ export const PAGE_PERMISSION = {
   '/reports': 'reports.sales',
   '/insights': 'reports.sales',
   '/activity': 'audit.view',
+  '/integrations': 'integrations.view',
 };
 
 // Everyone's own page.

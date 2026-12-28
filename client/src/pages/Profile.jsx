@@ -2,11 +2,12 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import {
     User, MapPin, Bell, Shield, LogOut, Camera, CheckCircle, ChevronRight,
-    Loader2, Save, Lock, X, Calendar, Clock, ShoppingBag,
+    Gift, Loader2, Save, Lock, X, Calendar, Clock, ShoppingBag,
 } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import apiClient from '../services/apiClient';
 import AddressBook from '../components/AddressBook';
+import LoyaltyPanel from '../components/LoyaltyPanel';
 import toast from 'react-hot-toast';
 import OrderHistory from './OrderHistory';
 import { getMyReservations } from '../services/reservationService';
@@ -17,6 +18,7 @@ const TABS = [
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'security', label: 'Password and security', icon: Shield },
     { id: 'orders', label: 'My orders', icon: ShoppingBag },
+    { id: 'points', label: 'Points and rewards', icon: Gift },
     { id: 'bookings', label: 'Booking history', icon: Calendar },
 ];
 
@@ -285,6 +287,7 @@ const Profile = () => {
 
                 <div className="flex-1 min-w-0">
                     <div className="dx-card p-5 sm:p-8 md:p-10">
+                        {activeTab === 'points' && <><TabHeading icon={Gift} title="Points and rewards" subtitle="What you earned and what it is worth" /><LoyaltyPanel /></>}
                         {activeTab === 'personal' && (
                             <div>
                                 <TabHeading icon={User} title="Personal information" subtitle="Your name, email, and phone number" />

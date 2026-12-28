@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog, CalendarCheck, Settings, Boxes, History, Store, Banknote, Bike, Wallet, Receipt, Moon, TrendingUp, Armchair, PackageCheck, MapPin, MessageSquare, CalendarRange, Clock, Timer, HandCoins, Building2, ListChecks, IdCard, ChartNoAxesCombined } from 'lucide-react';
+import { Gift, Plug, LayoutDashboard, Utensils, ShoppingBag, Calendar, CreditCard, LogOut, X, Tag, FileText, Users, UserCog, CalendarCheck, Settings, Boxes, History, Store, Banknote, Bike, Wallet, Receipt, Moon, TrendingUp, Armchair, PackageCheck, MapPin, MessageSquare, CalendarRange, Clock, Timer, HandCoins, Building2, ListChecks, IdCard, ChartNoAxesCombined } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { motion } from 'framer-motion';
 import { BrandLogo } from './BrandingUtils';
@@ -50,9 +50,11 @@ const Sidebar = ({ isOpen, onClose }) => {
     { title: 'Branches', path: '/branches', icon: Building2 },
     // Route existed in App.jsx but had no nav entry, so it was unreachable.
     { title: 'Users', path: '/users', icon: Users },
+    { title: 'Loyalty', path: '/loyalty', icon: Gift },
     { title: 'Meal Plans', path: '/subscriptions', icon: CalendarCheck },
     { title: 'Reports', path: '/reports', icon: FileText },
     { title: 'Activity', path: '/activity', icon: History },
+    { title: 'Integrations', path: '/integrations', icon: Plug },
     { title: 'Settings', path: '/settings', icon: Settings },
     { title: 'My Work', path: '/my-work', icon: IdCard },
   ].filter((item) => mayOpen(can, item.path));

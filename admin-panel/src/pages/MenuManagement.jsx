@@ -27,6 +27,7 @@ const MenuManagement = () => {
     name: '',
     description: '',
     code: '',
+    pctCode: '',
     variationGroups: [],
     price: '',
     category: 'Food',
@@ -225,6 +226,7 @@ const MenuManagement = () => {
         name: item.name,
         description: item.description,
         code: item.code || '',
+        pctCode: item.pctCode || '',
         variationGroups: item.variationGroups || [],
         price: item.price,
         category: item.category,
@@ -246,6 +248,7 @@ const MenuManagement = () => {
         name: '',
         description: '',
         code: '',
+        pctCode: '',
         variationGroups: [],
         price: '',
         category: 'Food',
@@ -580,6 +583,11 @@ const MenuManagement = () => {
                     <label htmlFor="menu-item-code" className="dx-label">Code for the counter (optional)</label>
                     <input id="menu-item-code" maxLength={12} placeholder="P1" value={formData.code} onChange={(e) => setFormData({ ...formData, code: e.target.value })} className="dx-input" />
                     <p className="text-xs text-muted">Typing this and Enter adds the dish.</p>
+                  </div>
+
+                  <div className="space-y-4 md:col-span-2">
+                    <label htmlFor="menu-item-pct" className="dx-label">PCT code for PRA, only if it differs from your usual one (optional)</label>
+                    <input id="menu-item-pct" maxLength={9} inputMode="numeric" pattern="[0-9]{4}[.]?[0-9]{4}" title="8 digits" placeholder="98010000" value={formData.pctCode} onChange={(e) => setFormData({ ...formData, pctCode: e.target.value })} className="dx-input" />
                   </div>
 
                   <div className="space-y-4 md:col-span-2">

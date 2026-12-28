@@ -34,6 +34,8 @@ import Pay from './pages/Pay';
 import Branches from './pages/Branches';
 import Checklists from './pages/Checklists';
 import MyWork from './pages/MyWork';
+import Loyalty from './pages/Loyalty';
+import Integrations from './pages/Integrations';
 import { firstPage, mayOpen } from './utils/pageAccess';
 import Login from './pages/Login';
 import StaffSetup from './pages/StaffSetup';
@@ -94,6 +96,8 @@ function App() {
               <Route path="/pay" element={<Page path="/pay"><Pay /></Page>} />
               <Route path="/branches" element={<Page path="/branches"><Branches /></Page>} />
               <Route path="/checklists" element={<Page path="/checklists"><Checklists /></Page>} />
+              <Route path="/loyalty" element={<Page path="/loyalty"><Loyalty /></Page>} />
+              <Route path="/integrations" element={<Page path="/integrations"><Integrations /></Page>} />
               <Route path="/my-work" element={<MyWork />} />
               <Route path="/users" element={<Page path="/users"><UserManagement /></Page>} />
               <Route path="/reports" element={<Page path="/reports"><ReportManagement /></Page>} />

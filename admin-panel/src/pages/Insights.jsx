@@ -11,11 +11,15 @@ import Costs from '../components/insights/Costs';
 import Service from '../components/insights/Service';
 import Guests from '../components/insights/Guests';
 import BranchInsights from '../components/insights/BranchInsights';
+import Assistant from '../components/insights/Assistant';
 
 const SECTIONS = [
   ['', 'Overview', Overview], ['sales', 'Sales', Sales], ['menu', 'Menu', MenuInsights], ['costs', 'Costs', Costs, 'owner'],
   ['service', 'Service', Service], ['guests', 'Guests', Guests], ['branches', 'Branches', BranchInsights, 'owner'],
 ];
+
+// What the assistant can explain.
+const TOPICS = { '': 'overview', sales: 'sales', menu: 'menu', costs: 'costs', service: 'service' };
 
 const PeriodPicker = ({ params, setParams }) => {
   const chosen = params.get('period') || DEFAULT_PERIOD;
@@ -86,6 +90,7 @@ const Insights = () => {
             className={`inline-flex items-center min-h-[44px] text-sm font-semibold whitespace-nowrap border-b-2 -mb-px transition-colors ${key === section ? 'border-gold text-soft-white' : 'border-transparent text-muted hover:text-soft-white'}`}>{label}</Link>
         ))}
       </nav>
+      {TOPICS[section] && <Assistant key={section} topic={TOPICS[section]} query={query} />}
       <Section query={query} params={params} setParams={setParams} />
     </div>
   );

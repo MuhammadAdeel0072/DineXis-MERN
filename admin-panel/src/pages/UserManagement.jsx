@@ -2,11 +2,13 @@ import { useState, useEffect } from 'react';
 import api from '../services/api';
 import { Mail, Shield, ShieldCheck, Star, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import PointsDialog from '../components/PointsDialog';
 
 const UserManagement = () => {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [points, setPoints] = useState(null); // whose points are open
 
   useEffect(() => {
     fetchUsers();
@@ -107,8 +109,9 @@ const UserManagement = () => {
                             <span className="font-bold text-base sm:text-lg">{user.loyaltyPoints || 0}</span>
                           </div>
                           <span className="text-[10px] font-bold text-muted uppercase tracking-[0.15em]">
-                            {user.loyaltyTier || 'Novice'} Tier
+                            {user.loyaltyTier || 'Bronze'} Tier
                           </span>
+                          <button type="button" onClick={() => setPoints(user)} aria-label={`Points of ${user.firstName}, ${user.email}`} className="text-sm font-semibold text-gold underline-offset-4 hover:underline">See points</button>
                         </div>
                       </td>
                       <td className="px-4 sm:px-8 py-6 sm:py-8 text-soft-white/40 font-mono text-xs whitespace-nowrap">
@@ -122,6 +125,7 @@ const UserManagement = () => {
           </table>
         </div>
       </div>
+      {points && <PointsDialog user={points} onClose={() => setPoints(null)} onChanged={fetchUsers} />}
     </motion.div>
   );
 };

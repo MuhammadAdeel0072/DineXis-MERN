@@ -7,6 +7,7 @@ import OrderStatusStepper from '../components/OrderStatusStepper';
 import ETAIndicator from '../components/ETAIndicator';
 import OrderProgress from '../components/OrderProgress';
 import PaymentRetry from '../components/PaymentRetry';
+import PayOnline from '../components/PayOnline';
 import ReviewCard from '../components/ReviewCard';
 import { cancelOrder, downloadReceipt } from '../services/orderService';
 import { useCollectAt } from '../services/settingsService';
@@ -223,12 +224,14 @@ const TrackOrderPage = () => {
                         </ul>
                         <dl className="space-y-1">
                             <Amount label="Food" value={order.itemsPrice} />
+                            {order.discount > 0 && <Amount label={order.rewardName || 'Reward'} value={-order.discount} />}
                             <Amount label="Tax" value={order.taxPrice} />
                             {!isPickup && <Amount label={order.deliveryZoneName ? `Delivery, ${order.deliveryZoneName}` : 'Delivery'} value={order.shippingPrice} />}
                             <Amount label="Total" value={order.totalPrice} strong />
                         </dl>
                         <p className="text-sm text-muted mt-3">{methodText(order.paymentMethod)}, {paymentText(order)}</p>
                         {order.paymentStatus === 'rejected' && order.status !== 'CANCELLED' && <PaymentRetry orderId={order.orderId} note={order.paymentNote} />}
+                        {order.paymentMethod === 'Online' && !order.isPaid && order.status !== 'CANCELLED' && <PayOnline className="mt-4" orderId={order.orderId} />}
                         <button type="button" disabled={busy} onClick={() => act(() => downloadReceipt(order.orderId, order.orderNumber), 'The receipt could not be downloaded')} className="dx-btn-ghost w-full mt-5">Download receipt</button>
                     </section>
                     <section aria-labelledby="track-steps" className="dx-card p-5 sm:p-8">

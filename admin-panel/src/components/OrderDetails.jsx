@@ -56,6 +56,7 @@ const OrderDetails = ({ order, onPriority }) => (
       </ul>
       <div className="space-y-2 pt-3 border-t border-white/10">
         <Row label="Items">{rupees(order.itemsPrice)}</Row>
+        {order.discount > 0 && <Row label={order.reward?.name ? `Reward, ${order.reward.name}` : 'Reward'}>−{rupees(order.discount)}</Row>}
         <Row label="Tax">{rupees(order.taxPrice)}</Row>
         <Row label="Delivery">{rupees(order.shippingPrice)}</Row>
         <Row label="Total">{rupees(order.totalPrice)}</Row>
