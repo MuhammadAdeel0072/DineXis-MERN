@@ -51,8 +51,8 @@ test.describe('Order lifecycle', () => {
     await page.getByLabel('Phone Number').fill('03001112222');
     await page.getByRole('button', { name: 'Continue to Payment' }).click();
     await page.getByRole('button', { name: /Review/ }).click();
-    await expect(page.getByText('Rs. 35')).toBeVisible(); // 30 and the fee of 5
-    await page.getByRole('button', { name: 'Confirm Order' }).click();
+    await expect(page.getByText('Rs. 35', { exact: true })).toBeVisible(); // 30 and the fee of 5
+    await page.getByRole('button', { name: /^Place order/ }).click();
     await expect(page).toHaveURL(/\/order-success\?id=/);
     expect((await place.lastOrder()).totalPrice).toBe(35);
   });
@@ -83,7 +83,7 @@ test.describe('Order lifecycle', () => {
     await expect(guest.getByText('Karahi').first()).toBeVisible();
     await expect.poll(async () => (await place.db('Cart').findOne().lean())?.items.length).toBe(1);
     await guest.reload();
-    await expect(guest.getByLabel('Quantity 1')).toBeVisible();
+    await expect(guest.getByRole('group', { name: 'Quantity of Karahi' })).toHaveText('1');
     await guest.getByRole('button', { name: /Remove Karahi/ }).click();
     await guest.reload();
     await expect(guest.getByText('Your cart is empty')).toBeVisible();
@@ -95,7 +95,7 @@ test.describe('Order lifecycle', () => {
     const customer = await place.customer();
     const first = await place.buy(customer);
     await customer.goto('/orders');
-    await customer.getByRole('button', { name: 'Cancel order' }).click();
+    await customer.getByRole('button', { name: 'Cancel', exact: true }).click();
     await customer.getByRole('button', { name: /cancel/i }).last().click();
     await expect.poll(async () => (await place.order(first)).status).toBe('CANCELLED');
 

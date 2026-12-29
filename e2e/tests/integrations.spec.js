@@ -77,7 +77,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await customer.getByLabel('Phone Number').fill('03001112222');
     await customer.getByLabel('Complete Address').fill('House 7, Street 9');
     await customer.getByRole('button', { name: 'Continue to Payment' }).click();
-    await customer.getByRole('button', { name: 'Card or bank app' }).click();
+    await customer.getByRole('radio', { name: /^Card or bank app/ }).check();
     await shot(customer, `p8-${size}-checkout-online`);
     await fits(customer, 'checkout');
     await customer.getByRole('button', { name: /Review/ }).click();
@@ -92,7 +92,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     expect(JSON.stringify(await place.api(chef, 'GET', '/api/chef/orders'))).not.toContain((await place.lastOrder()).orderNumber);
     await customer.getByRole('button', { name: 'Pay now' }).click();
     await customer.getByRole('button', { name: 'Pay', exact: true }).click();
-    await expect(customer.getByRole('heading', { name: 'Order placed' })).toBeVisible();
+    await expect(customer.getByRole('heading', { name: 'The kitchen has your order' })).toBeVisible();
     const order = await place.lastOrder();
     expect([order.isPaid, order.paymentMethod, await place.db('Payment').countDocuments({ order: order._id })]).toEqual([true, 'Online', 1]);
     expect(JSON.stringify(await place.api(chef, 'GET', '/api/chef/orders'))).toContain(order.orderNumber);
@@ -210,12 +210,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await customer.getByLabel('Complete Address').fill('House 7, Street 9');
     await customer.getByRole('button', { name: 'Continue to Payment' }).click();
     await customer.getByRole('radio', { name: /Rs. 200 off/ }).check();
-    await expect(customer.getByText('−Rs. 200')).toBeVisible();
+    await expect(customer.getByText('−Rs. 200').filter({ visible: true }).first()).toBeVisible();
     await shot(customer, `p8-${size}-reward`);
     await fits(customer, 'reward');
     await customer.getByRole('button', { name: /Review/ }).click();
-    await customer.getByRole('button', { name: 'Confirm Order' }).click();
-    await expect(customer.getByRole('heading', { name: 'Order placed' })).toBeVisible();
+    await customer.getByRole('button', { name: /^Place order/ }).click();
+    await expect(customer.getByRole('heading', { name: 'The kitchen has your order' })).toBeVisible();
     const order = await place.lastOrder();
     expect([order.discount, order.itemsPrice]).toEqual([200, 500]);
     await customer.goto('/profile?tab=points');

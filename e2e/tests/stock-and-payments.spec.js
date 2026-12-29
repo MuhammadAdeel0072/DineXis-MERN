@@ -76,7 +76,7 @@ test.describe('Payments', () => {
     await expect(cashier.getByRole('dialog')).toHaveCount(0);
     expect((await place.order(order)).isPaid).toBe(false);
     await customer.goto('/orders');
-    await customer.getByRole('button', { name: /View details/ }).click();
+    await customer.getByRole('link', { name: /Fix the payment/ }).click();
     await expect(customer.getByText(/No such transfer/).first()).toBeVisible();
   });
 });

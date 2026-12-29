@@ -5,7 +5,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.json': 'application/json' };
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 // The headers a live site sends, so that the tests also prove them.
@@ -109,8 +109,8 @@ const test = base.test.extend({
     place.enter = async (page, name) => {
       const email = `${name}@example.test`;
       await page.goto('/signin');
-      await page.getByLabel('Email Address').fill(email);
-      await page.getByRole('button', { name: 'Send OTP' }).click();
+      await page.getByLabel('Email').fill(email);
+      await page.getByRole('button', { name: 'Send code' }).click();
       await base.expect(page.getByLabel('Digit 1 of 6')).toBeVisible();
       const code = stack.outbox.filter((m) => m.to === email && m.code).at(-1).code;
       for (let i = 0; i < 6; i += 1) await page.getByLabel(`Digit ${i + 1} of 6`).fill(code[i]);
@@ -123,16 +123,16 @@ const test = base.test.extend({
       for (let i = 1; i < qty; i += 1) await page.getByRole('button', { name: 'Increase quantity' }).click();
       await page.getByRole('button', { name: /Add to cart/ }).click();
       await page.goto('/checkout');
-      if (pickup) await page.getByRole('button', { name: 'Pickup' }).click();
+      if (pickup) await page.getByRole('radio', { name: /^Pickup/ }).check();
       await page.getByLabel('Phone Number').fill('03001112222');
       if (!pickup) await page.getByLabel('Complete Address').fill('House 7, Street 9');
       if (area) await page.getByLabel('Delivery area').selectOption(area);
       if (note) await page.getByLabel(/Note for the restaurant/).fill(note);
       await page.getByRole('button', { name: 'Continue to Payment' }).click();
-      await page.getByRole('button', { name: new RegExp(`^${pay}`) }).click();
+      await page.getByRole('radio', { name: new RegExp(`^${pay}`) }).check();
       if (reference) await page.getByLabel('Transaction Reference').fill(reference);
       await page.getByRole('button', { name: /Review/ }).click();
-      await page.getByRole('button', { name: 'Confirm Order' }).click();
+      await page.getByRole('button', { name: /^Place order/ }).click();
       await base.expect(page).toHaveURL(/\/order-success\?id=/);
       return place.lastOrder();
     };

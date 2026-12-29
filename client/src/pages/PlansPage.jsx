@@ -1,11 +1,11 @@
 import { useEffect, useState, useCallback } from 'react';
-import {
-    Calendar, Clock, Plus, Play, Pause, CalendarDays, UtensilsCrossed, CreditCard, Loader2,
-} from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Calendar, Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useSocket } from '../hooks/useSocket';
 import apiClient from '../services/apiClient';
+import { ActionBar, Empty, Loading, Notice, PageHead, Sheet } from '../components/ui';
+import { day, hour, money } from '../utils/money';
 
 const STATUS = {
     ACTIVE: { label: 'Active', badge: 'dx-badge dx-badge-success' },
@@ -16,13 +16,15 @@ const STATUS = {
     COMPLETED: { label: 'Finished', badge: 'dx-badge' },
 };
 
+const SHORT = (days) => days.map((d) => d.slice(0, 3)).join(', ');
+
 const PlansPage = () => {
     const { socket } = useSocket();
     const [subscriptions, setSubscriptions] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
     const [busyId, setBusyId] = useState(null);
-    const navigate = useNavigate();
+    const [asking, setAsking] = useState(null); // { plan, what: 'pay' | 'stop' }
 
     const fetchSubscriptions = useCallback(async () => {
         try {
@@ -74,6 +76,7 @@ const PlansPage = () => {
             toast.error(err.response?.data?.message || 'That did not work. Please try again.');
         } finally {
             setBusyId(null);
+            setAsking(null);
         }
     };
 
@@ -89,12 +92,8 @@ const PlansPage = () => {
         'Meal plan resumed.'
     );
 
-    // "Pay now" previously linked to /checkout/:id, which is not a route.
     // Activation is the existing payment-confirmation endpoint PlanEditor uses.
     const handlePayNow = (plan) => {
-        if (!window.confirm(
-            `Confirm payment of Rs. ${plan.totalPrice?.toLocaleString() ?? ''} and start this meal plan?`
-        )) return;
         runAction(
             plan,
             () => apiClient.post(`/subscriptions/${plan._id}/activate`),
@@ -103,9 +102,6 @@ const PlansPage = () => {
     };
 
     const handleStop = (plan) => {
-        if (!window.confirm(
-            'Stop this meal plan? Future deliveries will be cancelled. This cannot be undone.'
-        )) return;
         runAction(
             plan,
             () => apiClient.put(`/subscriptions/${plan._id}/cancel`, { reason: 'User request' }),
@@ -114,141 +110,56 @@ const PlansPage = () => {
     };
 
     return (
-        <div className="container mx-auto px-4 sm:px-6 py-8 sm:py-12 max-w-6xl">
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-10 gap-6">
-                <div>
-                    <h1 className="text-4xl sm:text-5xl font-serif font-bold text-white mb-2">My meal plans</h1>
-                    <p className="dx-help">
-                        Regular deliveries of your chosen dishes. Pause, resume, edit, or stop a plan here.
-                    </p>
-                </div>
-                <button type="button" onClick={() => navigate('/plans/new')} className="dx-btn-primary shrink-0 w-full md:w-auto min-h-[48px]">
-                    <Plus className="w-4 h-4" aria-hidden="true" /> Start a new plan
-                </button>
-            </div>
-
-            {loading ? (
-                <div role="status" aria-label="Loading meal plans" className="space-y-4">
-                    {[0, 1].map((i) => <div key={i} className="dx-skeleton h-40" />)}
-                    <p className="dx-help">Loading your meal plans…</p>
-                </div>
-            ) : loadError ? (
-                <div role="alert" className="dx-alert-error">
-                    <p className="flex-1">We could not load your meal plans. Please check your connection and try again.</p>
-                    <button type="button" onClick={fetchSubscriptions} className="dx-btn-ghost shrink-0">Retry</button>
-                </div>
-            ) : subscriptions.length === 0 ? (
-                <div className="dx-empty">
-                    <div className="w-16 h-16 bg-gold/10 rounded-full flex items-center justify-center mx-auto mb-5">
-                        <Calendar className="w-8 h-8 text-gold" aria-hidden="true" />
-                    </div>
-                    <h2 className="text-xl text-white font-serif font-bold mb-2">No meal plans yet</h2>
-                    <p className="mb-6">
-                        Pick your dishes, delivery days, and time once — we will bring your food
-                        on schedule for a week up to two months.
-                    </p>
-                    <button type="button" onClick={() => navigate('/plans/new')} className="dx-btn-primary">
-                        Start your first plan
-                    </button>
-                </div>
-            ) : (
-                <ul className="space-y-4">
-                    {subscriptions.map((plan) => {
-                        const status = STATUS[plan.status] || { label: plan.status || 'Unknown', badge: 'dx-badge' };
-                        const busy = busyId === plan._id;
-                        const canStop = !['CANCELLED', 'EXPIRED', 'COMPLETED'].includes(plan.status);
-                        return (
-                            <li key={plan._id} className="dx-card p-5 sm:p-6 flex flex-col md:flex-row min-w-0 items-start md:items-center gap-5">
-                                <div className="w-16 h-16 sm:w-20 sm:h-20 bg-white/5 rounded-2xl flex flex-col items-center justify-center border border-white/10 shrink-0" aria-label={`${plan.remainingDays ?? 0} days remaining`}>
-                                    <span className="text-gold font-bold text-2xl leading-none">{plan.remainingDays ?? '—'}</span>
-                                    <span className="text-muted text-[10px] font-bold uppercase tracking-widest mt-1">Days left</span>
-                                </div>
-
-                                <div className="flex-1 min-w-0 w-full">
-                                    <div className="flex flex-wrap items-center gap-3 mb-2">
-                                        <h2 className="text-lg font-bold text-white dx-break">{plan.duration} meal plan</h2>
-                                        <span className={status.badge}>Status: {status.label}</span>
-                                    </div>
-                                    <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted">
-                                        {plan.deliveryDays?.length > 0 && (
-                                            <span className="flex items-center gap-1.5">
-                                                <CalendarDays className="w-4 h-4" aria-hidden="true" />
-                                                {plan.deliveryDays.join(', ')}
-                                            </span>
-                                        )}
-                                        {plan.deliveryTime && (
-                                            <span className="flex items-center gap-1.5">
-                                                <Clock className="w-4 h-4" aria-hidden="true" />
-                                                Delivery at {plan.deliveryTime}
-                                            </span>
-                                        )}
-                                        {plan.mealsPerDay != null && (
-                                            <span className="flex items-center gap-1.5">
-                                                <UtensilsCrossed className="w-4 h-4" aria-hidden="true" />
-                                                {plan.mealsPerDay} meal{plan.mealsPerDay === 1 ? '' : 's'} per day
-                                            </span>
-                                        )}
-                                    </div>
-                                    <p className="mt-2 text-sm text-muted">
-                                        Price: <span className="text-gold font-bold">Rs. {plan.totalPrice?.toLocaleString() ?? '—'}</span>
-                                        {plan.endDate && (
-                                            <> · Ends on {new Date(plan.endDate).toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' })}</>
-                                        )}
-                                    </p>
-                                    {plan.status === 'PENDING' && (
-                                        <p className="mt-2 text-sm text-warning">
-                                            This plan has not started yet. Confirm payment to activate it.
-                                        </p>
-                                    )}
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-                                    {plan.status === 'ACTIVE' && (
-                                        <button type="button" disabled={busy} onClick={() => handlePause(plan)} className="dx-btn-ghost flex-1 md:flex-none" aria-label={`Pause ${plan.duration} meal plan`}>
-                                            {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Pause className="w-4 h-4" aria-hidden="true" />}
-                                            Pause
-                                        </button>
-                                    )}
-                                    {plan.status === 'PAUSED' && (
-                                        <button type="button" disabled={busy} onClick={() => handleResume(plan)} className="dx-btn-primary flex-1 md:flex-none" aria-label={`Resume ${plan.duration} meal plan`}>
-                                            {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
-                                            Resume
-                                        </button>
-                                    )}
-                                    {plan.status === 'PENDING' && (
-                                        <button type="button" disabled={busy} onClick={() => handlePayNow(plan)} className="dx-btn-primary flex-1 md:flex-none" aria-label={`Pay and activate ${plan.duration} meal plan`}>
-                                            {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <CreditCard className="w-4 h-4" aria-hidden="true" />}
-                                            {busy ? 'Confirming…' : 'Pay and start'}
-                                        </button>
-                                    )}
-                                    {canStop && (
-                                        <>
-                                            <button
-                                                type="button"
-                                                disabled={busy}
-                                                onClick={() => navigate(`/plans/edit/${plan._id}`)}
-                                                className="dx-btn-ghost flex-1 md:flex-none"
-                                                aria-label={`Edit ${plan.duration} meal plan`}
-                                            >
-                                                Edit
-                                            </button>
-                                            <button
-                                                type="button"
-                                                disabled={busy}
-                                                onClick={() => handleStop(plan)}
-                                                className="dx-btn-danger flex-1 md:flex-none"
-                                                aria-label={`Stop ${plan.duration} meal plan`}
-                                            >
-                                                Stop plan
-                                            </button>
-                                        </>
-                                    )}
-                                </div>
-                            </li>
-                        );
-                    })}
-                </ul>
-            )}
+        <div className="dx-narrow pb-8">
+            <PageHead title="Meal plans" back />
+            {loading ? <Loading label="Loading your meal plans" />
+                : loadError ? <Notice kind="error" title="Your meal plans could not be loaded" action={<button type="button" onClick={fetchSubscriptions} className="dx-btn-ghost dx-small">Try again</button>}>Check your connection.</Notice>
+                    : subscriptions.length === 0 ? <Empty icon={Calendar} title="Decide your dinners once">Pick your dishes, days and times for one week up to two months. We bring them on time.</Empty>
+                        : (
+                            <ul className="space-y-4">
+                                {subscriptions.map((plan) => {
+                                    const status = STATUS[plan.status] || { label: plan.status || 'Unknown', badge: 'dx-badge' };
+                                    const busy = busyId === plan._id;
+                                    const over = ['CANCELLED', 'EXPIRED', 'COMPLETED'].includes(plan.status);
+                                    const all = plan.startDate && plan.endDate ? Math.max(1, Math.round((new Date(plan.endDate) - new Date(plan.startDate)) / 86400000)) : 0;
+                                    const left = Math.max(0, Math.min(all, plan.remainingDays ?? 0));
+                                    const name = `${plan.duration} meal plan`;
+                                    return (
+                                        <li key={plan._id} aria-label={name} className="dx-card p-5">
+                                            <h2 className="dx-h3 dx-break">{name}</h2>
+                                            <span className={`${status.badge} mt-2`}><span className="sr-only">Status: </span>{status.label}</span>
+                                            <p className="mt-3 dx-break">{plan.deliveryDays?.length > 0 && SHORT(plan.deliveryDays)}{plan.deliveryTime && ` at ${hour(plan.deliveryTime)}`}</p>
+                                            <p className="text-sm text-soft">{money(plan.totalPrice)}{plan.endDate && ` · ends on ${day(plan.endDate)}`}</p>
+                                            {['ACTIVE', 'PAUSED'].includes(plan.status) && all > 0 && (
+                                                <div className="mt-3">
+                                                    <div role="progressbar" aria-label="Days used" aria-valuemin={0} aria-valuemax={all} aria-valuenow={all - left} className="h-2 rounded-full bg-sand overflow-hidden"><div className="h-full rounded-full bg-brand" style={{ width: `${((all - left) / all) * 100}%` }} /></div>
+                                                    <p className="text-sm text-soft mt-2">{left} of {all} days left</p>
+                                                </div>
+                                            )}
+                                            {plan.status === 'PENDING' && <p className="text-sm text-soft mt-2">It starts once the payment is confirmed.</p>}
+                                            {!over && (
+                                                <div className="flex flex-wrap gap-2.5 mt-4">
+                                                    {plan.status === 'PENDING' && <button type="button" disabled={busy} onClick={() => setAsking({ plan, what: 'pay' })} aria-label={`Confirm payment of the ${name}`} className="dx-btn-primary dx-small">Confirm payment</button>}
+                                                    <Link to={`/plans/edit/${plan._id}`} aria-label={`Edit the ${name}`} className="dx-btn-ghost dx-small">Edit</Link>
+                                                    {plan.status === 'ACTIVE' && <button type="button" disabled={busy} onClick={() => handlePause(plan)} aria-label={`Pause the ${name}`} className="dx-btn-ghost dx-small">{busy ? 'Pausing…' : 'Pause'}</button>}
+                                                    {plan.status === 'PAUSED' && <button type="button" disabled={busy} onClick={() => handleResume(plan)} aria-label={`Resume the ${name}`} className="dx-btn-primary dx-small">{busy ? 'Resuming…' : 'Resume'}</button>}
+                                                    <button type="button" disabled={busy} onClick={() => setAsking({ plan, what: 'stop' })} aria-label={`Stop the ${name}`} className="dx-btn-danger dx-small">Stop</button>
+                                                </div>
+                                            )}
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
+            <ActionBar className="md:mt-6"><Link to="/plans/new" className="dx-btn-primary w-full"><Plus className="w-5 h-5" aria-hidden="true" />Start a new plan</Link></ActionBar>
+            <Sheet open={asking?.what === 'stop'} title="Stop this meal plan?" onClose={() => setAsking(null)}>
+                <p className="dx-help mb-5">No more deliveries will come. This cannot be undone.</p>
+                <div className="space-y-3"><button type="button" disabled={Boolean(busyId)} onClick={() => handleStop(asking.plan)} className="dx-btn-danger w-full">{busyId ? 'Stopping…' : 'Stop the plan'}</button><button type="button" onClick={() => setAsking(null)} className="dx-btn-ghost w-full">Keep my plan</button></div>
+            </Sheet>
+            <Sheet open={asking?.what === 'pay'} title="Confirm your payment" onClose={() => setAsking(null)}>
+                <p className="dx-help mb-5">Confirm the payment of <strong className="text-ink">{money(asking?.plan.totalPrice)}</strong> and start this meal plan.</p>
+                <div className="space-y-3"><button type="button" disabled={Boolean(busyId)} onClick={() => handlePayNow(asking.plan)} className="dx-btn-primary w-full">{busyId ? 'Confirming…' : 'Confirm payment'}</button><button type="button" onClick={() => setAsking(null)} className="dx-btn-ghost w-full">Not now</button></div>
+            </Sheet>
         </div>
     );
 };

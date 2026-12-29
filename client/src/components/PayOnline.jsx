@@ -17,8 +17,8 @@ const PayOnline = ({ orderId, label = 'Pay now', onPaid, className = '' }) => {
   };
   return (
     <div className={className}>
-      <button type="button" onClick={go} disabled={state.busy} className="dx-btn-primary w-full px-8 py-4 min-h-[52px]">{state.busy ? 'Opening the payment page…' : label}{!state.busy && <ExternalLink className="w-4 h-4" aria-hidden="true" />}</button>
-      {state.error && <p role="alert" className="text-sm text-error mt-3 dx-break">{state.error}</p>}
+      <button type="button" onClick={go} disabled={state.busy} className="dx-btn-primary w-full">{state.busy ? 'Opening the payment page…' : label}{!state.busy && <ExternalLink className="w-4 h-4" aria-hidden="true" />}</button>
+      {state.error && <p role="alert" className="dx-field-error dx-break">{state.error}</p>}
     </div>
   );
 };

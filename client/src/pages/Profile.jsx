@@ -1,593 +1,103 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { useAuth } from '../hooks/useAuth';
-import {
-    User, MapPin, Bell, Shield, LogOut, Camera, CheckCircle, ChevronRight,
-    Gift, Loader2, Save, Lock, X, Calendar, Clock, ShoppingBag,
-} from 'lucide-react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import apiClient from '../services/apiClient';
+import { useState } from 'react';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Armchair, Bell, Calendar, Camera, ChevronRight, CircleHelp, Heart, LogOut, MapPin, Pencil, Wallet } from 'lucide-react';
+import toast from 'react-hot-toast';
 import AddressBook from '../components/AddressBook';
 import LoyaltyPanel from '../components/LoyaltyPanel';
-import toast from 'react-hot-toast';
-import OrderHistory from './OrderHistory';
-import { getMyReservations } from '../services/reservationService';
+import { Avatar } from '../components/Navbar';
+import { ActionBar, Loading, PageHead, Sheet } from '../components/ui';
+import { useAuth } from '../hooks/useAuth';
+import { useCart } from '../hooks/useCart';
+import { useNotices } from '../hooks/useNotices';
 
-const TABS = [
-    { id: 'personal', label: 'Personal information', icon: User },
-    { id: 'address', label: 'Addresses', icon: MapPin },
-    { id: 'notifications', label: 'Notifications', icon: Bell },
-    { id: 'security', label: 'Password and security', icon: Shield },
-    { id: 'orders', label: 'My orders', icon: ShoppingBag },
-    { id: 'points', label: 'Points and rewards', icon: Gift },
-    { id: 'bookings', label: 'Booking history', icon: Calendar },
+const LINKS = [
+  ['Meal plans', '/plans', Calendar], ['Addresses', '/profile?tab=address', MapPin], ['Favourites', '/favourites', Heart], ['My bookings', '/reservation?tab=bookings', Armchair],
+  ['Wallet and settings', '/settings', Wallet], ['Notifications', '/notifications', Bell], ['Help', '/help', CircleHelp],
 ];
+// Older links to parts of this page that are pages of their own now.
+const MOVED = { orders: '/order-history', bookings: '/reservation?tab=bookings', security: '/settings', notifications: '/settings' };
 
-const TabHeading = ({ icon, title, subtitle, action }) => {
-    const Icon = icon;
-    return (
-    <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
-        <div className="flex items-center gap-4 min-w-0">
-            <div className="w-11 h-11 shrink-0 bg-gold/10 rounded-2xl flex items-center justify-center border border-gold/20">
-                <Icon className="w-5 h-5 text-gold" aria-hidden="true" />
-            </div>
-            <div>
-                <h2 className="text-2xl sm:text-3xl font-serif font-black text-white dx-break">{title}</h2>
-                <p className="text-muted text-sm mt-0.5">{subtitle}</p>
-            </div>
-        </div>
-        {action}
-    </div>
-    );
+/** Name, phone and picture. */
+const Details = ({ user, updateProfile, refreshProfile }) => {
+  // What was typed; the profile, which loads in the background, fills the rest.
+  const [typed, setTyped] = useState({});
+  const form = { firstName: user?.firstName || '', lastName: user?.lastName || '', phone: user?.phone || user?.phoneNumber || '', ...typed };
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const save = async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    if (!form.firstName.trim()) { setError('Enter your first name.'); return; }
+    setBusy('details'); setError('');
+    try {
+      await updateProfile({ firstName: form.firstName.trim(), lastName: form.lastName.trim(), phone: form.phone.trim() }, 'Your details are saved');
+      await refreshProfile();
+      setTyped({});
+    } catch (err) { setError(err.response?.data?.message || 'Your details could not be saved. Please try again.'); } finally { setBusy(''); }
+  };
+  const readPicture = (file) => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file); });
+  const setPicture = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || busy) return;
+    if (!file.type.startsWith('image/')) { toast.error('Please choose a picture.'); return; }
+    setBusy('picture');
+    try { await updateProfile({ avatar: await readPicture(file) }, 'Your picture is saved'); await refreshProfile(); } catch { /* updateProfile says what went wrong */ } finally { setBusy(''); }
+  };
+  return (
+    <form onSubmit={save} noValidate className="dx-card p-5 md:p-6 space-y-4">
+      <div className="flex items-center gap-4"><Avatar user={user} className="w-20 h-20 text-2xl" /><label className="dx-btn-ghost dx-small cursor-pointer has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-info"><Camera className="w-4 h-4" aria-hidden="true" />{busy === 'picture' ? 'Saving…' : 'Change picture'}<input type="file" accept="image/*" onChange={setPicture} className="sr-only" /></label></div>
+      <div className="grid md:grid-cols-2 gap-4">
+        <div><label htmlFor="first-name" className="dx-label">First name</label><input id="first-name" autoComplete="given-name" aria-invalid={Boolean(error) && !form.firstName.trim()} value={form.firstName} onChange={(e) => setTyped({ ...typed, firstName: e.target.value })} className="dx-input" /></div>
+        <div><label htmlFor="last-name" className="dx-label">Last name</label><input id="last-name" autoComplete="family-name" value={form.lastName} onChange={(e) => setTyped({ ...typed, lastName: e.target.value })} className="dx-input" /></div>
+      </div>
+      <div><label htmlFor="phone" className="dx-label">Phone number</label><input id="phone" type="tel" autoComplete="tel" placeholder="03001234567" value={form.phone} onChange={(e) => setTyped({ ...typed, phone: e.target.value })} className="dx-input" /></div>
+      <div><p className="dx-label">Email</p><p className="dx-break">{user?.email}</p><p className="dx-hint !mt-0.5">You sign in with this address. It cannot be changed here.</p></div>
+      {error && <p role="alert" className="dx-field-error">{error}</p>}
+      <ActionBar><button type="submit" disabled={Boolean(busy)} className="dx-btn-primary w-full">{busy === 'details' ? 'Saving…' : 'Save changes'}</button></ActionBar>
+    </form>
+  );
 };
 
 const Profile = () => {
-    const { user, loading: isLoading, logout, updateProfile, refreshProfile } = useAuth();
-    const navigate = useNavigate();
+  const { user, loading, logout, updateProfile, refreshProfile } = useAuth();
+  const { dispatch } = useCart();
+  const { unread } = useNotices();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [leaving, setLeaving] = useState(false);
+  const tab = params.get('tab');
 
-    const [params, setParams] = useSearchParams();
-    const activeTab = TABS.find((tab) => tab.id === params.get('tab'))?.id || 'personal';
-    const setActiveTab = (tab) => setParams({ tab }, { replace: true });
-    const [isSaving, setIsSaving] = useState(false);
-    const [showLogoutModal, setShowLogoutModal] = useState(false);
-    const [reservations, setReservations] = useState([]);
-    const [loadingReservations, setLoadingReservations] = useState(false);
-    const [reservationsError, setReservationsError] = useState(false);
-    const [personalError, setPersonalError] = useState('');
-    const [passwordError, setPasswordError] = useState('');
-    const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
-    const logoutCloseRef = useRef(null);
+  if (MOVED[tab]) return <Navigate to={MOVED[tab]} replace />;
+  if (loading) return <div className="dx-narrow py-8"><Loading label="Loading your profile" /></div>;
+  if (tab === 'address') return <div className="dx-narrow pb-8"><PageHead title="Addresses" backTo="/profile" /><AddressBook addresses={user?.addresses || []} onChanged={refreshProfile} /></div>;
+  if (tab === 'points') return <div className="dx-narrow pb-8"><PageHead title="Points and rewards" backTo="/profile" /><LoyaltyPanel /></div>;
+  if (tab === 'personal') return <div className="dx-narrow pb-8"><PageHead title="My details" backTo="/profile" /><Details user={user} updateProfile={updateProfile} refreshProfile={refreshProfile} /></div>;
 
-    // What was typed; the profile, which loads in the background, fills the rest.
-    const [typedInfo, setPersonalInfo] = useState({});
-    const personalInfo = {
-        firstName: user?.firstName || '',
-        lastName: user?.lastName || '',
-        phone: user?.phone || user?.phoneNumber || '',
-        ...typedInfo,
-    };
-    const [passwordData, setPasswordData] = useState({
-        currentPassword: '', newPassword: '', confirmPassword: '',
-    });
-
-    const fetchReservations = useCallback(async () => {
-        try {
-            setLoadingReservations(true);
-            setReservationsError(false);
-            const data = await getMyReservations();
-            setReservations(Array.isArray(data) ? data : []);
-        } catch {
-            setReservationsError(true);
-        } finally {
-            setLoadingReservations(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        if (activeTab === 'bookings') fetchReservations();
-    }, [activeTab, fetchReservations]);
-
-    useEffect(() => {
-        if (!showLogoutModal) return undefined;
-        logoutCloseRef.current?.focus();
-        const onKey = (e) => { if (e.key === 'Escape') setShowLogoutModal(false); };
-        document.addEventListener('keydown', onKey);
-        return () => document.removeEventListener('keydown', onKey);
-    }, [showLogoutModal]);
-
-    const handleSaveProfile = async (e) => {
-        e.preventDefault();
-        if (isSaving) return;
-        if (!personalInfo.firstName.trim() || !personalInfo.lastName.trim()) {
-            setPersonalError('Enter your first and last name.');
-            return;
-        }
-        setPersonalError('');
-        setIsSaving(true);
-        try {
-            await updateProfile({
-                firstName: personalInfo.firstName.trim(),
-                lastName: personalInfo.lastName.trim(),
-                phone: personalInfo.phone.trim(),
-            });
-            await refreshProfile();
-            toast.success('Personal information updated');
-        } catch (err) {
-            setPersonalError(err.response?.data?.message || 'We could not update your information. Your typed details are still here — please try again.');
-        } finally {
-            setIsSaving(false);
-        }
-    };
-
-    const handleAvatarChange = (e) => {
-        const file = e.target.files?.[0];
-        e.target.value = '';
-        if (!file || isUploadingPhoto) return;
-        if (!file.type.startsWith('image/')) {
-            toast.error('Please choose an image file.');
-            return;
-        }
-        const reader = new FileReader();
-        reader.onloadend = async () => {
-            setIsUploadingPhoto(true);
-            try {
-                await updateProfile({ avatar: reader.result });
-                await refreshProfile();
-                toast.success('Profile picture updated');
-            } catch {
-                toast.error('We could not update your photo. Please try a smaller image.');
-            } finally {
-                setIsUploadingPhoto(false);
-            }
-        };
-        reader.readAsDataURL(file);
-    };
-
-    const handlePasswordChange = async (e) => {
-        e.preventDefault();
-        if (isSaving) return;
-        if (!passwordData.currentPassword) {
-            setPasswordError('Enter your current password.');
-            return;
-        }
-        if (passwordData.newPassword.length < 8) {
-            setPasswordError('Your new password must be at least 8 characters.');
-            return;
-        }
-        if (passwordData.newPassword !== passwordData.confirmPassword) {
-            setPasswordError('The new passwords do not match.');
-            return;
-        }
-        setPasswordError('');
-        setIsSaving(true);
-        try {
-            const { data } = await apiClient.post('/auth/change-password', {
-                currentPassword: passwordData.currentPassword,
-                newPassword: passwordData.newPassword,
-            });
-            // Other sessions were signed out; keep this one with its new token.
-            if (data?.token) localStorage.setItem('dinexis_token', data.token);
-            toast.success('Password changed');
-            setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
-        } catch (err) {
-            setPasswordError(err.response?.data?.message || 'We could not change your password. Please try again.');
-        } finally {
-            setIsSaving(false);
-        }
-    };
-
-    const toggleEmails = async (emailUpdates) => {
-        if (isSaving) return;
-        setIsSaving(true);
-        try {
-            await updateProfile({ emailUpdates });
-            await refreshProfile();
-        } catch { /* updateProfile says what went wrong */ } finally {
-            setIsSaving(false);
-        }
-    };
-
-    if (isLoading) {
-        return (
-            <div role="status" aria-label="Loading your profile" className="container mx-auto px-4 py-16 max-w-7xl space-y-4">
-                <div className="dx-skeleton h-12 w-56 sm:w-64 max-w-full" />
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    <div className="dx-skeleton h-96" />
-                    <div className="dx-skeleton h-96 lg:col-span-2" />
-                </div>
-                <p className="dx-help">Loading your profile…</p>
-            </div>
-        );
-    }
-
-    const reservationBadge = (status) => {
-        switch (status) {
-            case 'Confirmed': return 'dx-badge dx-badge-success';
-            case 'Cancelled': return 'dx-badge dx-badge-error';
-            case 'Completed': return 'dx-badge dx-badge-info';
-            default: return 'dx-badge dx-badge-warning';
-        }
-    };
-
-    return (
-        <div className="container mx-auto px-4 sm:px-6 py-10 sm:py-12 max-w-7xl">
-            <h1 className="sr-only">My profile</h1>
-            <div className="flex flex-col lg:flex-row gap-6 lg:gap-10">
-                <div className="w-full lg:w-80 shrink-0">
-                    <div className="dx-card p-5 sm:p-8 lg:sticky lg:top-24">
-                        <div className="flex flex-col items-center text-center mb-8">
-                            <div className="relative mb-5">
-                                <div className="w-24 h-24 rounded-full border-2 border-gold/30 bg-charcoal overflow-hidden flex items-center justify-center">
-                                    {user?.avatar
-                                        ? <img src={user.avatar} alt="Your profile picture" className="w-full h-full object-cover" />
-                                        : <User className="w-12 h-12 text-gold/40" aria-hidden="true" />}
-                                </div>
-                                <label
-                                    htmlFor="profile-avatar-file"
-                                    aria-label={isUploadingPhoto ? 'Uploading profile picture' : 'Change profile picture'}
-                                    className="dx-touch absolute -bottom-1 -right-1 bg-gold rounded-full flex items-center justify-center cursor-pointer border-2 border-charcoal"
-                                >
-                                    {isUploadingPhoto
-                                        ? <Loader2 className="w-5 h-5 text-charcoal animate-spin" aria-hidden="true" />
-                                        : <Camera className="w-5 h-5 text-charcoal" aria-hidden="true" />}
-                                </label>
-                                <input
-                                    id="profile-avatar-file"
-                                    type="file"
-                                    className="sr-only"
-                                    accept="image/*"
-                                    onChange={handleAvatarChange}
-                                />
-                            </div>
-                            <p className="text-2xl font-serif font-black text-white mb-1 break-words">
-                                {user?.firstName} {user?.lastName}
-                            </p>
-                            <p className="text-sm text-muted break-all">{user?.email}</p>
-                        </div>
-
-                        <nav aria-label="Profile sections">
-                            <ul className="space-y-1">
-                                {TABS.map((tab) => {
-                                    const Icon = tab.icon;
-                                    const isActive = activeTab === tab.id;
-                                    return (
-                                        <li key={tab.id}>
-                                            <button
-                                                type="button"
-                                                onClick={() => setActiveTab(tab.id)}
-                                                aria-current={isActive ? 'page' : undefined}
-                                                className={`w-full min-h-[44px] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl text-left transition-all ${
-                                                    isActive
-                                                        ? 'bg-gold text-charcoal font-bold'
-                                                        : 'text-muted hover:bg-white/5 hover:text-white'
-                                                }`}
-                                            >
-                                                <span className="flex items-center gap-3 min-w-0">
-                                                    <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-charcoal' : 'text-gold'}`} aria-hidden="true" />
-                                                    <span className="text-sm font-bold">{tab.label}</span>
-                                                </span>
-                                                <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                                            </button>
-                                        </li>
-                                    );
-                                })}
-                            </ul>
-                            <div className="pt-4 mt-4 border-t border-white/5">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowLogoutModal(true)}
-                                    className="w-full min-h-[44px] flex items-center gap-3 px-4 py-3 rounded-2xl text-error hover:bg-error/10 font-bold text-sm"
-                                >
-                                    <LogOut className="w-5 h-5" aria-hidden="true" />
-                                    Sign out
-                                </button>
-                            </div>
-                        </nav>
-                    </div>
-                </div>
-
-                <div className="flex-1 min-w-0">
-                    <div className="dx-card p-5 sm:p-8 md:p-10">
-                        {activeTab === 'points' && <><TabHeading icon={Gift} title="Points and rewards" subtitle="What you earned and what it is worth" /><LoyaltyPanel /></>}
-                        {activeTab === 'personal' && (
-                            <div>
-                                <TabHeading icon={User} title="Personal information" subtitle="Your name, email, and phone number" />
-                                <form onSubmit={handleSaveProfile} noValidate>
-                                    {personalError && <div role="alert" className="dx-alert-error mb-5"><p>{personalError}</p></div>}
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                                        <div>
-                                            <label htmlFor="profile-first-name" className="dx-label">First name *</label>
-                                            <input
-                                                id="profile-first-name"
-                                                required
-                                                autoComplete="given-name"
-                                                value={personalInfo.firstName}
-                                                onChange={(e) => setPersonalInfo({ ...typedInfo, firstName: e.target.value })}
-                                                className="dx-input"
-                                            />
-                                        </div>
-                                        <div>
-                                            <label htmlFor="profile-last-name" className="dx-label">Last name *</label>
-                                            <input
-                                                id="profile-last-name"
-                                                required
-                                                autoComplete="family-name"
-                                                value={personalInfo.lastName}
-                                                onChange={(e) => setPersonalInfo({ ...typedInfo, lastName: e.target.value })}
-                                                className="dx-input"
-                                            />
-                                        </div>
-                                        <div>
-                                            <span className="dx-label" id="profile-email-label">Email address</span>
-                                            <p aria-labelledby="profile-email-label" className="dx-input flex items-center justify-between gap-3 text-muted break-all">
-                                                {user?.email || 'Not available'}
-                                                <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
-                                            </p>
-                                            <p className="text-sm text-muted mt-2">Your email is used to sign in and cannot be changed here.</p>
-                                        </div>
-                                        <div>
-                                            <label htmlFor="profile-phone" className="dx-label">Phone number</label>
-                                            <input
-                                                id="profile-phone"
-                                                type="tel"
-                                                autoComplete="tel"
-                                                inputMode="tel"
-                                                value={personalInfo.phone}
-                                                onChange={(e) => setPersonalInfo({ ...typedInfo, phone: e.target.value })}
-                                                className="dx-input"
-                                                placeholder="03xx-xxxxxxx"
-                                            />
-                                        </div>
-                                    </div>
-                                    <button type="submit" disabled={isSaving} className="dx-btn-primary mt-8 px-8 py-4 min-h-[52px] w-full sm:w-auto uppercase tracking-widest">
-                                        {isSaving
-                                            ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                                            : <Save className="w-4 h-4" aria-hidden="true" />}
-                                        {isSaving ? 'Saving…' : 'Save changes'}
-                                    </button>
-                                </form>
-                            </div>
-                        )}
-
-                        {activeTab === 'address' && (
-                            <div>
-                                <TabHeading icon={MapPin} title="Addresses" subtitle="Where we may bring your orders" />
-                                <AddressBook addresses={user?.addresses || []} onChanged={refreshProfile} />
-                            </div>
-                        )}
-
-                        {activeTab === 'notifications' && (
-                            <div>
-                                <TabHeading icon={Bell} title="Notifications" subtitle="How we keep you updated" />
-                                <div className="space-y-4">
-                                    <div className="p-5 bg-white/[0.02] border border-white/5 rounded-3xl">
-                                        <h3 className="text-white font-bold mb-1">Order updates</h3>
-                                        <p className="dx-help mb-4">Every step of your order is listed under Notifications in the app.</p>
-                                        <label className="flex items-start gap-3 min-h-[44px] text-white">
-                                            <input type="checkbox" disabled={isSaving} checked={user?.emailUpdates !== false} onChange={(e) => toggleEmails(e.target.checked)} className="w-5 h-5 mt-0.5 shrink-0 accent-[#d4af37]" />
-                                            <span>Also email me when my order is confirmed, on its way, ready, delivered or cancelled</span>
-                                        </label>
-                                        <Link to="/notifications" className="dx-btn-ghost w-full sm:w-auto mt-4">Open notifications</Link>
-                                    </div>
-                                    <div className="p-5 bg-white/[0.02] border border-white/5 rounded-3xl">
-                                        <h3 className="text-white font-bold mb-1">Meal plan reminders</h3>
-                                        <p className="dx-help mb-4">
-                                            Your upcoming meal-plan deliveries and plan status are shown on the
-                                            meal plans page.
-                                        </p>
-                                        <Link to="/plans" className="dx-btn-ghost w-full sm:w-auto">View meal plans</Link>
-                                    </div>
-                                    <div className="p-5 bg-white/[0.02] border border-white/5 rounded-3xl">
-                                        <h3 className="text-white font-bold mb-1">Account and security</h3>
-                                        <p className="dx-help mb-4">
-                                            Sign-in codes are emailed to you when you sign in. Password and
-                                            account controls are in Settings.
-                                        </p>
-                                        <Link to="/settings" className="dx-btn-ghost w-full sm:w-auto">Open settings</Link>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-
-                        {activeTab === 'security' && (
-                            <div>
-                                <TabHeading icon={Shield} title="Password and security" subtitle="Keep your account safe" />
-                                <form onSubmit={handlePasswordChange} noValidate className="space-y-5 bg-white/[0.02] p-4 sm:p-6 rounded-3xl border border-white/5 mb-6">
-                                    <h3 className="text-lg font-serif font-bold text-white">Change password</h3>
-                                    {passwordError && <div role="alert" className="dx-alert-error"><p>{passwordError}</p></div>}
-                                    <div>
-                                        <label htmlFor="profile-current-password" className="dx-label">Current password *</label>
-                                        <input
-                                            id="profile-current-password"
-                                            type="password"
-                                            required
-                                            autoComplete="current-password"
-                                            value={passwordData.currentPassword}
-                                            onChange={(e) => setPasswordData({ ...passwordData, currentPassword: e.target.value })}
-                                            className="dx-input"
-                                        />
-                                    </div>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                                        <div>
-                                            <label htmlFor="profile-new-password" className="dx-label">New password *</label>
-                                            <input
-                                                id="profile-new-password"
-                                                type="password"
-                                                required
-                                                minLength={8}
-                                                autoComplete="new-password"
-                                                aria-describedby="profile-new-password-help"
-                                                value={passwordData.newPassword}
-                                                onChange={(e) => setPasswordData({ ...passwordData, newPassword: e.target.value })}
-                                                className="dx-input"
-                                            />
-                                            <p id="profile-new-password-help" className="text-sm text-muted mt-2">At least 8 characters.</p>
-                                        </div>
-                                        <div>
-                                            <label htmlFor="profile-confirm-password" className="dx-label">Confirm new password *</label>
-                                            <input
-                                                id="profile-confirm-password"
-                                                type="password"
-                                                required
-                                                autoComplete="new-password"
-                                                value={passwordData.confirmPassword}
-                                                onChange={(e) => setPasswordData({ ...passwordData, confirmPassword: e.target.value })}
-                                                className="dx-input"
-                                            />
-                                        </div>
-                                    </div>
-                                    <button type="submit" disabled={isSaving} className="dx-btn-primary px-8 py-4 min-h-[52px] w-full sm:w-auto uppercase tracking-widest">
-                                        {isSaving
-                                            ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                                            : <CheckCircle className="w-4 h-4" aria-hidden="true" />}
-                                        {isSaving ? 'Saving…' : 'Update password'}
-                                    </button>
-                                </form>
-
-                                <div className="bg-error/5 border border-error/20 p-5 sm:p-6 rounded-3xl flex flex-col md:flex-row min-w-0 items-start md:items-center justify-between gap-5">
-                                    <div>
-                                        <h3 className="text-white font-bold mb-1">Delete account</h3>
-                                        <p className="text-sm text-muted">
-                                            Permanently delete your account and data. This is done in Settings,
-                                            where you confirm by typing DELETE.
-                                        </p>
-                                    </div>
-                                    <Link to="/settings" className="dx-btn-danger shrink-0 w-full md:w-auto">
-                                        Delete account in Settings
-                                    </Link>
-                                </div>
-                            </div>
-                        )}
-
-                        {activeTab === 'orders' && (
-                            <div>
-                                <TabHeading icon={ShoppingBag} title="Order history" subtitle="Your completed orders" />
-                                <OrderHistory hideHeader />
-                            </div>
-                        )}
-
-                        {activeTab === 'bookings' && (
-                            <div>
-                                <TabHeading
-                                    icon={Calendar}
-                                    title="Booking history"
-                                    subtitle="Your table reservations"
-                                    action={(
-                                        <button type="button" onClick={() => navigate('/reservation')} className="dx-btn-primary w-full sm:w-auto">
-                                            Book a table
-                                        </button>
-                                    )}
-                                />
-                                {loadingReservations ? (
-                                    <div role="status" aria-label="Loading bookings" className="space-y-4">
-                                        {[0, 1, 2].map((i) => <div key={i} className="dx-skeleton h-24" />)}
-                                        <p className="dx-help">Loading your bookings…</p>
-                                    </div>
-                                ) : reservationsError ? (
-                                    <div role="alert" className="dx-alert-error">
-                                        <p className="flex-1">We could not load your bookings. Please try again.</p>
-                                        <button type="button" onClick={fetchReservations} className="dx-btn-ghost shrink-0">Retry</button>
-                                    </div>
-                                ) : reservations.length > 0 ? (
-                                    <ul className="space-y-4">
-                                        {reservations.map((res) => (
-                                            <li key={res._id} className="bg-white/[0.02] border border-white/10 p-4 sm:p-5 rounded-3xl min-w-0 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                                                <div className="flex items-center gap-4 min-w-0">
-                                                    <div className="w-14 h-14 sm:w-16 sm:h-16 shrink-0 bg-white/5 rounded-2xl flex flex-col items-center justify-center border border-white/10">
-                                                        <span className="text-gold font-black text-xl leading-none">
-                                                            {new Date(res.reservationDate).getDate()}
-                                                        </span>
-                                                        <span className="text-muted text-[10px] uppercase font-black tracking-widest mt-1">
-                                                            {new Date(res.reservationDate).toLocaleString('default', { month: 'short' })}
-                                                        </span>
-                                                    </div>
-                                                    <div className="min-w-0">
-                                                        <p className="text-white font-bold mb-1.5 flex flex-wrap items-center gap-2">
-                                                            {res.occasion || 'Table reservation'}
-                                                            <span className={reservationBadge(res.status)}>Status: {res.status}</span>
-                                                        </p>
-                                                        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
-                                                            <span className="flex items-center gap-1.5">
-                                                                <Clock className="w-4 h-4" aria-hidden="true" /> {res.reservationTime}
-                                                            </span>
-                                                            <span className="flex items-center gap-1.5">
-                                                                <User className="w-4 h-4" aria-hidden="true" />
-                                                                {res.numberOfGuests} guest{res.numberOfGuests === 1 ? '' : 's'}
-                                                            </span>
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                                <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
-                                                    <span className={res.paymentStatus === 'Paid' ? 'dx-badge dx-badge-success' : 'dx-badge dx-badge-warning'}>
-                                                        {res.paymentStatus === 'Paid' ? 'Paid' : 'Payment pending'}
-                                                    </span>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => navigate('/reservation')}
-                                                        aria-label="Manage this booking on the reservation page"
-                                                        className="dx-touch flex items-center justify-center rounded-xl border border-white/10 text-gold hover:border-gold/40"
-                                                    >
-                                                        <ChevronRight className="w-5 h-5" aria-hidden="true" />
-                                                    </button>
-                                                </div>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                ) : (
-                                    <div className="dx-empty">
-                                        <Calendar className="w-12 h-12 text-gold mx-auto mb-4" aria-hidden="true" />
-                                        <h3 className="text-lg font-serif font-bold text-white mb-2">No bookings yet</h3>
-                                        <p className="mb-5">When you book a table, it will appear here.</p>
-                                        <button type="button" onClick={() => navigate('/reservation')} className="dx-btn-primary w-full sm:w-auto">
-                                            Book a table
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
-
-            {showLogoutModal && (
-                <div className="dx-modal-backdrop z-[100] bg-black/90" onClick={() => setShowLogoutModal(false)}>
-                    <div
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby="profile-logout-title"
-                        className="dx-card dx-modal-panel p-6 sm:p-10 max-w-md w-full text-center relative"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <button
-                            ref={logoutCloseRef}
-                            type="button"
-                            onClick={() => setShowLogoutModal(false)}
-                            aria-label="Close sign out confirmation"
-                            className="dx-touch absolute top-4 right-4 flex items-center justify-center rounded-2xl border border-white/10 text-muted hover:text-white"
-                        >
-                            <X className="w-5 h-5" aria-hidden="true" />
-                        </button>
-                        <div className="w-16 h-16 bg-error/10 rounded-full flex items-center justify-center mx-auto mb-6 border border-error/20">
-                            <LogOut className="w-8 h-8 text-error" aria-hidden="true" />
-                        </div>
-                        <h2 id="profile-logout-title" className="text-3xl font-serif font-black text-white mb-3">Sign out?</h2>
-                        <p className="dx-help mb-8">You will need to sign in again to order food or manage your account.</p>
-                        <div className="flex flex-col sm:flex-row gap-3">
-                            <button type="button" onClick={() => setShowLogoutModal(false)} className="dx-btn-ghost flex-1 py-4">
-                                Cancel
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => { logout(); navigate('/'); }}
-                                className="dx-btn-danger flex-1 py-4"
-                            >
-                                Sign out
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-        </div>
-    );
+  const signOut = () => { dispatch({ type: 'FORGET_CART' }); logout(); navigate('/'); };
+  return (
+    <div className="dx-narrow pb-8">
+      <PageHead title="Profile" className="!pb-4" />
+      <Link to="/profile?tab=personal" aria-label="Change my details" className="flex items-center gap-4 mb-5 rounded-2xl group">
+        <Avatar user={user} className="w-16 h-16 text-lg" />
+        <span className="flex-1 min-w-0"><span className="block font-head font-extrabold text-[1.625rem] leading-tight dx-break">{[user?.firstName, user?.lastName].filter(Boolean).join(' ') || 'Welcome'}</span><span className="block text-sm text-soft dx-break">{user?.email}</span></span>
+        <span className="dx-touch inline-flex items-center justify-center rounded-full group-hover:bg-tint"><Pencil className="w-5 h-5" aria-hidden="true" /></span>
+      </Link>
+      <Link to="/profile?tab=points" className="flex items-center justify-between gap-4 bg-peach rounded-3xl px-5 py-4 mb-4 transition duration-200 hover:shadow-float">
+        <span><span className="block font-bold text-lg">{(user?.loyaltyPoints || 0).toLocaleString('en-US')} points</span><span className="block text-sm text-soft">{user?.loyaltyTier ? `${user.loyaltyTier} member` : 'See what they are worth'}</span></span><ChevronRight className="w-5 h-5" aria-hidden="true" />
+      </Link>
+      <nav aria-label="My account" className="dx-card px-4 py-2">
+        <ul className="divide-y divide-line">
+          {LINKS.map(([name, to, Icon]) => <li key={name}><Link to={to} className="flex items-center gap-4 min-h-[64px] font-medium hover:text-rust"><span className="dx-tile"><Icon className="w-5 h-5" aria-hidden="true" /></span><span className="flex-1">{name}{name === 'Notifications' && unread > 0 && <span className="dx-badge dx-badge-brand ml-3">{unread} new</span>}</span><ChevronRight className="w-5 h-5" aria-hidden="true" /></Link></li>)}
+        </ul>
+      </nav>
+      <button type="button" onClick={() => setLeaving(true)} className="dx-link mt-4 px-4"><LogOut className="w-5 h-5" aria-hidden="true" />Sign out</button>
+      <Sheet open={leaving} title="Sign out?" onClose={() => setLeaving(false)}>
+        <p className="dx-help mb-5">Your cart waits for you until you sign in again.</p>
+        <div className="space-y-3"><button type="button" onClick={signOut} className="dx-btn-primary w-full">Sign out</button><button type="button" onClick={() => setLeaving(false)} className="dx-btn-ghost w-full">Stay signed in</button></div>
+      </Sheet>
+    </div>
+  );
 };
 
 export default Profile;

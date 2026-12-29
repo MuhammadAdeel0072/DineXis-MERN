@@ -66,7 +66,7 @@ test('every customer page opens, also on a phone', async ({ place }) => {
     await page.goto(`/${path}`);
     await expect(page.getByRole('heading').first(), path).toBeVisible();
     await page.waitForLoadState('networkidle');
-    await expect(page.locator('.dx-alert-error'), path).toHaveCount(0);
+    await expect(page.locator('.dx-alert-error, [data-kind=error]'), path).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${path} fits the screen`).toBeLessThanOrEqual(0);
   }
 });

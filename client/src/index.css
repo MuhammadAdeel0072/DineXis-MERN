@@ -1,61 +1,98 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap');
 @import "tailwindcss";
 
-@keyframes shimmer {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(100%); }
-}
-
-.animate-shimmer {
-  animation: shimmer 2s infinite;
-}
-
+/* ---- The approved design: cream page, white cards, orange actions ---- */
 @theme {
-  --color-charcoal: #121212;
-  --color-off-white: #F9F9F9;
-  --color-gold: #D4AF37;
-  --color-soft-white: #E0E0E0;
-  --color-crimson: #dc143c;
-  /* HCI design-system tokens (shared names across DineXis apps) */
-  --color-surface: #1a1a1a;
-  --color-surface-2: #222222;
-  --color-muted: #b8b3a7;
-  --color-success: #34d399;
-  --color-warning: #fbbf24;
-  --color-error: #f87171;
-  --color-info: #60a5fa;
-  --radius-dx-sm: 0.75rem;
-  --radius-dx-md: 1rem;
-  --radius-dx-lg: 1.5rem;
-  --shadow-dx-card: 0 20px 40px rgba(0, 0, 0, 0.35);
-  --shadow-dx-pop: 0 30px 90px rgba(0, 0, 0, 0.8);
-  --ease-dx: cubic-bezier(0.22, 1, 0.36, 1);
-  --font-sans: 'Outfit', sans-serif;
-  --font-serif: 'Playfair Display', serif;
+  --color-page: #fff9f0;
+  --color-card: #ffffff;
+  --color-ink: #2b1b10;
+  --color-soft: #6b5848;
+  --color-brand: #f7941d;
+  --color-on-brand: #2b1b10;
+  --color-rust: #a84800;
+  --color-tint: #fdf1df;
+  --color-peach: #ffe7c4;
+  --color-sand: #f6e4c8;
+  --color-line: #f3e6d3;
+  --color-edge: #9c836f;
+  --color-ok: #1f7a4d;
+  --color-ok-bg: #dff4e7;
+  --color-warn: #6b4a00;
+  --color-warn-bg: #feefc6;
+  --color-info: #1f6393;
+  --color-info-bg: #ddeef8;
+  --color-danger: #a5161c;
+  --color-danger-bg: #fce3df;
+  /* The dark brown cards keep their colours in both themes. */
+  --color-night: #2b1b10;
+  --color-cream: #fff9f0;
+  --shadow-card: 0 2px 8px rgba(107, 66, 26, 0.06);
+  --shadow-float: 0 10px 28px rgba(107, 66, 26, 0.09);
+  --font-sans: 'Figtree', system-ui, sans-serif;
+  --font-head: 'Gabarito', 'Figtree', system-ui, sans-serif;
+
+  /* Earlier names, still used by the old office page at /admin. */
+  --color-charcoal: var(--color-page);
+  --color-surface: var(--color-card);
+  --color-surface-2: var(--color-tint);
+  --color-off-white: var(--color-ink);
+  --color-soft-white: var(--color-ink);
+  --color-gold: var(--color-rust);
+  --color-crimson: var(--color-danger);
+  --color-muted: var(--color-soft);
+  --color-success: var(--color-ok);
+  --color-warning: var(--color-warn);
+  --color-error: var(--color-danger);
+  --font-serif: var(--font-head);
 }
 
-:root {
-  --dx-transition: 200ms cubic-bezier(0.22, 1, 0.36, 1);
+/* Dark: the same warm palette turned round. Chosen in Settings. */
+[data-theme="dark"] {
+  --color-page: #1b120c;
+  --color-card: #291c13;
+  --color-ink: #fdf1df;
+  --color-soft: #cdbba8;
+  --color-rust: #ffb45f;
+  --color-tint: #35261a;
+  --color-peach: #4b331c;
+  --color-sand: #403022;
+  --color-line: #402f21;
+  --color-edge: #9a836d;
+  --color-ok: #86dcab;
+  --color-ok-bg: #173b29;
+  --color-warn: #f6d684;
+  --color-warn-bg: #42340f;
+  --color-info: #a5d2f1;
+  --color-info-bg: #16364c;
+  --color-danger: #ffb8b0;
+  --color-danger-bg: #4d201c;
+  --color-night: #3a2818;
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
+/* The old office page writes "white" and "black" for text and shades. */
+/* As in the design file: no herbs around the dish in the dark theme. */
+[data-theme="dark"] .dx-herb { display: none; }
+
+.dx-old { --color-white: var(--color-ink); --color-black: var(--color-tint); }
 
 @layer base {
+  html { overflow-x: clip; }
   body {
-    background-color: #121212;
-    color: #E0E0E0;
-    font-family: 'Outfit', sans-serif;
+    min-height: 100dvh;
+    background-color: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
     overflow-x: clip;
   }
-
-  /* Visible keyboard focus everywhere (Nielsen: visibility / error prevention) */
-  :focus-visible {
-    outline: 2px solid #D4AF37;
-    outline-offset: 2px;
-  }
-
-  img {
-    max-width: 100%;
-  }
-
+  h1, h2, h3 { font-family: var(--font-head); font-weight: 800; letter-spacing: -0.015em; text-wrap: balance; }
+  /* Long words, emails and order numbers wrap instead of widening the page. */
+  p, h1, h2, h3, h4, li, td, th, span, a, button, label { overflow-wrap: break-word; }
+  fieldset { min-width: 0; }
+  img, video, canvas { max-width: 100%; height: auto; }
+  input, select, textarea { max-width: 100%; min-width: 0; }
+  button:not(:disabled), [role="button"], select, summary { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-info); outline-offset: 2px; }
+  #main:focus-visible { outline: none; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.01ms !important;
@@ -67,277 +104,85 @@
 }
 
 @layer components {
-  .btn-primary {
-    @apply bg-gold text-[#121212] px-6 py-3 rounded-md font-bold transition-all;
-  }
+  /* Page widths: 16px beside the content on phones, 40px on tablets, 1248px wide at most. */
+  .dx-wide { @apply w-full max-w-[1296px] mx-auto px-5 md:px-10 lg:px-6; }
+  .dx-narrow { @apply w-full max-w-[760px] mx-auto px-5 md:px-10 lg:px-6; }
 
-  .btn-primary:hover {
-    @apply opacity-90;
-  }
+  .dx-title { @apply font-head font-extrabold text-[2rem] md:text-[2.75rem] leading-[1.1]; }
+  .dx-h2 { @apply font-head font-extrabold text-[2rem] lg:text-[2.875rem] leading-[1.08]; }
+  .dx-h3 { @apply font-sans font-bold text-lg leading-snug tracking-normal; }
+  .dx-price { @apply font-bold text-rust whitespace-nowrap; }
+  .dx-help { @apply text-[15px] text-soft leading-relaxed; }
 
-  .btn-secondary {
-    @apply bg-crimson text-white px-6 py-3 rounded-md font-bold transition-all;
+  .dx-btn, .dx-btn-primary, .dx-btn-ghost, .dx-btn-danger {
+    @apply inline-flex items-center justify-center gap-2 min-h-[52px] px-7 py-2.5 rounded-full font-semibold text-base text-center border border-transparent transition duration-200;
   }
+  .dx-btn-primary { @apply bg-brand text-on-brand hover:brightness-95 active:scale-[0.98]; }
+  .dx-btn-ghost { @apply bg-card text-ink border-edge hover:bg-tint active:scale-[0.98]; }
+  .dx-btn-danger { @apply bg-danger-bg text-danger hover:brightness-95 active:scale-[0.98]; }
+  :is(.dx-btn, .dx-btn-primary, .dx-btn-ghost, .dx-btn-danger):disabled { @apply opacity-50 cursor-not-allowed; }
+  .dx-small { @apply min-h-[44px] px-5 py-1.5; }
+  .dx-link { @apply inline-flex items-center gap-2 min-h-[44px] font-semibold text-rust hover:underline underline-offset-4; }
+  .dx-round { @apply relative inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-full bg-card text-ink border border-line shadow-card transition duration-200 hover:bg-tint; }
+  .dx-dot { @apply absolute top-0 right-0 w-3 h-3 rounded-full bg-brand; }
+  .dx-plus { @apply inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-full bg-brand text-on-brand transition duration-200 hover:brightness-95 active:scale-95; }
 
-  .btn-secondary:hover {
-    @apply opacity-90;
-  }
+  .dx-card { @apply bg-card border border-line rounded-[28px]; }
+  .dx-tile { @apply inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-2xl bg-peach text-rust; }
+  .dx-picture { @apply shrink-0 rounded-[20px] bg-tint object-cover; }
 
-  .glass-overlay {
-    background: rgba(26, 26, 26, 0.95) !important;
-    backdrop-filter: blur(20px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.1) !important;
-    box-shadow: 0 40px 100px rgba(0, 0, 0, 0.8) !important;
-  }
+  .dx-chip { @apply inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-[18px] rounded-full border border-line bg-card text-ink font-medium text-[15px] whitespace-nowrap transition duration-200 hover:bg-tint; }
+  .dx-chip:is([aria-pressed="true"], [aria-current="page"], [aria-current="true"]) { @apply bg-ink text-page border-ink; }
+  .dx-chip:disabled { @apply opacity-45 line-through cursor-not-allowed; }
 
-  .card-premium {
-    background: rgba(255, 255, 255, 0.02);
-    backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    border-radius: 2.5rem;
-    transition: all 0.3s ease;
-  }
+  .dx-badge { @apply inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[13px] font-semibold leading-snug bg-sand text-soft; }
+  .dx-badge::before { content: ''; @apply w-1.5 h-1.5 shrink-0 rounded-full bg-current; }
+  .dx-badge-brand { @apply bg-peach text-rust; }
+  .dx-badge-success { @apply bg-ok-bg text-ok; }
+  .dx-badge-warning { @apply bg-warn-bg text-warn; }
+  .dx-badge-error { @apply bg-danger-bg text-danger; }
+  .dx-badge-info { @apply bg-info-bg text-info; }
 
-  .card-premium:hover {
-    border-color: rgba(212, 175, 55, 0.2);
-    background: rgba(255, 255, 255, 0.03);
-  }
-  /* ---- dx- design-system components ---- */
-  .dx-btn {
-    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-2xl font-bold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed;
-    transition-duration: 200ms;
-  }
-  .dx-btn-primary { @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-2xl font-bold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed bg-gold text-charcoal hover:opacity-90 active:scale-[0.98]; }
-  .dx-btn-ghost { @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-2xl font-bold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed bg-white/5 text-soft-white border border-white/10 hover:border-gold/40 hover:text-gold; }
-  .dx-input {
-    @apply w-full min-h-[44px] bg-white/[0.03] border border-white/10 rounded-2xl px-4 py-3 text-white outline-none transition-all placeholder:text-muted;
-  }
-  .dx-input:focus { @apply border-gold; }
-  .dx-label { @apply block text-[11px] uppercase font-black text-gold tracking-widest mb-2 ml-1; }
-  .dx-card {
-    @apply bg-surface border border-white/5 rounded-[1.5rem];
-    box-shadow: var(--shadow-dx-card);
-  }
-  .dx-badge {
-    @apply inline-flex items-center gap-1 px-3 py-1 rounded-full border text-[11px] font-black uppercase tracking-widest text-muted bg-white/5 border-white/10;
-  }
-  .dx-badge-success { @apply text-success bg-success/10 border-success/20; }
-  .dx-badge-warning { @apply text-warning bg-warning/10 border-warning/20; }
-  .dx-badge-error { @apply text-error bg-error/10 border-error/20; }
-  .dx-badge-info { @apply text-info bg-info/10 border-info/20; }
-  .dx-empty {
-    @apply text-center py-16 px-6 bg-white/[0.02] border border-white/5 rounded-[2rem] text-muted;
-  }
-  .dx-skeleton { @apply bg-white/[0.05] rounded-2xl animate-pulse; }
-  .dx-alert-error {
-    @apply flex items-start gap-3 p-4 rounded-2xl border text-sm text-error bg-error/10 border-error/30;
-  }
-  .dx-table-wrap { @apply overflow-x-auto; }
+  .dx-label { @apply block text-[15px] font-medium text-ink mb-2; }
+  .dx-input { @apply w-full min-h-[52px] bg-card border border-edge rounded-[18px] px-4 py-3 text-base text-ink outline-none transition duration-200 placeholder:text-soft; }
+  .dx-input:focus { border-color: var(--color-info); box-shadow: 0 0 0 1px var(--color-info); }
+  .dx-input::-webkit-calendar-picker-indicator { border-radius: 6px; padding: 4px; }
+  .dx-input[aria-invalid="true"] { border-color: var(--color-danger); box-shadow: 0 0 0 1px var(--color-danger); }
+  .dx-hint { @apply text-sm text-soft mt-2; }
+  .dx-field-error { @apply text-sm text-danger mt-2; }
+
+  /* One of several, as a card. */
+  .dx-choice { @apply flex items-center gap-4 min-h-[72px] px-5 py-3.5 rounded-3xl border border-line bg-card cursor-pointer transition duration-200; }
+  .dx-choice:has(input:checked) { @apply bg-peach border-rust; }
+  .dx-choice:has(input:disabled) { @apply opacity-60 cursor-not-allowed; }
+  .dx-choice:has(input:focus-visible) { outline: 3px solid var(--color-info); outline-offset: 2px; }
+  .dx-choice input[type="radio"] { @apply appearance-none m-0 w-[26px] h-[26px] shrink-0 rounded-full border border-edge bg-card outline-none; }
+  .dx-choice input[type="radio"]:checked { border: 8px solid var(--color-rust); }
+  .dx-check { @apply appearance-none m-0 w-6 h-6 shrink-0 rounded-lg border border-edge bg-card bg-center bg-no-repeat; background-size: 16px; }
+  .dx-check:checked { background-color: #1f7a4d; border-color: #1f7a4d; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }
+
+  .dx-notice, .dx-alert-error, .dx-alert-success { @apply flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 rounded-[20px] text-[15px] text-ink; }
+  .dx-alert-error { @apply bg-danger-bg text-danger; }
+  .dx-alert-success { @apply bg-ok-bg text-ok; }
+  .dx-empty { @apply bg-card border border-line rounded-[28px] text-center px-6 py-14 text-soft; }
+  .dx-skeleton { @apply bg-sand/60 rounded-[20px] animate-pulse; }
+
+  .dx-break { overflow-wrap: anywhere; min-width: 0; }
   .dx-touch { min-width: 44px; min-height: 44px; }
-  .dx-btn-danger { @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-2xl font-bold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed bg-error/10 text-error border border-error/30 hover:bg-error/20; }
-  .dx-alert-success { @apply flex items-start gap-3 p-4 rounded-2xl border text-sm text-success bg-success/10 border-success/30; }
-  .dx-field-error { @apply text-sm text-error mt-2; }
-  .dx-help { @apply text-sm text-muted leading-relaxed; }
+  .dx-safe-bottom { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+  .dx-modal-backdrop { @apply fixed inset-0 flex items-center justify-center p-4 bg-black/45; }
+  .dx-modal-panel { max-width: calc(100vw - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; }
+  .dx-table-wrap { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+  .card-premium { @apply bg-card border border-line rounded-[28px]; }
 }
 
-@keyframes slide-in {
-  from {
-    transform: translateX(100%);
-    opacity: 0;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
-}
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
-.animate-slide-in {
-  animation: slide-in 0.3s ease-out forwards;
-}
+/* Text fields stay at 16px on phones and tablets, or iOS zooms in. */
+@media (max-width: 1023px) { input, select, textarea { font-size: 16px !important; } }
 
-/* Hide scrollbar globally */
-::-webkit-scrollbar {
-  display: none !important;
-  width: 0 !important;
-  height: 0 !important;
-}
-
-* {
-  -ms-overflow-style: none !important;
-  scrollbar-width: none !important;
-}
-
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-
-
-.no-scrollbar::-webkit-scrollbar {
-  display: none;  /* Chrome, Safari, Edge */
-}
-.no-scrollbar {
-  -ms-overflow-style: none;  /* IE and Edge */
-  scrollbar-width: none;     /* Firefox */
-}
-/* ---- Mobile responsiveness layer (360 / 390 / 768; desktop unchanged) ---- */
-@layer base {
-  html { overflow-x: clip; }
-  body { min-height: 100dvh; }
-  /* Long unbroken strings (emails, order ids, addresses, URLs) must wrap,
-     never force horizontal page scroll. */
-  p, h1, h2, h3, h4, li, td, th, span, a, button, label { overflow-wrap: break-word; }
-  fieldset { min-width: 0; }
-  img, video, canvas { max-width: 100%; height: auto; }
-  input, select, textarea { max-width: 100%; min-width: 0; }
-}
-
-@layer components {
-  /* Page container: 16px gutters on phones, wider from sm up. */
-  .dx-container { @apply w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8; }
-  /* Modal shell: never wider/taller than the viewport (dvh tracks the
-     mobile browser chrome); body scrolls, actions stay reachable. */
-  .dx-modal-backdrop {
-    @apply fixed inset-0 flex items-center justify-center p-4;
-    padding-top: max(1rem, env(safe-area-inset-top));
-    padding-bottom: max(1rem, env(safe-area-inset-bottom));
-  }
-  .dx-modal-panel {
-    max-width: calc(100vw - 2rem);
-    max-height: calc(100dvh - 2rem);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-  /* Tables scroll inside their card, never the page. */
-  .dx-table-wrap {
-    max-width: 100%;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    -webkit-overflow-scrolling: touch;
-  }
-  .dx-break { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
-  .dx-safe-bottom { padding-bottom: calc(0.75rem + env(safe-area-inset-bottom)); }
-  /* Sticky primary action bar for cart/checkout-style flows on phones. */
-  .dx-sticky-action {
-    position: sticky;
-    bottom: 0;
-    z-index: 30;
-    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
-  }
-  .dx-alert-error, .dx-alert-success { flex-wrap: wrap; }
-  .dx-badge { white-space: normal; text-align: center; }
-}
-
-@media (max-width: 767px) {
-  /* iOS Safari zooms into any focused field under 16px — keep fields at
-     16px on phones regardless of utility classes (text-sm etc.). */
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-  select,
-  textarea { font-size: 16px !important; }
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-  select { min-height: 44px; }
-  /* Oversized desktop radii/padding squeeze 360px screens. */
-  .card-premium { border-radius: 1.5rem; }
-  .dx-empty { padding: 2.5rem 1.25rem; border-radius: 1.5rem; }
-}
-
-/* Touch targets: every button is at least 44px tall on touch devices. */
-@media (hover: none) and (pointer: coarse) {
-  button, [role="button"], input[type="submit"], input[type="button"] {
-    min-height: 44px;
-  }
-}
-
-/* Tablet: keep form text at 16px (readability + no iOS focus zoom on iPad) */
-@media (max-width: 1023px) {
-  input, select, textarea { font-size: 16px !important; }
-}
-
-/* ---- Dark/light theme (data-theme on <html>) ----
-   Dark is the Midnight Gourmet brand default. Light remaps the design
-   tokens AND the white/black utility variables: in Tailwind 4 every
-   white/black utility (text-white, bg-white/5, border-white/10,
-   bg-black/20, from-black/60 ...) resolves through --color-white /
-   --color-black, so remapping those two variables themes the hundreds
-   of hardcoded dark-surface utilities across all pages at once.
-   Exceptions below keep white text on solid coloured buttons/badges
-   and fix raw rgba()/hex component styles that bypass the variables. */
-:root { color-scheme: dark; }
-[data-theme="light"] {
-  color-scheme: light;
-  --color-charcoal: #faf6ec;
-  --color-surface: #ffffff;
-  --color-surface-2: #f1e9d8;
-  --color-off-white: #241c0e;
-  --color-soft-white: #2b2110;
-  --color-muted: #5a5040;
-  --color-gold: #7c5e10;
-  --color-crimson: #b30f32;
-  --color-success: #047857;
-  --color-warning: #92400e;
-  --color-error: #b91c1c;
-  --color-info: #1d4ed8;
-  --color-white: #2b2110;
-  --color-black: #f7f1e3;
-  --color-neutral-900: #ffffff;
-  --color-gray-300: #4a4030;
-  --color-gray-400: #5a5040;
-  --color-blue-400: #1d4ed8;
-  --color-emerald-400: #047857;
-  --color-green-400: #15803d;
-  --color-red-300: #b91c1c;
-  --color-red-400: #b91c1c;
-  --color-amber-400: #92400e;
-  --color-yellow-400: #854d0e;
-  --color-orange-400: #c2410c;
-  --shadow-dx-card: 0 16px 36px rgba(90, 70, 20, 0.14);
-  --shadow-dx-pop: 0 30px 80px rgba(90, 70, 20, 0.25);
-  --shadow-dx-sm: 0 1px 2px rgba(90, 70, 20, 0.12);
-  --shadow-dx-md: 0 8px 24px rgba(90, 70, 20, 0.14);
-  --shadow-dx-lg: 0 24px 56px rgba(90, 70, 20, 0.18);
-  --shadow-dx-gold: 0 0 15px rgba(124, 94, 16, 0.25);
-}
-[data-theme="light"] body {
-  background-color: var(--color-charcoal);
-  color: var(--color-soft-white);
-}
-/* White text stays white on solid coloured surfaces */
-[data-theme="light"] :is(.bg-crimson, .bg-error, .bg-success, .bg-info, .bg-red-500, .bg-emerald-500, .bg-green-500, .bg-green-600, .bg-orange-500, .bg-orange-600, .bg-blue-400).text-white,
-[data-theme="light"] :is(.bg-crimson, .bg-error, .bg-success, .bg-red-500, .bg-emerald-500) .text-white {
-  color: #ffffff;
-}
-/* Arbitrary dark hex surfaces -> light surfaces */
-[data-theme="light"] :is(.bg-\[\#1a1a1a\], .bg-\[\#1A1A1A\], .bg-\[\#121418\], .bg-\[\#1a1d23\]) { background-color: #ffffff; }
-[data-theme="light"] :is(.bg-\[\#121212\], .bg-\[\#0f1115\]) { background-color: var(--color-charcoal); }
-[data-theme="light"] .bg-\[\#1a1a1a\]\/95 { background-color: rgba(255, 255, 255, 0.95); }
-[data-theme="light"] :is(.border-\[\#0f1115\], .border-\[\#121418\]) { border-color: rgba(43, 33, 16, 0.15); }
-[data-theme="light"] .text-\[\#0f1115\] { color: #faf6ec; }
-/* Raw rgba component styles that bypass the variables */
-[data-theme="light"] .glass { background: rgba(255, 255, 255, 0.65); border-color: rgba(43, 33, 16, 0.08); }
-[data-theme="light"] .glass-gold { background: rgba(124, 94, 16, 0.07); border-color: rgba(124, 94, 16, 0.18); }
-[data-theme="light"] .glass-overlay { background: rgba(255, 255, 255, 0.96) !important; border-color: rgba(43, 33, 16, 0.1) !important; box-shadow: 0 40px 100px rgba(90, 70, 20, 0.25) !important; }
-[data-theme="light"] .card-premium { background: rgba(255, 255, 255, 0.75); border-color: rgba(43, 33, 16, 0.08); }
-[data-theme="light"] .card-premium:hover { background: #ffffff; border-color: rgba(124, 94, 16, 0.35); }
-[data-theme="light"] .dx-card { border-color: rgba(43, 33, 16, 0.08); }
-[data-theme="light"] .dx-input { border-color: rgba(43, 33, 16, 0.18); }
-[data-theme="light"] .dx-input::placeholder { color: rgba(43, 33, 16, 0.5); }
-[data-theme="light"] .dx-btn-ghost { border-color: rgba(43, 33, 16, 0.18); }
-[data-theme="light"] .dx-badge { border-color: rgba(43, 33, 16, 0.18); }
-[data-theme="light"] .dx-empty { border-color: rgba(43, 33, 16, 0.15); }
-[data-theme="light"] .dx-btn-primary:hover:not(:disabled) { background: #684f0c; }
-[data-theme="light"] .dx-table-wrap td:first-child:not([colspan]) { background-color: #ffffff; }
-[data-theme="light"] .dx-table-wrap th:first-child { background-color: #f7f1e3; }
-/* Native controls + maps */
-[data-theme="light"] select option { background-color: #ffffff; color: #2b2110; }
-[data-theme="light"] .leaflet-container { background: #e9e2d0; }
-[data-theme="light"] .leaflet-popup-content-wrapper, [data-theme="light"] .leaflet-popup-tip { background: #ffffff; color: #2b2110; }
-
-[data-theme="light"] .\[color-scheme\:dark\] { color-scheme: light; }
-
-/* Hero photo stays the original; slightly stronger in light mode so it
-   does not wash out against the paper background. */
-[data-theme="light"] img[alt="Hero Background"] { opacity: 0.55; }
+@keyframes dx-rise { from { opacity: 0; translate: 0 14px; } }
+.dx-rise { animation: dx-rise 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes dx-dish { from { opacity: 0; scale: 0.94; } }
+.dx-dish { animation: dx-dish 420ms cubic-bezier(0.22, 1, 0.36, 1); }

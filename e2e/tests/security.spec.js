@@ -67,7 +67,7 @@ test.describe('Security', () => {
       const res = await fetch(`${stack.live}/${app}`);
       const inline = [...(await res.text()).matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, code]) => `'sha256-${crypto.createHash('sha256').update(code.replace(/\r\n/g, '\n')).digest('base64')}'`);
       for (const hash of inline) expect(res.headers.get('content-security-policy')).toContain(hash);
-      expect(inline).toHaveLength(1);
+      expect(inline).toHaveLength(app ? 1 : 0); // the customer app has it in a file: theme.js
       expect(res.headers.get('x-frame-options')).toBe('DENY');
     }
     const page = await place.visit();

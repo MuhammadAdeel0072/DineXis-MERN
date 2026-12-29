@@ -206,16 +206,16 @@ test('a second branch: customers choose it, and its staff see only its orders', 
     await customer.goto(`/menu/${place.karahi._id}`);
     await customer.getByRole('button', { name: /Add to cart/ }).click();
     await customer.goto('/checkout');
-    await customer.getByRole('button', { name: 'Pickup' }).click();
+    await customer.getByRole('radio', { name: /^Pickup/ }).check();
     await customer.getByLabel('Phone Number').fill('03001112222');
     await customer.getByRole('button', { name: 'Continue to Payment' }).click();
     await expect(customer.getByText('Please choose where you will collect your order.')).toBeVisible();
     await customer.getByLabel('Where will you collect it?').selectOption({ label: branch });
     await fits(customer, 'checkout');
     await customer.getByRole('button', { name: 'Continue to Payment' }).click();
-    await customer.getByRole('button', { name: /^Cash/ }).click();
+    await customer.getByRole('radio', { name: /^Cash/ }).check();
     await customer.getByRole('button', { name: /Review/ }).click();
-    await customer.getByRole('button', { name: 'Confirm Order' }).click();
+    await customer.getByRole('button', { name: /^Place order/ }).click();
     await expect(customer).toHaveURL(/\/order-success\?id=/);
     return place.lastOrder();
   };
@@ -257,7 +257,7 @@ test('a second branch: customers choose it, and its staff see only its orders', 
   await customer.goto(`/menu/${place.karahi._id}`);
   await customer.getByRole('button', { name: /Add to cart/ }).click();
   await customer.goto('/checkout');
-  await customer.getByRole('button', { name: 'Pickup' }).click();
+  await customer.getByRole('radio', { name: /^Pickup/ }).check();
   await customer.getByLabel('Where will you collect it?').selectOption('main');
   await expect(customer.getByText(/The kitchen is full/)).toBeVisible();
 });

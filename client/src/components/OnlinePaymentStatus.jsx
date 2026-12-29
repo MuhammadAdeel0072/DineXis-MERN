@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle, CircleAlert, Hourglass } from 'lucide-react';
 import { getOnlinePayment } from '../services/paymentService';
+import { money } from '../utils/money';
 import PayOnline from './PayOnline';
 
 const EVERY = 4000;
@@ -45,15 +46,15 @@ const OnlinePaymentStatus = ({ order, cancelled, onPaid }) => {
   }[state];
   const isOpen = ['left', 'open'].includes(state);
   return (
-    <div className="w-full max-w-2xl flex flex-col items-center text-center">
-      <div className="bg-gold/10 p-6 sm:p-8 rounded-full border border-gold/20 mb-8"><Icon className="w-12 h-12 sm:w-16 sm:h-16 text-gold" aria-hidden="true" /></div>
-      <h1 className="text-3xl sm:text-5xl font-serif font-black mb-4 text-white tracking-tight">{title}</h1>
-      <p className="text-lg text-muted leading-relaxed" role="status">{text}</p>
-      <p className="text-white mt-4">Order #{order.orderNumber}, Rs. {order.totalPrice}</p>
+    <div className="w-full">
+      <span className="dx-tile w-16 h-16 rounded-3xl bg-card"><Icon className="w-8 h-8" aria-hidden="true" /></span>
+      <h1 className="dx-title mt-6 mb-3">{title}</h1>
+      <p className="dx-help text-ink" role="status">{text}</p>
+      <p className="font-semibold mt-3">Order #{order.orderNumber}, {money(order.totalPrice)}</p>
       {(isOpen || state === 'unsure') && (
-        <div className="mt-8 w-full max-w-sm space-y-3">
+        <div className="mt-6 space-y-3">
           {isOpen && <PayOnline orderId={order.orderId} label={state === 'left' ? 'Pay now' : 'Open the payment page again'} onPaid={onPaid} />}
-          {!asking && <button type="button" onClick={() => { setAsking(true); setRound((n) => n + 1); }} className="dx-btn-ghost w-full min-h-[52px]">I have paid, check again</button>}
+          {!asking && <button type="button" onClick={() => { setAsking(true); setRound((n) => n + 1); }} className="dx-btn-ghost w-full">I have paid, check again</button>}
         </div>
       )}
     </div>

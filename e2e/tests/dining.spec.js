@@ -187,7 +187,7 @@ test('a dish gets choices and a menu with hours, and guests order accordingly', 
   const guest = await place.customer();
   await guest.goto(`/menu/${place.karahi._id}`);
   await guest.getByRole('button', { name: /Add to cart/ }).click();
-  await guest.getByRole('button', { name: /Raita/ }).click();
+  await guest.getByLabel(/Raita/).check();
   await guest.getByRole('button', { name: /Add to cart/ }).click();
   await guest.goto('/cart');
   await expect(guest.getByRole('button', { name: 'Remove Karahi from cart' })).toHaveCount(2); // with and without
@@ -215,13 +215,12 @@ test('a guest books a table, staff seat them, and a full time cannot be booked',
   await guest.goto('/reservation');
   await guest.locator('input[type=date]').fill(day);
   await expect(guest.getByText('A table is free at this time.')).toBeVisible();
-  await guest.getByRole('button', { name: 'Next Step' }).click();
+  await guest.getByRole('button', { name: 'Continue' }).click();
   await guest.getByPlaceholder('03xx-xxxxxxx').fill('03001234567');
   await expect(guest.getByText('Advance (Rs. 1,000)')).toBeVisible();
-  await guest.getByPlaceholder(/Transaction ID/).fill('ADV-1');
-  await guest.getByRole('button', { name: 'Verify' }).click();
-  await guest.getByRole('button', { name: 'Confirm Booking' }).click();
-  await guest.getByRole('button', { name: 'View My Bookings' }).click();
+  await guest.getByLabel('Transaction reference').fill('ADV-1');
+  await guest.getByRole('button', { name: 'Book the table' }).click();
+  await expect(guest.getByText('Booking requested')).toBeVisible();
   await expect(guest.getByText('Table 7')).toBeVisible();
 
   const cashier = await place.signIn('cashier');
@@ -241,7 +240,7 @@ test('a guest books a table, staff seat them, and a full time cannot be booked',
   await form.getByRole('button', { name: 'Book the table' }).click();
   await expect(cashier.getByRole('heading', { name: 'Hina' })).toBeVisible();
 
-  guest.on('dialog', (dialog) => dialog.accept());
   await guest.getByRole('button', { name: 'Cancel booking' }).click();
+  await guest.getByRole('button', { name: 'Yes, cancel it' }).click();
   await expect(guest.getByText('Cancelled', { exact: true })).toBeVisible();
 });
