@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import api, { socket } from '../services/api';
+import { spaced } from '../utils/spaced';
 import toast from 'react-hot-toast';
 import { Clock, Truck, PackageCheck, ChefHat, AlertCircle, Search } from 'lucide-react';
 import Dialog from '../components/Dialog';
@@ -78,13 +79,12 @@ const OrderManagement = () => {
   }, [searchText]);
 
   useEffect(() => {
-    let timer;
-    const refresh = () => { clearTimeout(timer); timer = setTimeout(fetchOrders, 300); };
+    const refresh = spaced(fetchOrders);
     const poll = setInterval(fetchOrders, 30000); // when live updates are not available
     socket.on('orderUpdate', refresh);
     socket.on('newOrder', refresh);
     return () => {
-      clearTimeout(timer);
+      refresh.stop();
       clearInterval(poll);
       socket.off('orderUpdate', refresh);
       socket.off('newOrder', refresh);

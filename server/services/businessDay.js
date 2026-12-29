@@ -3,11 +3,20 @@ const { httpError } = require('./httpError');
 
 const HOUR = 3600 * 1000;
 
+// Making one takes far longer than using it.
+const clocks = new Map();
+const clockOf = (timeZone) => {
+  if (!clocks.has(timeZone)) {
+    clocks.set(timeZone, new Intl.DateTimeFormat('en-US', {
+      timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+    }));
+  }
+  return clocks.get(timeZone);
+};
+
 // How far the time zone is ahead of UTC at that moment, in milliseconds.
 const offsetAt = (date, timeZone) => {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
-    timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
-  }).formatToParts(date).map((p) => [p.type, Number(p.value)]));
+  const parts = Object.fromEntries(clockOf(timeZone).formatToParts(date).map((p) => [p.type, Number(p.value)]));
   const local = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
   return local - Math.floor(date.getTime() / 1000) * 1000;
 };

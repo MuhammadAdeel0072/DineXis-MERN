@@ -11,6 +11,8 @@ const Login = () => {
     const navigate = useNavigate();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [code, setCode] = useState('');
+    const [needsCode, setNeedsCode] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
 
@@ -21,12 +23,14 @@ const Login = () => {
         setError('');
         const loadingToast = toast.loading('Logging in...');
         try {
-            await login(email, password);
+            await login(email, password, needsCode ? code : undefined);
             toast.dismiss(loadingToast);
             toast.success('Signed in successfully.');
             navigate('/');
         } catch (err) {
             toast.dismiss(loadingToast);
+            if (err.response?.data?.reason === 'two_step' && !needsCode) { setNeedsCode(true); return; }
+            setCode('');
             const message = err.response?.data?.message || 'Login failed. Check your email and password and try again.';
             setError(message);
             toast.error(message);
@@ -110,6 +114,14 @@ const Login = () => {
                             )}
                         </div>
                     </div>
+
+                    {needsCode && (
+                        <div className="space-y-2">
+                            <label htmlFor="login-code" className="dx-label !mb-0 ml-1">Code from your authenticator app</label>
+                            <input id="login-code" name="code" autoFocus required autoComplete="one-time-code" maxLength={24} value={code} onChange={(e) => setCode(e.target.value)} aria-describedby="login-code-help" className="dx-input" />
+                            <p id="login-code-help" className="text-xs text-muted ml-1">Lost your phone? Enter one of your recovery codes.</p>
+                        </div>
+                    )}
 
                     <button
                         type="submit"

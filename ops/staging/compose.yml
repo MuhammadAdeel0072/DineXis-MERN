@@ -1,0 +1,116 @@
+# DineXis as it would run live, on this computer only, with made-up settings and
+# people. For load, backup and alert tests. See ops/README.md.
+#   node ops/staging/settings.js        once: makes random secrets in ops/staging/.env
+#   docker compose -f ops/staging/compose.yml up -d --build
+name: dinexis-staging
+
+x-api: &api
+  init: true
+  build: ../../server
+  image: dinexis-staging-api
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    MONGO_URI: mongodb://dinexis:${DB_PASSWORD}@db:27017/dinexis?authSource=dinexis&replicaSet=rs0
+  depends_on:
+    db: { condition: service_healthy }
+
+services:
+  db:
+    image: mongo:8.0
+    init: true
+    restart: unless-stopped
+    ports: ["127.0.0.1:27317:27017"]
+    cpus: 2
+    mem_limit: 2g
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_BACKUP_PASSWORD: ${DB_BACKUP_PASSWORD}
+      DB_KEY: ${DB_KEY}
+    entrypoint: ["bash", "-c", "printf %s \"$$DB_KEY\" > /data/key && chmod 400 /data/key && chown mongodb /data/key && exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /data/key --bind_ip_all --wiredTigerCacheSizeGB 1"]
+    volumes: ["db:/data/db", "./db-check.sh:/db-check.sh:ro"]
+    healthcheck: { test: ["CMD", "bash", "/db-check.sh"], interval: 60s, timeout: 20s, retries: 5, start_period: 60s, start_interval: 3s }
+
+  api:
+    <<: *api
+    cpus: 1
+    mem_limit: 768m
+
+  # The long reports, so that nobody waits for them to place an order.
+  reports:
+    <<: *api
+    environment:
+      MONGO_URI: mongodb://dinexis:${DB_PASSWORD}@db:27017/dinexis?authSource=dinexis&replicaSet=rs0
+      REPORTS_ONLY: "yes"
+    cpus: 1
+    mem_limit: 768m
+
+  web:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    ports: ["127.0.0.1:5500:80"]
+    volumes: ["../web/api.conf:/etc/nginx/conf.d/default.conf:ro"]
+    mem_limit: 64m
+    depends_on: [api, reports]
+
+  worker:
+    <<: *api
+    command: ["node", "worker.js"]
+    healthcheck: { disable: true }
+    cpus: 0.5
+    mem_limit: 384m
+
+  # A full copy each day and every change each minute, in two places. Live, the
+  # second place belongs to another provider.
+  backup:
+    build: ../backup
+    image: dinexis-staging-backup
+    init: true
+    restart: unless-stopped
+    environment:
+      MONGO_URI: mongodb://backup:${DB_BACKUP_PASSWORD}@db:27017/?authSource=admin&replicaSet=rs0
+      BACKUP_KEY: ${BACKUP_KEY}
+      BACKUP_COPY_DIR: /second-place
+    volumes: ["backups:/backups", "second-place:/second-place"]
+    cpus: 1
+    mem_limit: 512m
+    depends_on:
+      db: { condition: service_healthy }
+
+  # Live, this runs on another computer than the API.
+  monitor:
+    image: dinexis-staging-api
+    init: true
+    restart: unless-stopped
+    command: ["node", "monitor.js"]
+    env_file: .env
+    environment:
+      MONITOR_API: http://api:5000
+      MONITOR_BACKUP: http://backup:9100
+      MONITOR_DISKS: database=/watch/db,backups=/watch/backups,small=/watch/small
+      MONITOR_NAME: DineXis staging
+      ALERT_EMAIL: owner@dinexis.test
+      ALERT_URL: http://mailbox:8025/alert
+    volumes: ["db:/watch/db:ro", "backups:/watch/backups:ro", "small:/watch/small:ro"]
+    healthcheck: { disable: true }
+    mem_limit: 128m
+    depends_on: [api]
+
+  # Takes every email and alert, delivers none, and shows them at :8025.
+  mailbox:
+    image: dinexis-staging-api
+    command: ["node", "/mailbox.js"]
+    restart: unless-stopped
+    volumes: ["./mailbox.js:/mailbox.js:ro"]
+    ports: ["127.0.0.1:8025:8025"]
+    healthcheck: { disable: true }
+    depends_on: [api]
+
+volumes:
+  db:
+  backups:
+  second-place:
+  # 8 MB, to try a full disk without filling this computer's.
+  small: { driver_opts: { type: tmpfs, device: tmpfs, o: "size=8m" } }

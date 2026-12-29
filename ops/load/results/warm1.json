@@ -1,0 +1,135 @@
+{
+ "name": "warm1",
+ "minutes": 0.7,
+ "ordersPerMinute": 10,
+ "requests": 2523,
+ "orders": 7,
+ "delivered": 7,
+ "reads95": 2267,
+ "reportsMost": 15326,
+ "orders95": 3396,
+ "kitchen95": 3787,
+ "kitchenMost": 3787,
+ "failed": 0,
+ "failedPercent": 0,
+ "api": {
+  "start": 104,
+  "end": 128,
+  "most": 129,
+  "cpu": 98
+ },
+ "db": {
+  "start": 850,
+  "end": 854,
+  "most": 1010,
+  "cpu": 47
+ },
+ "reports": {
+  "start": 168,
+  "end": 79,
+  "most": 220,
+  "cpu": 33
+ },
+ "wrong": [],
+ "stockTaken": 5100,
+ "slowest": [
+  {
+   "key": "GET /api/analytics/overview",
+   "n": 2,
+   "p50": 15326,
+   "p95": 15326,
+   "max": 15326,
+   "kb": 6
+  },
+  {
+   "key": "GET /api/admin/stats",
+   "n": 1,
+   "p50": 6841,
+   "p95": 6841,
+   "max": 6841,
+   "kb": 15
+  },
+  {
+   "key": "POST /api/orders",
+   "n": 8,
+   "p50": 2468,
+   "p95": 3396,
+   "max": 3396,
+   "kb": 2
+  },
+  {
+   "key": "POST /api/rider/collect-cash/:id",
+   "n": 7,
+   "p50": 1654,
+   "p95": 2829,
+   "max": 2829,
+   "kb": 4
+  },
+  {
+   "key": "POST /api/rider/delivered/:id",
+   "n": 7,
+   "p50": 1722,
+   "p95": 2744,
+   "max": 2744,
+   "kb": 4
+  },
+  {
+   "key": "PUT /api/orders/:id/rider",
+   "n": 7,
+   "p50": 1617,
+   "p95": 2574,
+   "max": 2574,
+   "kb": 3
+  },
+  {
+   "key": "GET /api/deals",
+   "n": 128,
+   "p50": 1059,
+   "p95": 2514,
+   "max": 2781,
+   "kb": 0
+  },
+  {
+   "key": "POST /api/rider/arrived/:id",
+   "n": 7,
+   "p50": 1264,
+   "p95": 2512,
+   "max": 2512,
+   "kb": 3
+  },
+  {
+   "key": "PUT /api/orders/:id/ready",
+   "n": 7,
+   "p50": 1198,
+   "p95": 2494,
+   "max": 2494,
+   "kb": 3
+  },
+  {
+   "key": "GET /api/rider/my-orders",
+   "n": 219,
+   "p50": 1504,
+   "p95": 2434,
+   "max": 2812,
+   "kb": 151
+  },
+  {
+   "key": "PUT /api/orders/:id/status",
+   "n": 7,
+   "p50": 1094,
+   "p95": 2409,
+   "max": 2409,
+   "kb": 2
+  },
+  {
+   "key": "GET /api/notifications",
+   "n": 132,
+   "p50": 1025,
+   "p95": 2326,
+   "max": 2776,
+   "kb": 6
+  }
+ ],
+ "failures": [],
+ "passed": false
+}

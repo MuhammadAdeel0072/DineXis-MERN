@@ -99,3 +99,23 @@ test.describe('Without live updates, as on Vercel today', () => {
     await expect(chef.getByRole('heading', { name: order.orderNumber })).toBeVisible({ timeout: 25_000 });
   });
 });
+
+test('the admin app starts small, and a page not opened before still opens without internet', async ({ place }) => {
+  const admin = await place.visit();
+  const scripts = new Map();
+  admin.on('response', async (res) => { if (/\/admin\/assets\/.*\.js$/.test(res.url())) scripts.set(res.url(), Number((await res.body().catch(() => '')).length)); });
+  await admin.goto('/admin/login');
+  await admin.waitForLoadState('networkidle');
+  const first = [...scripts.values()].reduce((sum, size) => sum + size, 0);
+  expect(first, `${Math.round(first / 1024)} KB of scripts for the first screen`).toBeLessThan(700 * 1024);
+
+  const cashier = await place.signIn('cashier');
+  await cashier.goto('/admin/counter');
+  await expect(cashier.getByRole('heading').first()).toBeVisible();
+  // The other pages come by themselves, a moment after the first one.
+  await expect.poll(() => cashier.evaluate(() => performance.getEntriesByType('resource').filter((r) => /\/assets\/(Tables|Takeaway|CashShifts|Insights)-.*\.js$/.test(r.name)).length)).toBe(4);
+  await cashier.context().setOffline(true);
+  await cashier.getByRole('link', { name: 'Takeaway' }).click();
+  await expect(cashier.getByRole('heading', { name: /Takeaway/ }).first()).toBeVisible();
+  await expect(cashier.getByText('Something went wrong')).toHaveCount(0);
+});

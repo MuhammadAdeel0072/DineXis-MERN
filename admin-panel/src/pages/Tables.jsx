@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { ArrowLeft } from 'lucide-react';
 import api, { socket } from '../services/api';
+import { spaced } from '../utils/spaced';
 import Dialog from '../components/Dialog';
 import DishPicker from '../components/DishPicker';
 import CartLines from '../components/CartLines';
@@ -139,9 +140,10 @@ const Tables = () => {
     load();
     const onAction = ({ type } = {}) => { if (['tablesUpdate', 'reservationUpdate', 'menuUpdate'].includes(type)) load(); };
     const timer = setInterval(load, 30000);
-    socket.on('orderUpdate', load);
+    const live = spaced(load);
+    socket.on('orderUpdate', live);
     socket.on('adminAction', onAction);
-    return () => { clearInterval(timer); socket.off('orderUpdate', load); socket.off('adminAction', onAction); };
+    return () => { clearInterval(timer); live.stop(); socket.off('orderUpdate', live); socket.off('adminAction', onAction); };
   }, [load]);
 
   const act = async (work, message) => {

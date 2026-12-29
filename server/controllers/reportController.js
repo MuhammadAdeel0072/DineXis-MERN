@@ -35,9 +35,15 @@ const inRange = (field, range) => (range
 
 const customerName = (order) => order.shippingAddress?.fullName || 'Guest';
 
-const salesReport = async (range) => {
-  const [figures, orders] = await Promise.all([
-    salesFigures(range), Order.find({ ...inRange('createdAt', range), mergedInto: null }).sort('-createdAt').lean(),
+// A report shows the newest orders and counts them all; a file holds them all.
+const ON_SCREEN = 500;
+const IN_A_FILE = 20000;
+const LISTED = 'orderNumber shippingAddress.fullName totalPrice paymentMethod isPaid paidAmount status paymentStatus refundedAmount createdAt';
+const ordersOf = (range) => ({ ...inRange('createdAt', range), mergedInto: null });
+
+const salesReport = async (range, most = ON_SCREEN) => {
+  const [figures, orderCount, orders] = await Promise.all([
+    salesFigures(range), Order.countDocuments(ordersOf(range)), Order.find(ordersOf(range)).sort('-createdAt').limit(most).select(LISTED).lean(),
   ]);
   // Grouped as before: cash, online transfers, and card (none are taken yet).
   const paymentBreakdown = { Cash: { count: 0, total: 0 }, Online: { count: 0, total: 0 }, Card: { count: 0, total: 0 } };
@@ -46,20 +52,20 @@ const salesReport = async (range) => {
     group.count += row.count;
     group.total += row.net;
   }
-  return { figures, orders, paymentBreakdown };
+  return { figures, orderCount, orders, paymentBreakdown };
 };
 
 // @desc    Get Sales Report
 // @route   GET /api/reports/sales
 const getSalesReport = asyncHandler(async (req, res) => {
-  const { figures, orders, paymentBreakdown } = await salesReport(await readRange(req.query));
+  const { figures, orderCount, orders, paymentBreakdown } = await salesReport(await readRange(req.query));
   res.json({
     totalSales: figures.net, // received, less tax and refunds
     received: figures.received,
     tax: figures.tax,
     refunds: figures.refunds,
     paidOrders: figures.paidOrders,
-    orderCount: orders.length,
+    orderCount,
     byMethod: figures.byMethod,
     paymentBreakdown,
     orders: orders.map((o) => ({
@@ -80,20 +86,23 @@ const getSalesReport = asyncHandler(async (req, res) => {
 
 const staffReport = async (range) => {
   const staffList = await User.find({ role: { $in: ['chef', 'rider'] } }).select('firstName lastName email role').lean();
-  const orders = await Order.find({ ...inRange('createdAt', range), status: { $ne: 'CANCELLED' } }).select('chef rider totalPrice').lean();
+  const orders = await Order.aggregate([
+    { $match: { ...inRange('createdAt', range), status: { $ne: 'CANCELLED' } } },
+    { $group: { _id: { chef: '$chef', rider: '$rider' }, count: { $sum: 1 }, value: { $sum: '$totalPrice' } } },
+  ]);
   const records = await Staff.find({ email: { $in: staffList.map((s) => s.email) } }).lean();
   const work = await workBetween(records, range?.from || '2000-01-01', range?.to || businessDate(new Date(), await getSettings()));
   return staffList.map((member) => {
     const id = String(member._id);
-    const handled = orders.filter((o) => String(o.rider) === id || String(o.chef) === id);
+    const handled = orders.filter((o) => String(o._id.rider) === id || String(o._id.chef) === id);
     const { days = 0, absences = 0, late = 0 } = work.find((w) => w.staff.email === member.email)?.totals || {};
     const attendance = { Present: days - late, Absent: absences, Late: late, total: days + absences };
     return {
       id: member._id,
       name: `${member.firstName || ''} ${member.lastName || ''}`.trim(),
       role: member.role,
-      ordersCount: handled.length,
-      totalValue: handled.reduce((sum, o) => sum + (o.totalPrice || 0), 0),
+      ordersCount: handled.reduce((sum, o) => sum + o.count, 0),
+      totalValue: round(handled.reduce((sum, o) => sum + o.value, 0)),
       attendance,
     };
   });
@@ -107,9 +116,10 @@ const getStaffReport = asyncHandler(async (req, res) => {
 
 const inventoryReport = async (range) => {
   const products = await Product.find({}).sort('name').lean();
-  const orders = await Order.find({ ...inRange('createdAt', range), status: { $ne: 'CANCELLED' } }).select('orderItems').lean();
-  const used = {};
-  for (const order of orders) for (const item of order.orderItems) used[item.product] = (used[item.product] || 0) + item.qty;
+  const used = Object.fromEntries((await Order.aggregate([
+    { $match: { ...inRange('createdAt', range), status: { $ne: 'CANCELLED' } } },
+    { $unwind: '$orderItems' }, { $group: { _id: '$orderItems.product', qty: { $sum: '$orderItems.qty' } } },
+  ])).map((row) => [row._id, row.qty]));
   return products.map((p) => {
     const threshold = p.lowStockThreshold ?? 10;
     const isLowStock = Boolean(p.trackStock) && p.countInStock <= threshold;
@@ -156,10 +166,10 @@ const getDailyClosingReport = asyncHandler(async (req, res) => {
   const { startDate, endDate, date } = req.query;
   const range = await readRange(req.query);
   const { figures, expenses, totalExpenses, balance } = await financeReport(range);
-  const orders = await Order.find({ ...inRange('createdAt', range), mergedInto: null }).select('orderNumber totalPrice isPaid status').lean();
+  const orders = await Order.find(ordersOf(range)).sort('-createdAt').limit(ON_SCREEN).select('orderNumber totalPrice isPaid status').lean();
   res.json({
     period: date || `${startDate || 'Start'} to ${endDate || 'End'}`,
-    totalOrders: orders.length,
+    totalOrders: await Order.countDocuments(ordersOf(range)),
     totalSales: figures.net,
     refunds: figures.refunds,
     tax: figures.tax,
@@ -176,7 +186,8 @@ const getDailyClosingReport = asyncHandler(async (req, res) => {
 
 const EXPORTS = {
   sales: async (range) => {
-    const { orders, figures } = await salesReport(range);
+    const { orders, orderCount, figures } = await salesReport(range, IN_A_FILE);
+    if (orderCount > IN_A_FILE) throw httpError(400, `This period has ${orderCount} orders. Choose a shorter one: a file holds up to ${IN_A_FILE}.`);
     return {
       title: 'Sales Report',
       headers: ['Order #', 'Date', 'Customer', 'Amount', 'Method', 'Status', 'Paid'],

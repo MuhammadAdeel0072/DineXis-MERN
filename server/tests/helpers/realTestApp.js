@@ -12,7 +12,7 @@ const reset = async () => {
   await Promise.all(Object.values(mongoose.models).map((m) => m.collection.deleteMany({})));
 };
 const request = async (method, url, { token, body, headers } = {}) => {
-  const res = await fetch(base + url, {
+  const res = await fetch(base + url, { redirect: 'manual', // to a provider: only seen, not followed
     method, headers: { ...(body !== null && { 'content-type': 'application/json' }), connection: 'close', 'x-forwarded-for': `10.0.${ip >> 8}.${ip & 255}`, ...(token && { authorization: `Bearer ${token}` }), ...headers },
     body: method === 'GET' || body === null ? undefined : JSON.stringify(body || {}), // null: no body at all
   });

@@ -20,7 +20,7 @@ const StaffSetup = () => {
     const [confirmPassword, setConfirmPassword] = useState('');
 
     const passwordChecks = [
-        { label: 'At least 8 characters', ok: password.length >= 8 },
+        { label: 'At least 12 characters', ok: password.length >= 12 },
         { label: 'Uppercase and lowercase letters', ok: /[A-Z]/.test(password) && /[a-z]/.test(password) },
         { label: 'A number and a special character (@ $ ! % * ? &)', ok: /\d/.test(password) && /[@$!%*?&]/.test(password) }
     ];

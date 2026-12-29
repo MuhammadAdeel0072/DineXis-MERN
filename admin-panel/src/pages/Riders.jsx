@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api, { socket } from '../services/api';
+import { spaced } from '../utils/spaced';
 import { useAuth } from '../hooks/useAuth';
 import Dialog from '../components/Dialog';
 import Pager from '../components/Pager';
@@ -41,8 +42,9 @@ const Riders = () => {
   useEffect(() => {
     load();
     const timer = setInterval(load, 30000);
-    socket.on('orderUpdate', load);
-    return () => { clearInterval(timer); socket.off('orderUpdate', load); };
+    const live = spaced(load);
+    socket.on('orderUpdate', live);
+    return () => { clearInterval(timer); live.stop(); socket.off('orderUpdate', live); };
   }, [load]);
 
   const run = async (work) => {

@@ -2,7 +2,7 @@
 const Order = require('../models/Order');
 const Reservation = require('../models/Reservation');
 const { emitEvent } = require('./socketService');
-const { runInTransaction } = require('./transaction');
+const { runInTransaction, runInTurn } = require('./transaction');
 const { nextNumber } = require('./numberService');
 const { recordAudit } = require('./auditService');
 const { httpError } = require('./httpError');
@@ -56,7 +56,7 @@ const createOrder = async (fields, { actor, requestId, within } = {}) => {
     // Outside the transaction, so simultaneous customers do not wait in line.
     const orderNumber = await orderNumberOf();
     try {
-      const order = await runInTransaction(async () => {
+      const order = await runInTurn(async () => {
         const draft = new Order({
           ...fields,
           orderNumber,

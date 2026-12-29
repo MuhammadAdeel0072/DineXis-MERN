@@ -1,0 +1,135 @@
+{
+ "name": "trial",
+ "minutes": 0.7,
+ "ordersPerMinute": 10,
+ "requests": 2339,
+ "orders": 8,
+ "delivered": 8,
+ "reads95": 396,
+ "reportsMost": 10918,
+ "orders95": 1822,
+ "kitchen95": 2267,
+ "kitchenMost": 2267,
+ "failed": 0,
+ "failedPercent": 0,
+ "api": {
+  "start": 109,
+  "end": 126,
+  "most": 127,
+  "cpu": 57
+ },
+ "db": {
+  "start": 861,
+  "end": 868,
+  "most": 870,
+  "cpu": 24
+ },
+ "reports": {
+  "start": 120,
+  "end": 63,
+  "most": 228,
+  "cpu": 23
+ },
+ "wrong": [],
+ "stockTaken": 9600,
+ "slowest": [
+  {
+   "key": "GET /api/analytics/overview",
+   "n": 1,
+   "p50": 10918,
+   "p95": 10918,
+   "max": 10918,
+   "kb": 6
+  },
+  {
+   "key": "GET /api/admin/stats",
+   "n": 1,
+   "p50": 7172,
+   "p95": 7172,
+   "max": 7172,
+   "kb": 17
+  },
+  {
+   "key": "POST /api/orders",
+   "n": 9,
+   "p50": 177,
+   "p95": 1822,
+   "max": 1822,
+   "kb": 2
+  },
+  {
+   "key": "POST /api/auth/login",
+   "n": 20,
+   "p50": 487,
+   "p95": 1693,
+   "max": 1693,
+   "kb": 1
+  },
+  {
+   "key": "GET /api/rider/my-orders",
+   "n": 192,
+   "p50": 161,
+   "p95": 536,
+   "max": 757,
+   "kb": 117
+  },
+  {
+   "key": "GET /api/tables",
+   "n": 10,
+   "p50": 118,
+   "p95": 471,
+   "max": 471,
+   "kb": 0
+  },
+  {
+   "key": "POST /api/orders/quote",
+   "n": 8,
+   "p50": 125,
+   "p95": 463,
+   "max": 463,
+   "kb": 1
+  },
+  {
+   "key": "POST /api/rider/arrived/:id",
+   "n": 8,
+   "p50": 52,
+   "p95": 458,
+   "max": 458,
+   "kb": 3
+  },
+  {
+   "key": "GET /api/orders",
+   "n": 336,
+   "p50": 103,
+   "p95": 454,
+   "max": 737,
+   "kb": 76
+  },
+  {
+   "key": "GET /api/products/:id",
+   "n": 431,
+   "p50": 27,
+   "p95": 405,
+   "max": 769,
+   "kb": 0
+  },
+  {
+   "key": "GET /api/auth/profile",
+   "n": 112,
+   "p50": 15,
+   "p95": 382,
+   "max": 696,
+   "kb": 1
+  },
+  {
+   "key": "GET /api/chef/orders",
+   "n": 392,
+   "p50": 61,
+   "p95": 379,
+   "max": 646,
+   "kb": 26
+  }
+ ],
+ "failures": [],
+ "passed": false
+}

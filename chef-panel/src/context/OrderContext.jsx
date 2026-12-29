@@ -5,6 +5,7 @@ import { useAuth } from "../hooks/useAuth";
 import { useAlertContext } from "../hooks/useAlertContext";
 import { OrderContext } from "../hooks/useOrderContext";
 import soundService from "../services/soundService";
+import { spaced } from '../utils/spaced';
 
 const REFRESH_MS = 10000; // live updates may be unavailable, so always ask too
 const RING_MS = 5000;
@@ -77,13 +78,17 @@ export const OrderProvider = ({ children }) => {
         const onVisible = () => { if (document.visibilityState === 'visible') fetchOrders(); };
         document.addEventListener('visibilitychange', onVisible);
         const onConnect = () => { joinKitchen(); fetchOrders(); };
-        const events = ['orderUpdate', 'newOrder', 'NEW_ORDER', 'orderDispatchReady'];
-        events.forEach((event) => socket?.on(event, fetchOrders));
+        // A new order at once; the many small steps of the others together.
+        const [fresh, steps] = [spaced(fetchOrders, 500), spaced(fetchOrders, 3000)];
+        const events = [['newOrder', fresh], ['NEW_ORDER', fresh], ['orderUpdate', steps], ['orderDispatchReady', steps]];
+        events.forEach(([event, load]) => socket?.on(event, load));
         socket?.on('connect', onConnect);
         return () => {
             clearInterval(timer);
             document.removeEventListener('visibilitychange', onVisible);
-            events.forEach((event) => socket?.off(event, fetchOrders));
+            fresh.stop();
+            steps.stop();
+            events.forEach(([event, load]) => socket?.off(event, load));
             socket?.off('connect', onConnect);
         };
     }, [isLoaded, isSignedIn, fetchOrders]);

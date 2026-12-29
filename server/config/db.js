@@ -2,8 +2,8 @@ const mongoose = require('mongoose');
 const dns = require('dns');
 
 // Local ISP/router DNS often fails to resolve MongoDB Atlas SRV/TXT records.
-// On Vercel the platform resolver works, so only override DNS locally.
-if (!process.env.VERCEL) {
+// Hosts have a resolver that works, so only override DNS in development.
+if (!process.env.VERCEL && process.env.NODE_ENV !== 'production') {
     dns.setServers(['8.8.8.8', '8.8.4.4']);
 }
 

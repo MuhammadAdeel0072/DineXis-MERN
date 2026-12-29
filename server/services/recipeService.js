@@ -37,7 +37,7 @@ const addUp = (uses, items) => {
   return amounts;
 };
 const loadUses = async (items) => {
-  const ids = items.map((item) => item.ingredientUse).filter(Boolean);
+  const ids = [...new Set(items.map((item) => item.ingredientUse).filter(Boolean).map(String))]; // many orders, few recipes
   return new Map(ids.length ? (await DishUse.find({ _id: { $in: ids } }).lean()).map((u) => [String(u._id), u]) : []);
 };
 

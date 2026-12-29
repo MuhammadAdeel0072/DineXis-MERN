@@ -16,8 +16,9 @@ const {
   setupStaffPassword,
   getAddresses, createAddress, updateAddress, deleteAddress
 } = require('../controllers/authController');
+const { getTwoStep, startTwoStep, confirmTwoStep, stopTwoStep } = require('../controllers/twoStepController');
 const { protect } = require('../middleware/authMiddleware');
-const { otpSendLimiter, otpVerifyLimiter, loginLimiter } = require('../middleware/otpMiddleware');
+const { twoStepLimiter, otpSendLimiter, otpVerifyLimiter, loginLimiter } = require('../middleware/limits');
 
 // Phone OTP routes (Client app)
 router.post('/send-otp', otpSendLimiter, sendOTP);
@@ -44,6 +45,10 @@ router.route('/addresses/:id').put(updateAddress).delete(deleteAddress);
 
 router.get('/loyalty', getLoyaltyStatus);
 router.post('/change-password', changePassword);
+router.get('/two-step', getTwoStep);
+router.post('/two-step/start', twoStepLimiter, startTwoStep);
+router.post('/two-step/confirm', twoStepLimiter, confirmTwoStep);
+router.post('/two-step/stop', twoStepLimiter, stopTwoStep);
 router.delete('/delete', deleteUserAccount);
 
 module.exports = router;

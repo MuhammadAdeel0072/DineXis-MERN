@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api, { socket } from '../services/api';
+import { spaced } from '../utils/spaced';
 import Dialog from '../components/Dialog';
 import PaymentForm from '../components/PaymentForm';
 import DishPicker from '../components/DishPicker';
@@ -47,8 +48,9 @@ const Counter = () => {
   useEffect(() => {
     load();
     const timer = setInterval(load, 30000);
-    socket.on('orderUpdate', load);
-    return () => { clearInterval(timer); socket.off('orderUpdate', load); };
+    const live = spaced(load);
+    socket.on('orderUpdate', live);
+    return () => { clearInterval(timer); live.stop(); socket.off('orderUpdate', live); };
   }, [load]);
 
   // A changed order is a different sale.

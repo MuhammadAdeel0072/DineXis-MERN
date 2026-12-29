@@ -14,4 +14,20 @@ mongoose.set('transactionAsyncLocalStorage', true);
  */
 const runInTransaction = (work) => mongoose.connection.transaction(async () => work());
 
-module.exports = { runInTransaction };
+/**
+ * The same, one after the other in this process. For work that changes the same
+ * few records each time, such as the stock of popular dishes: side by side, all
+ * but one would be rejected and start again. A turn is waited for 3 seconds at
+ * most, so one that hangs cannot stop the others; the database still decides.
+ */
+const LONGEST_WAIT = 3000;
+let before = Promise.resolve();
+const runInTurn = (work, run = runInTransaction) => {
+  let timer;
+  const turn = Promise.race([before, new Promise((resolve) => { timer = setTimeout(resolve, LONGEST_WAIT); })]);
+  const mine = turn.then(() => { clearTimeout(timer); return run(work); });
+  before = mine.catch(() => {});
+  return mine;
+};
+
+module.exports = { runInTransaction, runInTurn };

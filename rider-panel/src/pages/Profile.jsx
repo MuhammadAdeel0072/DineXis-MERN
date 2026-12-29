@@ -95,7 +95,7 @@ const Profile = () => {
         e.preventDefault();
         if (isChangingPassword) return;
         if (!currentPassword) { setPasswordError('Enter your current password.'); return; }
-        if (newPassword.length < 6) { setPasswordError('New password must be at least 6 characters.'); return; }
+        if (newPassword.length < 12) { setPasswordError('New password must be at least 12 characters.'); return; }
         if (newPassword === currentPassword) { setPasswordError('New password must be different from your current password.'); return; }
         if (newPassword !== confirmPassword) {
             setPasswordError('New passwords do not match.');
@@ -196,7 +196,7 @@ const Profile = () => {
                                     type="password" id="new-password" autoComplete="new-password" required
                                     value={newPassword}
                                     onChange={(e) => setNewPassword(e.target.value)}
-                                    placeholder="At least 6 characters"
+                                    placeholder="At least 12 characters"
                                     className="w-full min-h-[52px] bg-white/[0.02] border border-white/10 focus:border-gold rounded-xl py-3 pl-10 pr-4 outline-none text-white transition-all font-bold"
                                 />
                             </div>

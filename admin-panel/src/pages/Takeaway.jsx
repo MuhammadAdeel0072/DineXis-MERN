@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Phone, Search } from 'lucide-react';
 import api, { socket } from '../services/api';
+import { spaced } from '../utils/spaced';
 import Dialog from '../components/Dialog';
 import OrderDetails from '../components/OrderDetails';
 import PaymentForm from '../components/PaymentForm';
@@ -43,8 +44,9 @@ const Takeaway = () => {
   useEffect(() => {
     const first = setTimeout(load, search ? 250 : 0);
     const timer = setInterval(load, 30000);
-    socket.on('orderUpdate', load);
-    return () => { clearTimeout(first); clearInterval(timer); socket.off('orderUpdate', load); };
+    const live = spaced(load);
+    socket.on('orderUpdate', live);
+    return () => { clearTimeout(first); clearInterval(timer); live.stop(); socket.off('orderUpdate', live); };
   }, [load, search]);
 
   const act = async (work, message) => {

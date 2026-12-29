@@ -31,7 +31,7 @@ const SignUp = () => {
         const errors = {};
         if (!firstName.trim()) errors.firstName = 'Enter your first name.';
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errors.email = 'Enter a valid email address.';
-        if (password.length < 6) errors.password = 'Use at least 6 characters.';
+        if (password.length < 8) errors.password = 'Use at least 8 characters.';
         if (confirmPassword !== password) errors.confirmPassword = 'Passwords do not match.';
         setFieldErrors(errors);
         return Object.keys(errors).length === 0;
@@ -140,7 +140,7 @@ const SignUp = () => {
                                     id="signup-password"
                                     type={showPassword ? 'text' : 'password'}
                                     required
-                                    minLength={6}
+                                    minLength={8}
                                     autoComplete="new-password"
                                     aria-invalid={Boolean(fieldErrors.password)}
                                     aria-describedby={fieldErrors.password ? 'signup-password-error' : 'signup-password-help'}
@@ -162,7 +162,7 @@ const SignUp = () => {
                             </div>
                             {fieldErrors.password
                                 ? <p id="signup-password-error" role="alert" className="dx-field-error">{fieldErrors.password}</p>
-                                : <p id="signup-password-help" className="text-sm text-muted mt-2">At least 6 characters.</p>}
+                                : <p id="signup-password-help" className="text-sm text-muted mt-2">At least 8 characters.</p>}
                         </div>
 
                         {field('signup-confirm-password', 'Confirm password *', (

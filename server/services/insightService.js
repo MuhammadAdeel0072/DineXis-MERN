@@ -276,17 +276,12 @@ const guestsOf = async (range, trade) => {
 const lapsedGuests = async (period, ids) => {
   if (period.length < 28) return { count: 0, spent: 0, people: [] };
   const from = new Date(period.range.start.getTime() - 84 * 24 * HOUR);
-  const orders = await Order.find({ ...paidOrders, createdAt: { $gte: from, $lt: period.range.start } }).select('user totalPrice refundedAmount createdAt').lean();
-  const here = new Set(ids); const byUser = new Map();
-  for (const o of orders) {
-    const id = String(o.user);
-    if (here.has(id)) continue;
-    const row = byUser.get(id) || { id, orders: 0, spent: 0, last: o.createdAt };
-    row.orders += 1; row.spent = round(row.spent + o.totalPrice - (o.refundedAmount || 0));
-    if (o.createdAt > row.last) row.last = o.createdAt;
-    byUser.set(id, row);
-  }
-  const regular = [...byUser.values()].filter((r) => r.orders >= 3).sort((a, b) => b.spent - a.spent);
+  const here = new Set(ids);
+  const regular = (await Order.aggregate([
+    { $match: { ...paidOrders, createdAt: { $gte: from, $lt: period.range.start } } },
+    { $group: { _id: '$user', orders: { $sum: 1 }, spent: { $sum: { $subtract: ['$totalPrice', { $ifNull: ['$refundedAmount', 0] }] } }, last: { $max: '$createdAt' } } },
+    { $match: { orders: { $gte: 3 } } },
+  ])).map(({ _id, ...row }) => ({ id: String(_id), ...row, spent: round(row.spent) })).filter((r) => !here.has(r.id)).sort((x, y) => y.spent - x.spent);
   const users = new Map((await User.find({ _id: { $in: regular.map((r) => r.id) }, role: 'customer' }).select('firstName lastName').lean()).map((u) => [String(u._id), u]));
   const people = regular.filter((r) => users.has(r.id)).map((r) => ({ ...r, name: [users.get(r.id).firstName, users.get(r.id).lastName].filter(Boolean).join(' ') || 'Guest' }));
   return { count: people.length, spent: round(people.reduce((sum, p) => sum + p.spent, 0)), people: people.slice(0, 8) };

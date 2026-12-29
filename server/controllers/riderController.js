@@ -85,18 +85,23 @@ const getNearbyOrders = asyncHandler(async (req, res) => {
     res.json(suggestions);
 });
 
+const LAST_DELIVERIES = 50;
+// Who did what, and what the office keeps, is not for the rider's phone.
+const NOT_FOR_RIDERS = ['by', 'role', 'reason', '_id'].map((key) => `-statusHistory.${key}`).concat('-requestKey', '-stockOnItems', '-taxRates', '-loyaltyPointsEarned', '-orderItems.ingredientUse', '-orderItems.stockTaken').join(' ');
+
 // @desc    Get current active jobs for the rider
 // @route   GET /api/rider/my-orders
 // @access  Private/Rider
 const getMyOrders = asyncHandler(async (req, res) => {
     const { lat, lng } = req.query;
     
-    const orders = await Order.find({
-        rider: req.user._id,
-        status: { $in: ['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED', 'DELIVERY_FAILED', 'DELIVERED'] }
-    })
-    .populate('user', 'firstName lastName')
-    .sort({ deliveredAt: -1, sequenceNumber: 1, updatedAt: -1 });
+    // Everything still to do, and the last deliveries: not those of years.
+    const mine = (status) => Order.find({ rider: req.user._id, status }).select(NOT_FOR_RIDERS).populate('user', 'firstName lastName');
+    const [delivered, open] = await Promise.all([
+        mine('DELIVERED').sort({ deliveredAt: -1 }).limit(LAST_DELIVERIES).lean(),
+        mine({ $in: ['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED', 'DELIVERY_FAILED'] }).sort({ sequenceNumber: 1, updatedAt: -1 }).lean(),
+    ]);
+    const orders = [...delivered, ...open];
 
     const ordersWithDistance = orders.map(order => {
         let dist = null;
@@ -104,8 +109,8 @@ const getMyOrders = asyncHandler(async (req, res) => {
             dist = calculateDistance(lat, lng, order.shippingAddress.lat, order.shippingAddress.lng).toFixed(2);
         }
         return {
-            ...order.toObject(),
-            shippingAddress: addressForRider(order.toObject()),
+            ...order,
+            shippingAddress: addressForRider(order),
             distance: dist
         };
     });

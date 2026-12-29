@@ -1,0 +1,198 @@
+{
+ "name": "busy-evening",
+ "minutes": 30,
+ "ordersPerMinute": 10,
+ "requests": 65512,
+ "orders": 285,
+ "delivered": 152,
+ "reads95": 13825,
+ "reportsMost": 30101,
+ "orders95": 30006,
+ "kitchen95": 306727,
+ "kitchenMost": 388920,
+ "failed": 2988,
+ "failedPercent": 4.561,
+ "api": {
+  "start": 129,
+  "end": 238,
+  "most": 258,
+  "cpu": 62
+ },
+ "db": {
+  "start": 871,
+  "end": 923,
+  "most": 1079,
+  "cpu": 37
+ },
+ "reports": {
+  "start": 113,
+  "end": 122,
+  "most": 241,
+  "cpu": 22
+ },
+ "wrong": [
+  "285 orders were confirmed, 306 are in the database"
+ ],
+ "stockTaken": 248700,
+ "slowest": [
+  {
+   "key": "GET /api/analytics/overview",
+   "n": 31,
+   "p50": 10741,
+   "p95": 30009,
+   "max": 30101,
+   "kb": 6
+  },
+  {
+   "key": "POST /api/orders",
+   "n": 367,
+   "p50": 400,
+   "p95": 30006,
+   "max": 30453,
+   "kb": 2
+  },
+  {
+   "key": "POST /api/orders/quote",
+   "n": 306,
+   "p50": 58,
+   "p95": 25469,
+   "max": 30079,
+   "kb": 1
+  },
+  {
+   "key": "PUT /api/orders/:id/rider",
+   "n": 285,
+   "p50": 134,
+   "p95": 22642,
+   "max": 30025,
+   "kb": 3
+  },
+  {
+   "key": "GET /api/tables",
+   "n": 285,
+   "p50": 70,
+   "p95": 21501,
+   "max": 25397,
+   "kb": 0
+  },
+  {
+   "key": "POST /api/rider/collect-cash/:id",
+   "n": 285,
+   "p50": 81,
+   "p95": 20420,
+   "max": 30015,
+   "kb": 4
+  },
+  {
+   "key": "PUT /api/orders/:id/ready",
+   "n": 285,
+   "p50": 39,
+   "p95": 18862,
+   "max": 30015,
+   "kb": 3
+  },
+  {
+   "key": "GET /api/chef/orders",
+   "n": 9456,
+   "p50": 146,
+   "p95": 18085,
+   "max": 30056,
+   "kb": 299
+  },
+  {
+   "key": "GET /api/rider/my-orders",
+   "n": 4958,
+   "p50": 296,
+   "p95": 17846,
+   "max": 30146,
+   "kb": 145
+  },
+  {
+   "key": "GET /api/orders",
+   "n": 8647,
+   "p50": 199,
+   "p95": 17561,
+   "max": 30129,
+   "kb": 75
+  },
+  {
+   "key": "PUT /api/orders/:id/start",
+   "n": 285,
+   "p50": 90,
+   "p95": 17531,
+   "max": 30039,
+   "kb": 2
+  },
+  {
+   "key": "POST /api/rider/accept/:id",
+   "n": 285,
+   "p50": 111,
+   "p95": 14836,
+   "max": 30001,
+   "kb": 3
+  }
+ ],
+ "failures": [
+  {
+   "key": "PUT /api/orders/:id/start",
+   "status": 429,
+   "message": "Too many requests. Please wait a few minutes."
+  },
+  {
+   "key": "GET /api/chef/orders",
+   "status": 429,
+   "message": "Too many requests. Please wait a few minutes."
+  },
+  {
+   "key": "GET /api/chef/orders",
+   "status": 429,
+   "message": "Too many requests. Please wait a few minutes."
+  },
+  {
+   "key": "GET /api/chef/orders",
+   "status": 429,
+   "message": "Too many requests. Please wait a few minutes."
+  },
+  {
+   "key": "GET /api/chef/orders",
+   "status": 429,
+   "message": "Too many requests. Please wait a few minutes."
+  },
+  {
+   "key": "GET /api/chef/orders",
+   "status": 429,
+   "message": "Too many requests. Please wait a few minutes."
+  },
+  {
+   "key": "GET /api/chef/orders",
+   "status": 429,
+   "message": "Too many requests. Please wait a few minutes."
+  },
+  {
+   "key": "PUT /api/orders/:id/ready",
+   "status": 429,
+   "message": "Too many requests. Please wait a few minutes."
+  },
+  {
+   "key": "PUT /api/orders/:id/rider",
+   "status": 409,
+   "message": "An order that is received cannot be changed to assigned"
+  },
+  {
+   "key": "POST /api/rider/accept/:id",
+   "status": 403,
+   "message": "This order is not assigned to you"
+  },
+  {
+   "key": "POST /api/rider/pickup/:id",
+   "status": 403,
+   "message": "This order is not assigned to you"
+  },
+  {
+   "key": "GET /api/chef/orders",
+   "status": 429,
+   "message": "Too many requests. Please wait a few minutes."
+  }
+ ],
+ "passed": false
+}

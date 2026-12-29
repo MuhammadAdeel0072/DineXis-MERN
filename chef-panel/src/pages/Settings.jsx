@@ -157,8 +157,8 @@ const Settings = () => {
         }
         if (!passwordForm.newPassword) {
             errors.newPassword = 'Enter a new password.';
-        } else if (passwordForm.newPassword.length < 6) {
-            errors.newPassword = 'New password must be at least 6 characters.';
+        } else if (passwordForm.newPassword.length < 12) {
+            errors.newPassword = 'New password must be at least 12 characters.';
         } else if (passwordForm.currentPassword &&
             passwordForm.currentPassword === passwordForm.newPassword) {
             errors.newPassword = 'New password must be different from your current password.';
@@ -317,7 +317,7 @@ const Settings = () => {
                         label="New password"
                         value={passwordForm.newPassword}
                         onChange={updatePasswordField('newPassword')}
-                        placeholder="At least 6 characters"
+                        placeholder="At least 12 characters"
                         show={showNewPassword}
                         onToggle={() => setShowNewPassword(p => !p)}
                         error={passwordErrors.newPassword}

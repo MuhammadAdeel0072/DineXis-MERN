@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const NodeCache = require('node-cache');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const Cart = require('../models/Cart');
@@ -23,6 +24,7 @@ const {
 } = require('../services/orderService');
 const { normalizeStatus, nextStatuses, canReassign, isDelivery, RIDER_STATUSES } = require('../services/orderRules');
 const { httpError } = require('../services/httpError');
+const { currentBranch } = require('../services/branchScope');
 const { addressForRider } = require('../services/riderService');
 const asyncHandler = require('express-async-handler');
 const { isOnDutyAs, mayDo } = require('../middleware/authMiddleware');
@@ -320,7 +322,9 @@ const cancelOrder = asyncHandler(async (req, res) => {
 
 const FINISHED = ['DELIVERED', 'CANCELLED'];
 
-// @desc    My orders, newest first: all, or in pages when ?page or ?limit is
+const MINE_AT_ONCE = 100; // a regular guest has hundreds
+
+// @desc    My orders, newest first: the last 100, or in pages when ?page or ?limit is
 //          sent. ?state=active or finished chooses some of them.
 // @route   GET /api/orders/myorders
 // @access  Private
@@ -330,7 +334,7 @@ const getMyOrders = asyncHandler(async (req, res) => {
   if (state === 'active') filter.status = { $nin: FINISHED };
   if (state === 'finished') filter.status = { $in: FINISHED };
   const list = Order.find(filter).sort({ createdAt: -1, _id: -1 });
-  if (pageNumber === undefined && most === undefined) return res.json({ orders: (await list.lean()).map(forCustomer) });
+  if (pageNumber === undefined && most === undefined) return res.json({ orders: (await list.limit(MINE_AT_ONCE).lean()).map(forCustomer) });
   const page = Math.max(1, parseInt(pageNumber, 10) || 1);
   const limit = Math.min(200, Math.max(1, parseInt(most, 10) || 10));
   const [orders, total] = await Promise.all([list.skip((page - 1) * limit).limit(limit).lean(), Order.countDocuments(filter)]);
@@ -381,9 +385,23 @@ const readOrderFilter = (query) => {
 };
 
 // @desc    Get orders. With ?page or ?limit: { orders, page, pages, total,
-//          counts }. Without: every matching order as a plain list, as before.
+//          counts }. Without: a plain list, as before, of the newest ones. All
+//          orders of years at once would use up the server's memory.
 // @route   GET /api/orders
 // @access  Private/Admin
+const NEWEST = 500;
+const OPEN_STATUSES = Object.values(STATUS_GROUPS).flat();
+// Every device asks again after each change. Counting years of orders each time
+// would keep the database busy, so a large total may be a minute old.
+const totals = new NodeCache({ stdTTL: 60, checkperiod: 120, maxKeys: 1000 });
+const countOrders = async (filter) => {
+  const key = JSON.stringify([String(currentBranch()), filter]);
+  const known = totals.get(key);
+  if (known !== undefined) return known;
+  const total = await Order.countDocuments(filter);
+  if (total > 5000 && totals.keys().length < 1000) totals.set(key, total);
+  return total;
+};
 const getOrders = asyncHandler(async (req, res) => {
   const filter = readOrderFilter(req.query);
   const list = Order.find(filter).populate('user', 'firstName lastName').populate('rider', 'firstName lastName').sort({ createdAt: -1, _id: -1 });
@@ -394,14 +412,14 @@ const getOrders = asyncHandler(async (req, res) => {
   }));
 
   if (req.query.page === undefined && req.query.limit === undefined) {
-    return res.json(withNext(await list.lean()));
+    return res.json(withNext(await list.limit(NEWEST).lean()));
   }
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
   const [orders, total, byStatus] = await Promise.all([
     list.skip((page - 1) * limit).limit(limit).lean(),
-    Order.countDocuments(filter),
-    Order.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    countOrders(filter),
+    Order.aggregate([{ $match: { status: { $in: OPEN_STATUSES } } }, { $group: { _id: '$status', count: { $sum: 1 } } }]),
   ]);
   const count = (statuses) => byStatus.filter((s) => statuses.includes(s._id)).reduce((sum, s) => sum + s.count, 0);
   return res.json({

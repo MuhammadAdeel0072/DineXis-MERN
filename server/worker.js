@@ -3,6 +3,7 @@
 // PRA only accepts addresses it knows. See docs/INTEGRATIONS.md.
 const path = require('node:path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
+if (process.env.NODE_ENV === 'production') require('./services/log').install();
 const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 

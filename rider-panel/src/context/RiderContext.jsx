@@ -17,6 +17,7 @@ import {
 import socket, { joinRiders } from '../services/socket';
 import { useAuth } from '../hooks/useAuth';
 import toast from 'react-hot-toast';
+import { spaced } from '../utils/spaced';
 
 // --- Optimization Helpers ---
 const calculateDistance = (lat1, lon1, lat2, lon2) => {
@@ -222,7 +223,7 @@ export const RiderProvider = ({ children }) => {
         joinRiders();
         startLocationWatcher();
 
-        const handleRefresh = () => fetchData();
+        const handleRefresh = spaced(() => fetchData());
 
         socket.on('order:ready', () => {
             fetchData();
@@ -249,6 +250,7 @@ export const RiderProvider = ({ children }) => {
         refreshTimer.current = setInterval(fetchData, 45000);
 
         return () => {
+            handleRefresh.stop();
             socket.off('order:ready');
             socket.off('orderDispatchReady');
             socket.off('riderAssigned');

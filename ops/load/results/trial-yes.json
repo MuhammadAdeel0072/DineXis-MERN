@@ -1,0 +1,135 @@
+{
+ "name": "trial-yes",
+ "minutes": 0.7,
+ "ordersPerMinute": 10,
+ "requests": 2888,
+ "orders": 9,
+ "delivered": 9,
+ "reads95": 3501,
+ "reportsMost": 22461,
+ "orders95": 6538,
+ "kitchen95": 7411,
+ "kitchenMost": 7411,
+ "failed": 0,
+ "failedPercent": 0,
+ "api": {
+  "start": 101,
+  "end": 134,
+  "most": 136,
+  "cpu": 95
+ },
+ "db": {
+  "start": 830,
+  "end": 838,
+  "most": 958,
+  "cpu": 43
+ },
+ "reports": {
+  "start": 138,
+  "end": 128,
+  "most": 218,
+  "cpu": 36
+ },
+ "wrong": [],
+ "stockTaken": 8100,
+ "slowest": [
+  {
+   "key": "GET /api/analytics/overview",
+   "n": 2,
+   "p50": 22461,
+   "p95": 22461,
+   "max": 22461,
+   "kb": 6
+  },
+  {
+   "key": "GET /api/admin/stats",
+   "n": 1,
+   "p50": 12171,
+   "p95": 12171,
+   "max": 12171,
+   "kb": 17
+  },
+  {
+   "key": "POST /api/orders",
+   "n": 10,
+   "p50": 3838,
+   "p95": 6538,
+   "max": 6538,
+   "kb": 2
+  },
+  {
+   "key": "PUT /api/orders/:id/rider",
+   "n": 9,
+   "p50": 2528,
+   "p95": 5001,
+   "max": 5001,
+   "kb": 3
+  },
+  {
+   "key": "GET /api/products",
+   "n": 522,
+   "p50": 1704,
+   "p95": 4838,
+   "max": 5512,
+   "kb": 33
+  },
+  {
+   "key": "POST /api/rider/pickup/:id",
+   "n": 9,
+   "p50": 1868,
+   "p95": 4486,
+   "max": 4486,
+   "kb": 3
+  },
+  {
+   "key": "POST /api/orders/quote",
+   "n": 9,
+   "p50": 1849,
+   "p95": 4428,
+   "max": 4428,
+   "kb": 1
+  },
+  {
+   "key": "GET /api/auth/profile",
+   "n": 136,
+   "p50": 1832,
+   "p95": 4376,
+   "max": 5491,
+   "kb": 1
+  },
+  {
+   "key": "POST /api/rider/collect-cash/:id",
+   "n": 9,
+   "p50": 1916,
+   "p95": 4226,
+   "max": 4226,
+   "kb": 4
+  },
+  {
+   "key": "PUT /api/orders/:id/status",
+   "n": 9,
+   "p50": 2030,
+   "p95": 3959,
+   "max": 3959,
+   "kb": 2
+  },
+  {
+   "key": "PUT /api/orders/:id/ready",
+   "n": 9,
+   "p50": 2008,
+   "p95": 3940,
+   "max": 3940,
+   "kb": 3
+  },
+  {
+   "key": "POST /api/rider/accept/:id",
+   "n": 9,
+   "p50": 2905,
+   "p95": 3771,
+   "max": 3771,
+   "kb": 3
+  }
+ ],
+ "failures": [],
+ "passed": false
+}

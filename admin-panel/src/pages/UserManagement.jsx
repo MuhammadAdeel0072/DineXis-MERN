@@ -1,31 +1,39 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import { Mail, Shield, ShieldCheck, Star, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import PointsDialog from '../components/PointsDialog';
+import Pager from '../components/Pager';
 
 const UserManagement = () => {
-  const [users, setUsers] = useState([]);
+  const [{ users, ...pages }, setList] = useState({ users: [], page: 1, pages: 1, total: 0 });
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [points, setPoints] = useState(null); // whose points are open
 
-  useEffect(() => {
-    fetchUsers();
-  }, []);
-
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async (stillWanted = () => true) => {
     try {
-      const { data } = await api.get('/users');
-      setUsers(Array.isArray(data) ? data : []);
+      const { data } = await api.get('/users', { params: { page, limit: 25, search: search.trim() || undefined } });
+      if (!stillWanted()) return;
+      setList(data);
       setError('');
     } catch (err) {
+      if (!stillWanted()) return;
       console.error('Failed to fetch users', err);
       setError(err.response?.data?.message || 'Could not load users.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, search]);
+
+  // A moment after the last letter; an answer to an earlier search is ignored.
+  useEffect(() => {
+    let wanted = true;
+    const timer = setTimeout(() => fetchUsers(() => wanted), search ? 300 : 0);
+    return () => { wanted = false; clearTimeout(timer); };
+  }, [fetchUsers, search]);
 
   return (
     <motion.div 
@@ -46,6 +54,8 @@ const UserManagement = () => {
         </div>
       )}
 
+      <input type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} aria-label="Search users" placeholder="Name, email or phone number" className="dx-input w-full sm:max-w-md" />
+
       <div className="glass rounded-[32px] border border-white/5 overflow-hidden shadow-2xl">
         <div className="dx-table-wrap">
           <table className="w-full text-left border-collapse">
@@ -62,7 +72,7 @@ const UserManagement = () => {
               {loading ? (
                 <tr><td colSpan="4" className="px-8 py-10"><div role="status" aria-label="Loading users" className="space-y-3"><div className="dx-skeleton h-14" /><div className="dx-skeleton h-14" /><span className="sr-only">Loading users…</span></div></td></tr>
               ) : users.length === 0 ? (
-                <tr><td colSpan="4" className="dx-empty">{error ? 'Users could not be loaded.' : 'No users registered yet. Customers who sign up will appear here.'}</td></tr>
+                <tr><td colSpan="4" className="dx-empty">{error ? 'Users could not be loaded.' : search ? 'Nobody was found. Check the spelling, or search for a part of the name.' : 'No users registered yet. Customers who sign up will appear here.'}</td></tr>
               ) : (
                 <AnimatePresence>
                   {users.map((user) => (
@@ -124,6 +134,7 @@ const UserManagement = () => {
             </tbody>
           </table>
         </div>
+        <Pager {...pages} onPage={setPage} />
       </div>
       {points && <PointsDialog user={points} onClose={() => setPoints(null)} onChanged={fetchUsers} />}
     </motion.div>

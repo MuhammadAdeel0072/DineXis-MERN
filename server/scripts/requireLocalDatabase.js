@@ -3,7 +3,7 @@
 module.exports = () => {
   const uri = process.env.MONGO_URI || '';
   if (!/^mongodb:\/\/([^@/]*@)?(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|\?|$)/.test(uri)) {
-    console.error('Refused: this script only runs when MONGO_URI points to a database on this computer.');
+    require('node:fs').writeSync(2, 'Refused: this script only runs when MONGO_URI points to a database on this computer.\n');
     process.exit(1);
   }
 };

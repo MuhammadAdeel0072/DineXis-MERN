@@ -1,53 +1,72 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import ErrorBoundary from './components/ErrorBoundary';
 import AdminLayout from './components/AdminLayout';
-import Dashboard from './pages/Dashboard';
-import MenuManagement from './pages/MenuManagement';
-import DealManagement from './pages/DealManagement';
-import OrderManagement from './pages/OrderManagement';
-import ReservationManagement from './pages/ReservationManagement';
-import PaymentManagement from './pages/PaymentManagement';
-import StaffManagement from './pages/StaffManagement';
-import UserManagement from './pages/UserManagement';
-import ReportManagement from './pages/ReportManagement';
-import MealSchedule from './pages/MealSchedule';
-import SubscriptionManagement from './pages/SubscriptionManagement';
-import Settings from './pages/Settings';
-import Stock from './pages/Stock';
-import DeliveryAreas from './pages/DeliveryAreas';
-import Feedback from './pages/Feedback';
-import Activity from './pages/Activity';
-import Counter from './pages/Counter';
-import Tables from './pages/Tables';
-import Takeaway from './pages/Takeaway';
-import CashShifts from './pages/CashShifts';
-import Riders from './pages/Riders';
-import Finance from './pages/Finance';
-import Expenses from './pages/Expenses';
-import Closing from './pages/Closing';
-import Profit from './pages/Profit';
-import Roster from './pages/Roster';
-import Hours from './pages/Hours';
-import TimeClock from './pages/TimeClock';
-import Pay from './pages/Pay';
-import Branches from './pages/Branches';
-import Checklists from './pages/Checklists';
-import MyWork from './pages/MyWork';
-import Loyalty from './pages/Loyalty';
-import Integrations from './pages/Integrations';
 import { firstPage, mayOpen } from './utils/pageAccess';
 import Login from './pages/Login';
 import StaffSetup from './pages/StaffSetup';
+import Security from './pages/Security';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './hooks/useAuth';
 import { Toaster } from 'react-hot-toast';
 
-// Loaded when it is opened: the charts are large.
-const Insights = lazy(() => import('./pages/Insights'));
+// Each page is a file of its own, so the first screen does not wait for all of
+// them. The rest are fetched once it stands: a page can then still be opened
+// when the internet is cut.
+const loads = [];
+const page = (load) => { loads.push(load); return lazy(load); };
+const Dashboard = page(() => import('./pages/Dashboard'));
+const MenuManagement = page(() => import('./pages/MenuManagement'));
+const DealManagement = page(() => import('./pages/DealManagement'));
+const OrderManagement = page(() => import('./pages/OrderManagement'));
+const ReservationManagement = page(() => import('./pages/ReservationManagement'));
+const PaymentManagement = page(() => import('./pages/PaymentManagement'));
+const StaffManagement = page(() => import('./pages/StaffManagement'));
+const UserManagement = page(() => import('./pages/UserManagement'));
+const ReportManagement = page(() => import('./pages/ReportManagement'));
+const MealSchedule = page(() => import('./pages/MealSchedule'));
+const SubscriptionManagement = page(() => import('./pages/SubscriptionManagement'));
+const Settings = page(() => import('./pages/Settings'));
+const Stock = page(() => import('./pages/Stock'));
+const DeliveryAreas = page(() => import('./pages/DeliveryAreas'));
+const Feedback = page(() => import('./pages/Feedback'));
+const Activity = page(() => import('./pages/Activity'));
+const Counter = page(() => import('./pages/Counter'));
+const Tables = page(() => import('./pages/Tables'));
+const Takeaway = page(() => import('./pages/Takeaway'));
+const CashShifts = page(() => import('./pages/CashShifts'));
+const Riders = page(() => import('./pages/Riders'));
+const Finance = page(() => import('./pages/Finance'));
+const Expenses = page(() => import('./pages/Expenses'));
+const Closing = page(() => import('./pages/Closing'));
+const Profit = page(() => import('./pages/Profit'));
+const Roster = page(() => import('./pages/Roster'));
+const Hours = page(() => import('./pages/Hours'));
+const TimeClock = page(() => import('./pages/TimeClock'));
+const Pay = page(() => import('./pages/Pay'));
+const Branches = page(() => import('./pages/Branches'));
+const Checklists = page(() => import('./pages/Checklists'));
+const MyWork = page(() => import('./pages/MyWork'));
+const Loyalty = page(() => import('./pages/Loyalty'));
+const Integrations = page(() => import('./pages/Integrations'));
+const Insights = page(() => import('./pages/Insights'));
+
+const useOtherPages = (ready) => {
+  useEffect(() => {
+    if (!ready) return undefined;
+    let left = false;
+    const timer = setTimeout(async () => {
+      for (const load of loads) if (!left) await load().catch(() => {}); // asked for again when it is opened
+    }, 2000);
+    return () => { left = true; clearTimeout(timer); };
+  }, [ready]);
+};
+
+const Loading = () => <div role="status" className="dx-skeleton h-72"><span className="sr-only">Loading…</span></div>;
 
 const ProtectedRoute = ({ children }) => {
-  const { isSignedIn, isLoaded } = useAuth();
+  const { isSignedIn, isLoaded, user } = useAuth();
+  useOtherPages(isLoaded && isSignedIn && !user.twoStepNeeded);
 
   if (!isLoaded) return (
     <div className="min-h-dvh bg-[#0f1115] flex items-center justify-center p-4">
@@ -56,6 +75,7 @@ const ProtectedRoute = ({ children }) => {
   );
 
   if (!isSignedIn) return <Navigate to="/login" />;
+  if (user.twoStepNeeded) return <Security forced />;
 
   return children;
 };
@@ -63,7 +83,7 @@ const ProtectedRoute = ({ children }) => {
 // Staff start at the first page they may open; the dashboard shows the owner's figures.
 const Page = ({ path, children }) => {
   const { can } = useAuth();
-  return mayOpen(can, path) ? children : <Navigate to={firstPage(can)} replace />;
+  return mayOpen(can, path) ? <Suspense fallback={<Loading />}>{children}</Suspense> : <Navigate to={firstPage(can)} replace />;
 };
 
 function App() {
@@ -82,7 +102,7 @@ function App() {
               </ProtectedRoute>
             }>
               <Route index element={<Page path="/"><Dashboard /></Page>} />
-              <Route path="/insights/:section?" element={<Page path="/insights"><Suspense fallback={<div role="status" className="dx-skeleton h-72"><span className="sr-only">Loading…</span></div>}><Insights /></Suspense></Page>} />
+              <Route path="/insights/:section?" element={<Page path="/insights"><Insights /></Page>} />
               <Route path="/menu" element={<Page path="/menu"><MenuManagement /></Page>} />
               <Route path="/deals" element={<Page path="/deals"><DealManagement /></Page>} />
               <Route path="/orders" element={<Page path="/orders"><OrderManagement /></Page>} />
@@ -98,7 +118,8 @@ function App() {
               <Route path="/checklists" element={<Page path="/checklists"><Checklists /></Page>} />
               <Route path="/loyalty" element={<Page path="/loyalty"><Loyalty /></Page>} />
               <Route path="/integrations" element={<Page path="/integrations"><Integrations /></Page>} />
-              <Route path="/my-work" element={<MyWork />} />
+              <Route path="/my-work" element={<Suspense fallback={<Loading />}><MyWork /></Suspense>} />
+              <Route path="/security" element={<Security />} />
               <Route path="/users" element={<Page path="/users"><UserManagement /></Page>} />
               <Route path="/reports" element={<Page path="/reports"><ReportManagement /></Page>} />
               <Route path="/stock" element={<Page path="/stock"><Stock /></Page>} />

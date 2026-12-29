@@ -7,6 +7,7 @@ const User = require('../models/User.js');
 
 // Load env
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
+require('./requireLocalDatabase')();
 
 const fixCorruptedUsers = async () => {
   try {

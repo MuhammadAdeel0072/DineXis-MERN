@@ -149,8 +149,8 @@ const Profile = () => {
             setPasswordError('Enter your current password.');
             return;
         }
-        if (passwordData.newPassword.length < 6) {
-            setPasswordError('Your new password must be at least 6 characters.');
+        if (passwordData.newPassword.length < 8) {
+            setPasswordError('Your new password must be at least 8 characters.');
             return;
         }
         if (passwordData.newPassword !== passwordData.confirmPassword) {
@@ -413,14 +413,14 @@ const Profile = () => {
                                                 id="profile-new-password"
                                                 type="password"
                                                 required
-                                                minLength={6}
+                                                minLength={8}
                                                 autoComplete="new-password"
                                                 aria-describedby="profile-new-password-help"
                                                 value={passwordData.newPassword}
                                                 onChange={(e) => setPasswordData({ ...passwordData, newPassword: e.target.value })}
                                                 className="dx-input"
                                             />
-                                            <p id="profile-new-password-help" className="text-sm text-muted mt-2">At least 6 characters.</p>
+                                            <p id="profile-new-password-help" className="text-sm text-muted mt-2">At least 8 characters.</p>
                                         </div>
                                         <div>
                                             <label htmlFor="profile-confirm-password" className="dx-label">Confirm new password *</label>

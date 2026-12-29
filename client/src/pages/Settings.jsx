@@ -174,8 +174,8 @@ const Settings = () => {
             setPasswordError('Enter your current password.');
             return;
         }
-        if (newPassword.length < 6) {
-            setPasswordError('Your new password must be at least 6 characters.');
+        if (newPassword.length < 8) {
+            setPasswordError('Your new password must be at least 8 characters.');
             return;
         }
         if (newPassword !== confirmNewPassword) {
@@ -376,14 +376,14 @@ const Settings = () => {
                                 id="settings-new-password"
                                 type="password"
                                 required
-                                minLength={6}
+                                minLength={8}
                                 autoComplete="new-password"
                                 aria-describedby="settings-new-password-help"
                                 value={newPassword}
                                 onChange={(e) => setNewPassword(e.target.value)}
                                 className="dx-input"
                             />
-                            <p id="settings-new-password-help" className="text-sm text-muted mt-2">At least 6 characters.</p>
+                            <p id="settings-new-password-help" className="text-sm text-muted mt-2">At least 8 characters.</p>
                         </div>
                         <div>
                             <label htmlFor="settings-confirm-password" className="dx-label">Confirm new password *</label>

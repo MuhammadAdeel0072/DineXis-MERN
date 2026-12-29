@@ -8,7 +8,7 @@ const CashShift = require('../models/CashShift');
 const RiderSettlement = require('../models/RiderSettlement');
 const AccountMatch = require('../models/AccountMatch');
 const DayClose = require('../models/DayClose');
-const { moneyMoved, summarise } = require('./salesService');
+const { moneyMoved, summarise, salesFigures } = require('./salesService');
 const { expenseFigures, isOwner, PRIVATE } = require('./expenseService');
 const { rangeOf, isClosed, openDayAt } = require('./dayService');
 const { businessDate, dayStart, addDays } = require('./businessDay');
@@ -315,7 +315,7 @@ const trend = async (days) => {
   const today = businessDate(new Date(), settings);
   return Promise.all(Array.from({ length: days }, async (_, i) => {
     const day = addDays(today, i - days + 1);
-    const { net } = summarise(await moneyMoved(await rangeOf(day, day, settings)));
+    const { net } = await salesFigures(await rangeOf(day, day, settings));
     return { day, net, closed: await isClosed(day) };
   }));
 };

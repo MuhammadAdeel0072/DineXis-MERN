@@ -44,7 +44,8 @@ const dishFigures = async ({ paid, refunds }, range) => {
     .select('orderItems status statusHistory totalPrice paidAt createdAt cancelledAt').lean()).filter(cancelledUncooked);
   const paymentsOfStopped = await Payment.find({ order: { $in: stopped.map((o) => o._id) }, live: true, paidAt: { $exists: true } }).select('order amount paidAt').lean();
   const ids = [...paid, ...refunds].map((m) => m.order);
-  const orders = new Map((await Order.find({ _id: { $in: ids } }).select('orderItems totalPrice taxPrice itemsPrice discount').lean()).map((o) => [String(o._id), o]));
+  const ITEM = ['product', 'name', 'variantName', 'qty', 'price', 'optionsPrice', 'ingredientUse'].map((key) => `orderItems.${key}`).join(' ');
+  const orders = new Map((await Order.find({ _id: { $in: ids } }).select(`${ITEM} totalPrice taxPrice itemsPrice discount`).lean()).map((o) => [String(o._id), o]));
   const costs = await loadCosts();
   const uses = await loadUses([...orders.values(), ...stopped].flatMap((o) => o.orderItems));
   const rows = new Map();

@@ -116,9 +116,9 @@ const getKitchenStats = asyncHandler(async (req, res) => {
   const today = dayStart(businessDate(new Date(), settings), settings);
   const inKitchen = ['PENDING', 'RECEIVED', 'PREPARING', 'COOKED', 'PACKED'];
 
-  const ordersToday = await Order.find({ createdAt: { $gte: today } });
+  const ordersToday = await Order.find({ createdAt: { $gte: today } }).select('readyAt preparationStartTime').lean();
   // Including any left over from yesterday: they are the latest of all.
-  const open = await Order.find({ status: { $in: [...inKitchen, 'READY_FOR_DELIVERY'] } });
+  const open = await Order.find({ status: { $in: [...inKitchen, 'READY_FOR_DELIVERY'] } }).lean();
   const count = (...statuses) => open.filter((o) => statuses.includes(o.status)).length;
 
   const now = Date.now();

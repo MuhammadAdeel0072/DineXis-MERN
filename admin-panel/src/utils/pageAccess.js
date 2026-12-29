@@ -28,9 +28,10 @@ export const PAGE_PERMISSION = {
   '/integrations': 'integrations.view',
 };
 
-// Everyone's own page.
+// Everyone's own pages.
 const MY_WORK = '/my-work';
+const OWN = [MY_WORK, '/security'];
 
-export const mayOpen = (can, path) => path === MY_WORK || can(PAGE_PERMISSION[path] || 'owner');
+export const mayOpen = (can, path) => OWN.includes(path) || can(PAGE_PERMISSION[path] || 'owner');
 /** Where someone lands who may not open the page they asked for. */
 export const firstPage = (can) => ['/orders', '/tables', '/counter'].find((path) => mayOpen(can, path)) || MY_WORK;

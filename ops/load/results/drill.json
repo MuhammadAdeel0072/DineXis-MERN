@@ -1,0 +1,168 @@
+{
+ "name": "drill",
+ "minutes": 0.6,
+ "ordersPerMinute": 10,
+ "requests": 1451,
+ "orders": 6,
+ "delivered": 6,
+ "reads95": 19496,
+ "reportsMost": 31007,
+ "orders95": 30289,
+ "kitchen95": 29232,
+ "kitchenMost": 29232,
+ "failed": 6,
+ "failedPercent": 0.414,
+ "api": {
+  "start": 111,
+  "end": 134,
+  "most": 147,
+  "cpu": 104
+ },
+ "db": {
+  "start": 1242,
+  "end": 1172,
+  "most": 1318,
+  "cpu": 141
+ },
+ "reports": {
+  "start": 127,
+  "end": 211,
+  "most": 211,
+  "cpu": 69
+ },
+ "wrong": [
+  "6 orders were confirmed, 7 are in the database"
+ ],
+ "stockTaken": 6300,
+ "slowest": [
+  {
+   "key": "GET /api/analytics/overview",
+   "n": 2,
+   "p50": 31007,
+   "p95": 31007,
+   "max": 31007,
+   "kb": 0
+  },
+  {
+   "key": "POST /api/orders",
+   "n": 8,
+   "p50": 24113,
+   "p95": 30289,
+   "max": 30289,
+   "kb": 2
+  },
+  {
+   "key": "GET /api/admin/stats",
+   "n": 1,
+   "p50": 30072,
+   "p95": 30072,
+   "max": 30072,
+   "kb": 0
+  },
+  {
+   "key": "POST /api/rider/delivered/:id",
+   "n": 6,
+   "p50": 4196,
+   "p95": 26030,
+   "max": 26030,
+   "kb": 4
+  },
+  {
+   "key": "POST /api/rider/collect-cash/:id",
+   "n": 6,
+   "p50": 5101,
+   "p95": 22587,
+   "max": 22587,
+   "kb": 4
+  },
+  {
+   "key": "PUT /api/orders/:id/start",
+   "n": 6,
+   "p50": 19777,
+   "p95": 22308,
+   "max": 22308,
+   "kb": 2
+  },
+  {
+   "key": "GET /api/tables",
+   "n": 20,
+   "p50": 7486,
+   "p95": 20708,
+   "max": 20708,
+   "kb": 0
+  },
+  {
+   "key": "PUT /api/orders/:id/ready",
+   "n": 6,
+   "p50": 14294,
+   "p95": 20577,
+   "max": 20577,
+   "kb": 3
+  },
+  {
+   "key": "PUT /api/orders/:id/rider",
+   "n": 6,
+   "p50": 10121,
+   "p95": 20496,
+   "max": 20496,
+   "kb": 3
+  },
+  {
+   "key": "GET /api/rider/my-orders",
+   "n": 200,
+   "p50": 7012,
+   "p95": 19751,
+   "max": 21912,
+   "kb": 143
+  },
+  {
+   "key": "GET /api/products/:id",
+   "n": 186,
+   "p50": 4112,
+   "p95": 19733,
+   "max": 21247,
+   "kb": 0
+  },
+  {
+   "key": "PUT /api/orders/:id/status",
+   "n": 6,
+   "p50": 18574,
+   "p95": 19665,
+   "max": 19665,
+   "kb": 2
+  }
+ ],
+ "failures": [
+  {
+   "key": "GET /api/analytics/overview",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  },
+  {
+   "key": "GET /api/admin/stats",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  },
+  {
+   "key": "POST /api/orders",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  },
+  {
+   "key": "POST /api/orders",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  },
+  {
+   "key": "one order from two taps",
+   "status": 0,
+   "message": "[null,null]"
+  },
+  {
+   "key": "GET /api/analytics/overview",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  }
+ ],
+ "passed": false
+}

@@ -197,8 +197,12 @@ const orderSchema = new mongoose.Schema({
 // Indexes for performance
 orderSchema.index({ status: 1 });
 orderSchema.index({ user: 1 });
-orderSchema.index({ createdAt: -1 });
-orderSchema.index({ branch: 1, createdAt: -1 });
+orderSchema.index({ rider: 1, status: 1, deliveredAt: -1 }); // a rider's own list and counts
+// Lists are sorted by both, or the database sorts all orders to show twenty.
+orderSchema.index({ createdAt: -1, _id: -1 });
+orderSchema.index({ branch: 1, createdAt: -1, _id: -1 });
+orderSchema.index({ deliveredAt: 1 }, { sparse: true }); // what was cooked and delivered in a period
+orderSchema.index({ readyAt: 1 }, { sparse: true });
 orderSchema.index({ table: 1, status: 1 });
 orderSchema.index({ 'rounds.key': 1 }, { sparse: true });
 orderSchema.index({ isPaid: 1, paymentStatus: 1, paidAt: 1 });

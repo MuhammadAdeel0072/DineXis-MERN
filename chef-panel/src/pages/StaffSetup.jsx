@@ -31,7 +31,7 @@ const StaffSetup = () => {
     const clearError = (field) => setErrors((prev) => ({ ...prev, [field]: undefined, form: undefined }));
 
     const passwordRules = [
-        { label: 'At least 8 characters', met: password.length >= 8 },
+        { label: 'At least 12 characters', met: password.length >= 12 },
         { label: 'Uppercase and lowercase letters', met: /[A-Z]/.test(password) && /[a-z]/.test(password) },
         { label: 'A number and a symbol (for example @ $ ! % * ? &)', met: /\d/.test(password) && /[@$!%*?&]/.test(password) },
     ];

@@ -11,8 +11,9 @@ const { test, describe, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { User, Staff, OTP, request, login, latestCode, reset, socket, mongoose, blocked, outbox } = require('./helpers/testApp');
 const jwt = require('jsonwebtoken');
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcrypt');
 const Order = require('../models/Order');
+const { hashCode } = require('../services/codes');
 const ADMIN = 'admin@example.test';
 const CHEF = 'chef@example.test';
 const CUST = 'cust@example.test';
@@ -93,7 +94,7 @@ describe('Accounts created before Phase 0', () => {
   test('a pending invitation sent before the update can be accepted', async () => {
     await raw('users').insertOne({ email: CHEF, role: 'chef', isActive: false, isOnboarded: false });
     await raw('staffs').insertOne({ name: 'P', email: CHEF, phone: '0', role: 'Chef', status: 'Active' });
-    await OTP.create({ email: CHEF, otp: '123456' });
+    await OTP.create({ email: CHEF, otp: hashCode(CHEF, '123456') });
     assert.equal(await kitchen((await accept(CHEF, 'staff-password', '123456')).body.token), 200);
   });
   test('a user stored with capital letters is still matched to a removed staff record', async () => {

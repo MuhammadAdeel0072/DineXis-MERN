@@ -1,6 +1,7 @@
 const Staff = require('../models/Staff');
 const User = require('../models/User');
 const OTP = require('../models/OTP');
+const { hashCode } = require('../services/codes');
 const { emitEvent, disconnectUser } = require('../services/socketService');
 const { sendOTPEmail } = require('../services/emailService');
 const crypto = require('crypto');
@@ -97,7 +98,7 @@ const prepareInvitation = async ({ user, name, email, phone, loginRole }) => {
 const sendInvitation = async (email) => {
   const otp = crypto.randomInt(100000, 1000000).toString();
   await OTP.deleteMany({ email });
-  await OTP.create({ email, otp });
+  await OTP.create({ email, otp: hashCode(email, otp) });
   return sendOTPEmail(email, otp);
 };
 

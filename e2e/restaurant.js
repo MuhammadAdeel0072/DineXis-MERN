@@ -8,6 +8,10 @@ const path = require('node:path');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
+// The headers a live site sends, so that the tests also prove them.
+const CONF = fs.readFileSync(path.join(__dirname, '../ops/web/security-headers.conf'), 'utf8');
+const HEADERS = Object.fromEntries([...CONF.matchAll(/^add_header (\S+) "(.*)" always;$/gm)].map(([, name, value]) => [name, value]));
+
 // The same paths as vercel.json.
 const site = (name, app) => {
   const root = path.join(__dirname, '.sites', name);
@@ -21,7 +25,7 @@ const site = (name, app) => {
       const panel = /^\/(admin|chef|rider)(\/|$)/.exec(url)?.[1] || '';
       file = path.join(root, panel, 'index.html');
     }
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    res.writeHead(200, { ...HEADERS, 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
     return fs.createReadStream(file).pipe(res);
   };
 };
@@ -83,6 +87,7 @@ const test = base.test.extend({
       await context.route((u) => u.hostname !== '127.0.0.1', (route) => (route.request().resourceType() === 'image'
         ? route.fulfill({ contentType: 'image/png', body: PIXEL }) : route.abort()));
       const page = await context.newPage();
+      page.on('console', (message) => { if (/Content Security Policy/i.test(message.text())) problems.push(`${page.url()}: ${message.text()}`); });
       page.on('pageerror', (error) => problems.push(`${page.url()}: ${error.message}`));
       page.on('response', (res) => { if (res.status() >= 500 && !page.expectServerErrors) problems.push(`${res.status()} ${res.request().method()} ${res.url()}`); });
       return page;

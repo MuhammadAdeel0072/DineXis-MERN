@@ -28,9 +28,9 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
-    const login = async (email, password) => {
+    const login = async (email, password, code) => {
         try {
-            const { data } = await api.post('/auth/login', { email, password });
+            const { data } = await api.post('/auth/login', { email, password, code });
             if (!['admin', 'manager', 'cashier', 'waiter'].includes(data.role)) {
                 throw Object.assign(new Error('Wrong app'), {
                     response: { data: { message: 'This app is for the owner, managers, cashiers and waiters.' } },
@@ -64,7 +64,7 @@ export const AuthProvider = ({ children }) => {
     const can = (permission) => user?.role === 'admin' || Boolean(user?.permissions?.includes(permission));
 
     return (
-        <AuthContext.Provider value={{ user, can, isLoaded, isSignedIn: !!user, login, logout }}>
+        <AuthContext.Provider value={{ user, can, isLoaded, isSignedIn: !!user, login, logout, refresh: fetchProfile }}>
             {children}
         </AuthContext.Provider>
     );

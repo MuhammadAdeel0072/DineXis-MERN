@@ -1,0 +1,129 @@
+{
+ "name": "trial-no",
+ "minutes": 0.7,
+ "ordersPerMinute": 10,
+ "requests": 2258,
+ "orders": 7,
+ "delivered": 7,
+ "reads95": 549,
+ "reportsMost": 0,
+ "orders95": 879,
+ "kitchen95": 1103,
+ "kitchenMost": 1103,
+ "failed": 0,
+ "failedPercent": 0,
+ "api": {
+  "start": 87,
+  "end": 128,
+  "most": 132,
+  "cpu": 62
+ },
+ "db": {
+  "start": 466,
+  "end": 742,
+  "most": 862,
+  "cpu": 37
+ },
+ "wrong": [],
+ "stockTaken": 4800,
+ "slowest": [
+  {
+   "key": "GET /api/admin/stats",
+   "n": 1,
+   "p50": 3974,
+   "p95": 3974,
+   "max": 3974,
+   "kb": 17
+  },
+  {
+   "key": "PUT /api/orders/:id/status",
+   "n": 7,
+   "p50": 37,
+   "p95": 2814,
+   "max": 2814,
+   "kb": 2
+  },
+  {
+   "key": "GET /api/orders/myorders",
+   "n": 101,
+   "p50": 34,
+   "p95": 2376,
+   "max": 4310,
+   "kb": 433
+  },
+  {
+   "key": "PUT /api/orders/:id/start",
+   "n": 7,
+   "p50": 78,
+   "p95": 2345,
+   "max": 2345,
+   "kb": 2
+  },
+  {
+   "key": "GET /api/tables",
+   "n": 10,
+   "p50": 527,
+   "p95": 2036,
+   "max": 2036,
+   "kb": 0
+  },
+  {
+   "key": "POST /api/rider/delivered/:id",
+   "n": 7,
+   "p50": 145,
+   "p95": 1009,
+   "max": 1009,
+   "kb": 4
+  },
+  {
+   "key": "POST /api/orders",
+   "n": 8,
+   "p50": 398,
+   "p95": 879,
+   "max": 879,
+   "kb": 2
+  },
+  {
+   "key": "POST /api/auth/login",
+   "n": 20,
+   "p50": 495,
+   "p95": 822,
+   "max": 822,
+   "kb": 1
+  },
+  {
+   "key": "GET /api/rider/my-orders",
+   "n": 192,
+   "p50": 159,
+   "p95": 806,
+   "max": 2281,
+   "kb": 140
+  },
+  {
+   "key": "GET /api/notifications",
+   "n": 113,
+   "p50": 15,
+   "p95": 788,
+   "max": 1996,
+   "kb": 5
+  },
+  {
+   "key": "POST /api/rider/arrived/:id",
+   "n": 7,
+   "p50": 151,
+   "p95": 716,
+   "max": 716,
+   "kb": 3
+  },
+  {
+   "key": "POST /api/rider/collect-cash/:id",
+   "n": 7,
+   "p50": 158,
+   "p95": 684,
+   "max": 684,
+   "kb": 4
+  }
+ ],
+ "failures": [],
+ "passed": false
+}

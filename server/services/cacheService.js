@@ -11,8 +11,14 @@ const setCachedMenu = (menuData) => {
   menuCache.set('full_menu', menuData);
 };
 
+// The same menu with what is served at this moment, ready to send. Every visitor
+// asks for it. Kept for seconds, because a menu's hours may begin or end.
+const SECONDS = 5;
+const getMenuAnswer = () => menuCache.get('answer');
+const setMenuAnswer = (text) => menuCache.set('answer', text, SECONDS);
+
 const clearMenuCache = () => {
-  menuCache.del('full_menu');
+  menuCache.del(['full_menu', 'answer']);
 };
 
-module.exports = { getCachedMenu, setCachedMenu, clearMenuCache };
+module.exports = { getMenuAnswer, setMenuAnswer, getCachedMenu, setCachedMenu, clearMenuCache };

@@ -176,6 +176,7 @@ const ReportManagement = () => {
                             ))}
                         </div>
 
+                        {reportData.orders?.length < reportData.orderCount && <p className="text-sm text-muted">The newest {reportData.orders.length} of {reportData.orderCount} orders. The figures above count all of them; download the file for the full list.</p>}
                         <Table
                             headers={['Order ID', 'Date', 'Customer', 'Amount', 'Method', 'Status']}
                             rows={Array.isArray(reportData.orders) ? reportData.orders.map(o => [o.orderNumber, new Date(o.createdAt).toLocaleDateString(), o.customerName || 'Guest', `Rs. ${o.totalPrice}`, o.paymentMethod, o.status === 'CANCELLED' ? 'Cancelled' : o.refundedAmount > 0 ? 'Refunded' : o.isPaid ? 'Paid' : o.paidAmount > 0 ? 'Partly paid' : 'Not paid']) : []}
@@ -223,6 +224,7 @@ const ReportManagement = () => {
                             <KPI data={reportData.finalProfit} label="Sales less expenses" format="Rs. " color="text-gold" />
                         </div>
                         <p className="text-sm text-muted">{reportData.note}</p>
+                        {reportData.orders?.length < reportData.totalOrders && <p className="text-sm text-muted">The newest {reportData.orders.length} of {reportData.totalOrders} orders. The figures above count all of them.</p>}
                         <Table
                             headers={['Ref Name', 'Amount', 'Type']}
                             rows={[

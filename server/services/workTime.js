@@ -1,6 +1,6 @@
 // Planned shifts, attendance and leave: the only code that changes them.
 const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcrypt');
 const Staff = require('../models/Staff');
 const RosterShift = require('../models/RosterShift');
 const Attendance = require('../models/Attendance');

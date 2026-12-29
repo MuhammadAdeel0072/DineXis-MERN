@@ -1,7 +1,7 @@
 const asyncHandler = require('express-async-handler');
 const Product = require('../models/Product');
 const { emitEvent } = require('../services/socketService');
-const { getCachedMenu, setCachedMenu, clearMenuCache } = require('../services/cacheService');
+const { getCachedMenu, getMenuAnswer, setMenuAnswer, setCachedMenu, clearMenuCache } = require('../services/cacheService');
 const { httpError } = require('../services/httpError');
 const { runInTransaction } = require('../services/transaction');
 const { recordAudit } = require('../services/auditService');
@@ -42,8 +42,14 @@ const getProducts = asyncHandler(async (req, res) => {
   
   // Try to get from cache if no filters
   if (!category && !isSpecial && !dietary && !req.query.mood) {
+    const ready = getMenuAnswer();
+    if (ready) return res.type('json').send(ready);
     const cached = getCachedMenu();
-    if (cached) return res.json(await withServed(cached));
+    if (cached) {
+      const answer = JSON.stringify(await withServed(cached));
+      if (getCachedMenu()) setMenuAnswer(answer); // not if the menu changed meanwhile
+      return res.type('json').send(answer);
+    }
   }
 
   const query = {};
