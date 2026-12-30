@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import BringBack from '../components/BringBack';
 import { Ltr, StatusBadge } from '../components/parts';
 import ReadyCard, { Facts } from '../components/ReadyCard';
+import ThemeButton from '../components/ThemeButton';
 import { Empty, Toggle } from '../components/ui';
 import { useAccept } from '../hooks/useAccept';
 import { useAuth } from '../hooks/useAuth';
@@ -24,7 +25,10 @@ const Dashboard = () => {
 
   return (
     <>
-      <h1 className="dx-title dx-break">{user?.firstName ? t('Hello, {{name}}', { name: user.firstName }) : t('Home')}</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="dx-title dx-break min-w-0">{user?.firstName ? t('Hello, {{name}}', { name: user.firstName }) : t('Home')}</h1>
+        <ThemeButton className="lg:!hidden" />
+      </div>
       <section aria-label={t('Online')} className={`flex items-center justify-between gap-4 px-4 py-3 rounded-3xl transition-colors duration-200 ${online ? 'bg-ok-bg' : 'bg-tint'}`}>
         <div className="min-w-0"><p className="dx-name">{online ? t('You are online') : t('You are offline')}</p><p className="text-sm text-soft">{online ? t('Ready orders come to you') : t('Ready orders are hidden. The office can still give you one.')}</p></div>
         <Toggle label={t('Online')} showLabel={false} checked={online} onChange={setOnline} />

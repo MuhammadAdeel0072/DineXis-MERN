@@ -7,6 +7,7 @@ import { useNotices } from '../hooks/useNotices';
 import { useBusinessSettings } from '../services/settingsService';
 import { hour } from '../utils/money';
 import Logo from './Logo';
+import ThemeButton from './ThemeButton';
 
 const LINKS = [['Home', '/'], ['Menu', '/menu'], ['Orders', '/orders'], ['Plans', '/plans'], ['Table', '/reservation']];
 const TABS = [['Home', '/', House], ['Menu', '/menu', Utensils], ['Orders', '/orders', ShoppingBag], ['Table', '/reservation', Armchair], ['Profile', '/profile', UserRound]];
@@ -46,6 +47,7 @@ const Navbar = () => {
           <div className="col-start-3 justify-self-end flex items-center gap-2.5">
             <Link to="/menu?search" aria-label="Search the menu" className="dx-round lg:hidden"><Search className="w-5 h-5" aria-hidden="true" /></Link>
             {isSignedIn && <Link to="/favourites" aria-label="Favourites" className="dx-round hidden lg:inline-flex"><Heart className="w-5 h-5" aria-hidden="true" /></Link>}
+            <ThemeButton />
             <BellLink />
             <BagLink />
             {isSignedIn

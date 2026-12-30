@@ -13,6 +13,7 @@ import lemon from '../assets/art/lemon.webp';
 import { Dishes, DishesLoading } from '../components/Dish';
 import GuestReviews from '../components/GuestReviews';
 import { BagLink, BellLink } from '../components/Navbar';
+import ThemeButton from '../components/ThemeButton';
 import { Notice } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 import { dealFor, startPrice, useMenu } from '../hooks/useMenu';
@@ -65,7 +66,7 @@ const Hero = ({ products, deals }) => {
         <div className="relative z-10 px-5 pt-4 md:p-9 md:min-h-[430px] md:w-[46%] lg:w-auto lg:min-h-0 lg:h-full lg:p-0 lg:pt-[176px] lg:ml-[max(1.5rem,calc((100%-1248px)/2))] lg:max-w-[min(560px,46%)] flex flex-col items-start">
           <div className="md:hidden w-full flex items-center gap-2.5 mb-4">
             <Link to={delivery.to} className="flex-1 min-w-0 flex items-center gap-2.5 min-h-[44px]"><MapPin className="w-5 h-5 shrink-0 text-rust" aria-hidden="true" /><span className="min-w-0 leading-snug"><span className="block text-[13px] text-soft">Deliver to</span><span className="block font-bold text-[15px] truncate">{delivery.name || (delivery.isSignedIn ? 'Add your address' : 'Sign in to choose')}</span></span></Link>
-            <BellLink /><BagLink />
+            <ThemeButton /><BellLink /><BagLink />
           </div>
           <p className="hidden md:inline-flex dx-badge dx-badge-brand">{star.badge}</p>
           <h1 id="hero-title" key={star.label} className="dx-rise font-black text-[2.75rem] md:text-[3.25rem] lg:text-[clamp(3.25rem,5.3vw,4.75rem)] leading-none md:mt-6 lg:mt-5 lg:max-w-[9.5em] dx-break">{star.title || dish.name}</h1>

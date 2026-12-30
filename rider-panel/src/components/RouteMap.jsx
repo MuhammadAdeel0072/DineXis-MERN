@@ -6,7 +6,7 @@ import { LocateFixed } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Notice } from './ui';
 import { RESTAURANT, addressOf } from '../utils/order';
-import { isDark } from '../utils/theme';
+import { useDark } from '../hooks/useDark';
 
 const pin = (html, className = '') => L.divIcon({ className: '', html: `<div class="map-pin ${className}">${html}</div>`, iconSize: [38, 38], iconAnchor: [19, 19] });
 const svg = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
@@ -32,6 +32,7 @@ const Fit = ({ places, trigger }) => {
 
 const RouteMap = ({ stops = [], restaurant = false, riderLoc, route, className = 'h-72', children }) => {
   const { t } = useTranslation();
+  const dark = useDark();
   const [fit, setFit] = useState(0);
   const [tiles, setTiles] = useState({ failed: false, retry: 0 });
   const homes = stops.filter((order) => order.shippingAddress?.lat && order.shippingAddress?.lng);
@@ -44,11 +45,11 @@ const RouteMap = ({ stops = [], restaurant = false, riderLoc, route, className =
         <MapContainer center={places[0] || at(RESTAURANT)} zoom={14} className="w-full h-full">
           <TileLayer
             key={tiles.retry}
-            url={`https://{s}.basemaps.cartocdn.com/${isDark() ? 'dark_all' : 'rastertiles/voyager'}/{z}/{x}/{y}{r}.png`}
+            url={`https://{s}.basemaps.cartocdn.com/${dark ? 'dark_all' : 'rastertiles/voyager'}/{z}/{x}/{y}{r}.png`}
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
             eventHandlers={{ tileerror: () => setTiles((now) => ({ ...now, failed: true })), tileload: () => setTiles((now) => (now.failed ? { ...now, failed: false } : now)) }}
           />
-          {route?.coordinates && <Polyline positions={route.coordinates} pathOptions={{ color: isDark() ? '#ffb45f' : '#a84800', weight: 6, lineCap: 'round', lineJoin: 'round' }} />}
+          {route?.coordinates && <Polyline positions={route.coordinates} pathOptions={{ color: dark ? '#ffb45f' : '#a84800', weight: 6, lineCap: 'round', lineJoin: 'round' }} />}
           {restaurant && <Marker position={at(RESTAURANT)} icon={KITCHEN} title={t('The restaurant')} alt={t('The restaurant')} />}
           {homes.map((order, i) => <Marker key={order._id} position={at(order.shippingAddress)} icon={homes.length > 1 ? pin(i + 1) : HOME} title={addressOf(order)} alt={`${t('Stop {{n}}', { n: i + 1 })}: ${addressOf(order)}`} />)}
           {riderLoc && <Marker position={at(riderLoc)} icon={RIDER} zIndexOffset={1000} title={t('You are here')} alt={t('You are here')} />}

@@ -252,6 +252,7 @@ const ur = {
   'This phone': 'یہ فون',
   'Language': 'زبان',
   'Dark theme': 'گہرے رنگ',
+  'Light theme': 'ہلکے رنگ',
   'Sign out': 'سائن آؤٹ کریں',
   'Sign out?': 'سائن آؤٹ کریں؟',
   'Yes, sign out': 'جی ہاں، سائن آؤٹ کریں',

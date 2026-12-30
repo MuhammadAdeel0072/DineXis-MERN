@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Outlet } from 'react-router-dom';
+import { useLocation, Link, Outlet } from 'react-router-dom';
 import { LayoutDashboard, Search } from 'lucide-react';
 import { socket } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
@@ -7,6 +7,7 @@ import { mayOpen } from '../utils/pageAccess';
 import { GROUPS } from '../utils/navigation';
 import { NavGroups, Rail, Sidebar } from './Sidebar';
 import AccountMenu from './AccountMenu';
+import ThemeButton from './ThemeButton';
 import BranchPicker from './BranchPicker';
 import Dialog from './Dialog';
 import GlobalSearch from './GlobalSearch';
@@ -28,6 +29,7 @@ const GroupPages = ({ name, onGo }) => {
 const AdminLayout = () => {
   // What is open over the page: 'menu', 'search' or the name of a group.
   const [open, setOpen] = useState('');
+  const { pathname } = useLocation();
   const close = () => setOpen('');
 
   useEffect(() => {
@@ -47,6 +49,8 @@ const AdminLayout = () => {
           <span className="hidden xl:block flex-1" />
           <BranchPicker className="hidden xl:block w-52" />
           <button type="button" onClick={() => setOpen('search')} aria-label="Search" className="dx-round hidden md:inline-flex xl:hidden"><Search className="w-5 h-5" aria-hidden="true" /></button>
+          {/* On phones only the first page has room for it; elsewhere it is in the menu. */}
+          <ThemeButton className={pathname === '/' ? '' : 'max-md:!hidden'} />
           <NotificationTray />
           <div className="hidden md:block"><AccountMenu /></div>
           <button type="button" onClick={() => setOpen('menu')} aria-label="Open the menu" className="dx-round md:hidden"><LayoutDashboard className="w-5 h-5" aria-hidden="true" /></button>

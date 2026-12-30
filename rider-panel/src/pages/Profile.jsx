@@ -8,7 +8,8 @@ import PasswordForm from '../components/PasswordForm';
 import { Ltr } from '../components/parts';
 import { Card, Field, Toggle } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
-import { isDark, setDark } from '../utils/theme';
+import { useDark } from '../hooks/useDark';
+import { setDark } from '../utils/theme';
 
 const readFile = (file) => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file); });
 
@@ -53,7 +54,7 @@ const Profile = () => {
   const picker = useRef(null);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [dark, setDarkNow] = useState(isDark);
+  const dark = useDark();
 
   const changePhoto = async (event) => {
     const [file] = event.target.files;
@@ -82,7 +83,7 @@ const Profile = () => {
       <PhoneCard />
       <Card title={t('This phone')}>
         <div className="flex flex-wrap items-center justify-between gap-3 mb-2"><p className="dx-text">{t('Language')}</p><Language /></div>
-        <Toggle label={t('Dark theme')} checked={dark} onChange={(on) => { setDark(on); setDarkNow(on); }} />
+        <Toggle label={t('Dark theme')} checked={dark} onChange={setDark} />
       </Card>
       <Card title={t('Change password')}><PasswordForm /></Card>
       <button type="button" onClick={() => setLeaving(true)} className="dx-btn-danger dx-big">{t('Sign out')}</button>

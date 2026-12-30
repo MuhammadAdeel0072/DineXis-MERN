@@ -4,6 +4,7 @@ import api from '../services/api';
 import toast from 'react-hot-toast';
 import { Check, Circle } from 'lucide-react';
 import Logo from '../components/Logo';
+import ThemeButton from '../components/ThemeButton';
 import { Card, Field, Notice } from '../components/ui';
 
 const StaffSetup = () => {
@@ -82,7 +83,8 @@ const StaffSetup = () => {
     };
 
     return (
-        <main className="min-h-dvh flex items-center justify-center px-5 py-10">
+        <main className="relative min-h-dvh flex items-center justify-center px-5 pt-24 pb-10">
+            <ThemeButton className="!absolute top-[calc(1.25rem+env(safe-area-inset-top))] right-5 z-10" />
             <div className="w-full max-w-[480px] space-y-5">
                 <Logo className="text-2xl" />
                 <h1 className="dx-title">Set up your staff account</h1>
