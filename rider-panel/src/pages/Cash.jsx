@@ -1,59 +1,56 @@
-import { useCallback, useEffect, useState } from 'react';
-import { getMyCash } from '../services/api';
-import { useRider } from '../hooks/useRider';
+import { Check } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { Line, Ltr } from '../components/parts';
+import { Card, LoadError, Loading } from '../components/ui';
+import { useCash } from '../hooks/useCash';
+import { dateTime } from '../utils/dates';
+import { rupees } from '../utils/order';
 
-const rupees = (amount) => `Rs. ${Number(amount || 0).toLocaleString()}`;
-const name = (person) => [person?.firstName, person?.lastName].filter(Boolean).join(' ') || 'the counter';
+const name = (person) => [person?.firstName, person?.lastName].filter(Boolean).join(' ');
 
 /** Delivery cash I hold, and what I handed in before. */
 const Cash = () => {
-    const { myOrders } = useRider();
-    const [data, setData] = useState(null);
-    const [error, setError] = useState('');
+  const { t } = useTranslation();
+  const { data, error, load } = useCash();
+  const problem = error !== null && <LoadError title={t('Your cash could not be loaded')} message={error || t('Check your connection and try again.')} onRetry={load} />;
+  const difference = (s) => `${t(s.difference < 0 ? '{{amount}} missing' : '{{amount}} too much', { amount: rupees(Math.abs(s.difference)) })}${s.reason ? `: ${s.reason}` : ''}${s.status === 'review' ? ` (${t('being checked')})` : ''}`;
 
-    const load = useCallback(() => getMyCash()
-        .then((result) => { setData(result); setError(''); })
-        .catch((err) => setError(err.response?.data?.message || 'Your cash could not be loaded.')), []);
-    // Orders refresh regularly and after each delivery; the cash follows them.
-    useEffect(() => { load(); }, [load, myOrders]);
-
-    return (
-        <div className="max-w-3xl mx-auto space-y-6 min-w-0">
-            <h1 className="text-3xl font-serif font-black text-soft-white tracking-tighter">My cash</h1>
-            {error && <div role="alert" className="dx-alert-error"><p className="flex-1 text-sm">{error}</p><button type="button" onClick={load} className="dx-btn dx-btn-ghost">Retry</button></div>}
-            {!data ? (!error && <div role="status" className="dx-skeleton h-48"><span className="sr-only">Loading…</span></div>) : (
-                <>
-                    <section aria-labelledby="cash-now" className="dx-card space-y-4">
-                        <h2 id="cash-now" className="text-sm text-muted">Cash to hand in</h2>
-                        <p className="text-4xl font-serif font-black text-gold break-words">{rupees(data.cashInHand)}</p>
-                        {data.payments.length === 0 ? <p className="text-sm text-muted">You hold no delivery cash.</p> : (
-                            <ul className="divide-y divide-white/5">
-                                {data.payments.map((p) => (
-                                    <li key={p._id} className="py-3 flex justify-between gap-4 text-sm">
-                                        <span className="text-muted min-w-0 break-words">#{p.order?.orderNumber} · {new Date(p.paidAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
-                                        <span className="font-bold text-soft-white shrink-0">{rupees(p.amount)}</span>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </section>
-                    <section aria-labelledby="cash-before" className="dx-card space-y-3">
-                        <h2 id="cash-before" className="text-lg font-serif font-bold text-gold">Handed in</h2>
-                        {data.settlements.length === 0 ? <p className="text-sm text-muted">Nothing yet.</p> : (
-                            <ul className="divide-y divide-white/5">
-                                {data.settlements.map((s) => (
-                                    <li key={s._id} className="py-3 text-sm">
-                                        <p className="flex justify-between gap-4"><span className="text-muted">{new Date(s.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}, to {name(s.receivedBy)}</span><span className="font-bold text-soft-white shrink-0">{rupees(s.receivedCash)}</span></p>
-                                        {s.difference !== 0 && <p className="text-error mt-1 break-words">{rupees(Math.abs(s.difference))} {s.difference < 0 ? 'missing' : 'too much'}: {s.reason}{s.status === 'review' ? ' (being checked)' : ''}</p>}
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </section>
-                </>
+  return (
+    <>
+      <h1 className="dx-title">{t('My cash')}</h1>
+      {problem}
+      {!data ? !problem && <Loading label={t('Loading your cash')} className="space-y-4" count={2} height="h-40" /> : (
+        <>
+          <section aria-labelledby="cash-now" className="rounded-3xl bg-ink text-page p-5">
+            <h2 id="cash-now" className="font-semibold">{t('Cash to hand in')}</h2>
+            <p className="dx-huge dx-break my-2"><Ltr>{rupees(data.cashInHand)}</Ltr></p>
+            <p className="text-sm">{data.payments.length ? t('Hand it to the cashier at the counter.') : t('You hold no delivery cash.')}</p>
+          </section>
+          {data.payments.length > 0 && (
+            <Card title={t('From these orders')}>
+              <ul className="space-y-2.5 text-[15px]">
+                {data.payments.map((p) => <li key={p._id} className="flex justify-between gap-4"><span className="text-soft dx-break"><Line parts={[`#${p.order?.orderNumber}`, dateTime(p.paidAt)]} /></span><Ltr className="font-semibold shrink-0">{rupees(p.amount)}</Ltr></li>)}
+                <li className="flex justify-between gap-4 font-bold pt-1"><span>{t('Total')}</span><Ltr>{rupees(data.cashInHand)}</Ltr></li>
+              </ul>
+            </Card>
+          )}
+          <Card title={t('Handed in')}>
+            {data.settlements.length === 0 ? <p className="text-soft">{t('Nothing yet.')}</p> : (
+              <ul className="divide-y divide-line -my-3">
+                {data.settlements.map((s) => (
+                  <li key={s._id} className="flex items-center gap-3.5 py-3">
+                    <span className="dx-tile !bg-ok-bg !text-ok"><Check className="w-5 h-5" aria-hidden="true" /></span>
+                    <div className="flex-1 min-w-0"><p className="font-semibold">{dateTime(s.createdAt)}</p><p className="text-sm text-soft dx-break">{name(s.receivedBy) ? t('Received by {{name}}', { name: name(s.receivedBy) }) : t('Received at the counter')}</p>{s.difference !== 0 && <p className="text-sm text-danger dx-break">{difference(s)}</p>}</div>
+                    <Ltr className="font-semibold shrink-0">{rupees(s.receivedCash)}</Ltr>
+                  </li>
+                ))}
+              </ul>
             )}
-        </div>
-    );
+          </Card>
+        </>
+      )}
+    </>
+  );
 };
 
 export default Cash;

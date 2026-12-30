@@ -28,20 +28,23 @@ test('assign, reassign, fail with a reason, deliver, and hand in the cash', asyn
 
   const bilal = await place.signIn('bilal');
   await bilal.goto(`/rider/orders/${order._id}`);
-  await bilal.getByRole('button', { name: 'Accept assignment' }).click();
+  await bilal.getByRole('button', { name: 'Accept', exact: true }).click();
   await bilal.getByRole('button', { name: /Picked up/ }).click();
   await bilal.getByRole('button', { name: 'I have arrived' }).click();
   await bilal.getByRole('button', { name: 'Could not deliver' }).click();
   await expect(bilal.getByRole('button', { name: 'Report' })).toBeDisabled();
-  await bilal.getByRole('radio').first().check();
+  await bilal.getByText('Customer could not be reached').click();
   await bilal.getByRole('button', { name: 'Report' }).click();
   await expect.poll(async () => (await place.order(order)).status).toBe('DELIVERY_FAILED');
+  await expect(bilal.getByRole('link', { name: 'Directions to the restaurant' })).toBeVisible();
   expect((await place.order(order)).isPaid).toBe(false);
 
   await give('Send again', 'bilal');
   await bilal.reload();
-  for (const name of ['Accept assignment', /Picked up/, 'I have arrived', /^Collect/, 'Yes, cash collected', 'Mark delivered', 'Yes, delivered']) await bilal.getByRole('button', { name }).click();
-  await expect(bilal.getByText('Hidden: this order is finished').first()).toBeVisible();
+  for (const name of ['Accept', /Picked up/, 'I have arrived', 'I have Rs. 500', 'Yes, delivered']) await bilal.getByRole('button', { name, exact: true }).click();
+  await expect(bilal.getByRole('heading', { name: 'Delivered' })).toBeVisible();
+  await bilal.reload();
+  await expect(bilal.getByText('The address is hidden')).toBeVisible();
   await expect(bilal.getByText('House 7')).toHaveCount(0);
   await bilal.goto('/rider/cash');
   await expect(bilal.getByText('Rs. 500').first()).toBeVisible();
@@ -102,6 +105,57 @@ test('a rider accepts a delivery from the dashboard', async ({ place }) => {
   const rider = await place.signIn('rider');
   const order = await place.cooked(await place.customer());
   await rider.goto('/rider/');
-  await rider.getByRole('button', { name: /Accept .*Order/ }).click();
+  await rider.getByRole('button', { name: /^Accept order/ }).click();
   await expect.poll(async () => String((await place.order(order)).rider)).toBe(place.people.rider.id);
+});
+
+test('without a connection a step is taken back, and works again afterwards', async ({ place }) => {
+  const order = await place.cooked(await place.customer());
+  const token = await place.token('rider');
+  for (const step of ['claim', 'accept', 'pickup']) await place.api(token, 'POST', `/api/rider/${step}/${order._id}`);
+  const rider = await place.signIn('rider');
+  await rider.goto(`/rider/orders/${order._id}`);
+  const arrived = rider.getByRole('button', { name: 'I have arrived' });
+  await expect(arrived).toBeVisible();
+  await rider.context().setOffline(true);
+  await arrived.click();
+  await expect(rider.getByText('No connection', { exact: true })).toBeVisible();
+  await expect(rider.getByText('House 7', { exact: false }).first()).toBeVisible(); // the last details stay
+  await expect(arrived).toBeVisible(); // not shown as done: the restaurant does not know it
+  expect((await place.order(order)).status).toBe('PICKED_UP');
+  await rider.context().setOffline(false);
+  await expect(rider.getByText('No connection', { exact: true })).toHaveCount(0);
+  await arrived.click();
+  await expect(rider.getByRole('button', { name: 'I have Rs. 500' })).toBeVisible();
+  await expect.poll(async () => (await place.order(order)).status).toBe('ARRIVED');
+  place.problems.length = 0; // the browser reported the lost connection
+});
+
+test('offline hides the ready orders on this phone, and stays so', async ({ place }) => {
+  const order = await place.cooked(await place.customer());
+  const rider = await place.signIn('rider', { viewport: { width: 360, height: 740 } });
+  await rider.goto('/rider/');
+  const accept = rider.getByRole('button', { name: /^Accept order/ });
+  await expect(accept).toBeVisible();
+  const online = rider.getByRole('switch', { name: 'Online' });
+  await online.press('Space');
+  await expect(accept).toHaveCount(0);
+  await rider.reload();
+  await expect(rider.getByText('Ready to ride?')).toBeVisible();
+  await rider.locator('label').filter({ has: online }).click(); // the switch a finger sees
+  await expect(accept).toBeVisible();
+  expect((await place.order(order)).rider).toBeFalsy();
+});
+
+test('the rider app reads from the right in Urdu, on the next visit too', async ({ place }) => {
+  const order = await place.cooked(await place.customer());
+  const rider = await place.signIn('rider', { viewport: { width: 360, height: 740 } });
+  await rider.goto('/rider/profile');
+  await rider.getByRole('button', { name: 'اردو' }).click();
+  await expect(rider.getByRole('heading', { name: 'پروفائل' })).toBeVisible();
+  await rider.goto(`/rider/orders/${order._id}`);
+  await expect(rider.locator('html')).toHaveAttribute('dir', 'rtl');
+  await rider.getByRole('button', { name: 'آرڈر قبول کریں' }).click();
+  await rider.getByRole('button', { name: 'قبول کریں', exact: true }).click();
+  await expect.poll(async () => (await place.order(order)).status).toBe('ACCEPTED');
 });

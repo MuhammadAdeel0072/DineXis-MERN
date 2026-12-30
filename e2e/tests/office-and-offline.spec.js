@@ -84,6 +84,21 @@ test('every kitchen page fits a small phone and a wall screen', async ({ place }
     }
   }
 });
+test('every rider page fits a small phone, in English and in Urdu', async ({ place }) => {
+  const order = await place.cooked(await place.customer());
+  const token = await place.token('rider');
+  for (const step of ['claim', 'accept', 'pickup']) await place.api(token, 'POST', `/api/rider/${step}/${order._id}`);
+  const page = await place.signIn('rider', { viewport: { width: 340, height: 700 } });
+  for (const language of ['en', 'ur']) {
+    await page.evaluate((chosen) => localStorage.setItem('i18nextLng', chosen), language);
+    for (const path of [...PAGES.rider, 'orders?tab=active', 'route', `orders/${order._id}`]) {
+      await page.goto(`/rider/${path}`);
+      await expect(page.getByRole('heading').first(), path).toBeVisible();
+      await expect(page.locator('.dx-skeleton'), path).toHaveCount(0);
+      expect(await page.evaluate(beyondTheEdge), `${path} fits in ${language}`).toEqual([]);
+    }
+  }
+});
 test('every customer page opens, also on a phone', async ({ place }) => {
   const page = await place.customer('customer', { viewport: { width: 375, height: 740 } });
   for (const path of ['', 'menu', `menu/${place.karahi._id}`, 'cart', 'orders', 'order-history', 'help', 'reservation', 'profile', 'plans', 'plans/new', 'subscriptions', 'settings', 'notifications', 'profile?tab=address', 'profile?tab=notifications']) {

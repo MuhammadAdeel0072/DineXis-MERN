@@ -83,6 +83,7 @@ test('leave is asked for on a phone and answered in the office', async ({ place 
   const day = addDays(await today(place), 10);
   const rider = await place.signIn('rider', PHONE);
   await rider.goto('/rider/my-work');
+  await rider.getByRole('button', { name: 'Ask for leave' }).click();
   await rider.getByLabel('First day').fill(day);
   await rider.getByLabel('Reason (optional)').fill('Wedding');
   await rider.getByRole('button', { name: 'Ask for leave' }).click();

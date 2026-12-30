@@ -23,11 +23,9 @@ test.describe('Order lifecycle', () => {
 
     const rider = await place.signIn('rider');
     await rider.goto(`/rider/orders/${order._id}`);
-    for (const name of ['Accept this order', 'Accept assignment', /Picked up/, 'I have arrived']) await rider.getByRole('button', { name }).click();
-    await rider.getByRole('button', { name: 'Collect Rs. 500' }).click();
-    await rider.getByRole('button', { name: 'Yes, cash collected' }).click();
-    await rider.getByRole('button', { name: 'Mark delivered' }).click();
-    await rider.getByRole('button', { name: 'Yes, delivered' }).click();
+    for (const name of ['Accept order', 'Accept', /Picked up/, 'I have arrived', 'I have Rs. 500', 'Yes, delivered']) await rider.getByRole('button', { name, exact: true }).click();
+    await expect(rider.getByRole('heading', { name: 'Delivered' })).toBeVisible();
+    await expect(rider.getByText('Rs. 500 cash to hand in')).toBeVisible();
     await expect.poll(async () => (await place.order(order)).status).toBe('DELIVERED');
     expect((await place.order(order)).isPaid).toBe(true);
 

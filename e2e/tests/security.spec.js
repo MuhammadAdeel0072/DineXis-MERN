@@ -1,5 +1,4 @@
 const { test, expect } = require('../restaurant');
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const twoStep = require('../../server/services/twoStep');
 
@@ -66,9 +65,8 @@ test.describe('Security', () => {
   test('the pages run only their own code', async ({ place, stack }) => {
     for (const app of ['', 'admin/', 'chef/', 'rider/']) {
       const res = await fetch(`${stack.live}/${app}`);
-      const inline = [...(await res.text()).matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, code]) => `'sha256-${crypto.createHash('sha256').update(code.replace(/\r\n/g, '\n')).digest('base64')}'`);
-      for (const hash of inline) expect(res.headers.get('content-security-policy')).toContain(hash);
-      expect(inline).toHaveLength(app === 'rider/' ? 1 : 0); // the others have it in a file: theme.js
+      expect((await res.text()).match(/<script(?![^>]*\ssrc=)/g)).toBe(null); // the colours are set by a file: theme.js
+      expect(res.headers.get('content-security-policy')).toMatch(/script-src 'self';/);
       expect(res.headers.get('x-frame-options')).toBe('DENY');
     }
     const page = await place.visit();

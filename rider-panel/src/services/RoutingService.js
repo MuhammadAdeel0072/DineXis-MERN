@@ -7,7 +7,7 @@ export const fetchRoadRoute = async (points) => {
     if (!points || points.length < 2) return null;
 
     const coords = points.map(p => `${p.lng},${p.lat}`).join(';');
-    const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true`;
+    const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`;
 
     try {
         const response = await fetch(url);
@@ -22,7 +22,8 @@ export const fetchRoadRoute = async (points) => {
             coordinates: route.geometry.coordinates.map(c => [c[1], c[0]]), // Convert to [lat, lng]
             distance: (route.distance / 1000).toFixed(2), // km
             duration: (route.duration / 60).toFixed(0), // minutes
-            steps: route.legs.flatMap(leg => leg.steps)
+            // From here to the first stop, from there to the second, and so on.
+            legs: route.legs.map(leg => ({ km: leg.distance / 1000, minutes: Math.max(1, Math.round(leg.duration / 60)) }))
         };
     } catch (error) {
         console.error('Failed to fetch road route:', error);
