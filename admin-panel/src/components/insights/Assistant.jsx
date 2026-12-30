@@ -30,31 +30,31 @@ const Assistant = ({ topic, query }) => {
   return (
     <section aria-label="Assistant" className="ins-panel p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0"><h2 className="ins-h2 flex items-center gap-2"><Sparkles className="w-4 h-4 text-gold" aria-hidden="true" />Explain these figures</h2>
-          <p className="text-sm text-muted mt-0.5 max-w-prose">Written by Claude from the totals on this page. It can be wrong, so check before you act.</p></div>
+        <div className="min-w-0"><h2 className="ins-h2 flex items-center gap-2"><Sparkles className="w-4 h-4 text-rust" aria-hidden="true" />Explain these figures</h2>
+          <p className="text-sm text-soft mt-0.5 max-w-prose">Written by Claude from the totals on this page. It can be wrong, so check before you act.</p></div>
         <button type="button" disabled={busy || isFull} onClick={ask} className="dx-btn-ghost">{busy ? 'One moment…' : isFull ? 'Limit for this month reached' : note ? 'Explain again' : 'Explain'}</button>
       </div>
       {note && (
-        <div className="mt-4 pt-4 border-t border-white/10 space-y-4 max-w-prose" aria-live="polite">
-          <p className="text-soft-white">{note.summary}</p>
-          {note.points.length > 0 && <ul className="list-disc pl-5 space-y-1 text-sm text-soft-white">{note.points.map((p, i) => <li key={i}>{p.text}</li>)}</ul>}
+        <div className="mt-4 pt-4 border-t border-line space-y-4 max-w-prose" aria-live="polite">
+          <p className="text-ink">{note.summary}</p>
+          {note.points.length > 0 && <ul className="list-disc pl-5 space-y-1 text-sm text-ink">{note.points.map((p, i) => <li key={i}>{p.text}</li>)}</ul>}
           {note.suggestions.length > 0 && (
-            <div><h3 className="font-semibold text-soft-white">What you could look at</h3>
-              <ul className="divide-y divide-white/10">{note.suggestions.map((s) => (
+            <div><h3 className="font-semibold text-ink">What you could look at</h3>
+              <ul className="divide-y divide-line">{note.suggestions.map((s) => (
                 <li key={s._id} className="py-3 space-y-2">
-                  <div><p className={`font-medium ${s.state === 'dismissed' ? 'text-muted line-through' : 'text-soft-white'}`}>{s.title}</p><p className="text-sm text-muted">{s.why}</p></div>
+                  <div><p className={`font-medium ${s.state === 'dismissed' ? 'text-soft line-through' : 'text-ink'}`}>{s.title}</p><p className="text-sm text-soft">{s.why}</p></div>
                   <div className="flex flex-wrap items-center gap-2">
                     {s.state === 'open' ? <>
                       <button type="button" disabled={busy} onClick={() => decide(s, true)} aria-label={`Keep: ${s.title}`} className="dx-btn-ghost">Keep</button>
                       <button type="button" disabled={busy} onClick={() => decide(s, false)} aria-label={`Dismiss: ${s.title}`} className="dx-btn-ghost">Dismiss</button>
-                    </> : <span className="text-sm text-muted">{s.state === 'accepted' ? 'You kept this' : 'You dismissed this'}</span>}
+                    </> : <span className="text-sm text-soft">{s.state === 'accepted' ? 'You kept this' : 'You dismissed this'}</span>}
                     {PATHS[s.page] && mayOpen(can, PATHS[s.page]) && <Link to={PATHS[s.page]} className="ins-link">Open {PAGES[s.page]}</Link>}
                   </div>
                 </li>
               ))}</ul></div>
           )}
-          {note.unknown.length > 0 && <p className="text-sm text-muted">Cannot be seen in these figures: {note.unknown.join(' ')}</p>}
-          <p className="text-xs text-muted">About {dayName(note.period.from)}{note.period.to !== note.period.from ? ` to ${dayName(note.period.to)}` : ''}, written {new Date(note.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. {data.used} of {data.limit} answers used this month.</p>
+          {note.unknown.length > 0 && <p className="text-sm text-soft">Cannot be seen in these figures: {note.unknown.join(' ')}</p>}
+          <p className="text-xs text-soft">About {dayName(note.period.from)}{note.period.to !== note.period.from ? ` to ${dayName(note.period.to)}` : ''}, written {new Date(note.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. {data.used} of {data.limit} answers used this month.</p>
         </div>
       )}
     </section>

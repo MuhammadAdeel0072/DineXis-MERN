@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../services/api';
+import PageTitle from '../components/PageTitle';
+import { LoadError, Notice } from '../components/ui';
 import { useLoad } from '../hooks/useLoad';
 import { useBranches } from '../hooks/useBranches';
 import { errorText } from '../utils/orderText';
@@ -43,20 +44,16 @@ const Integrations = () => {
   const tabs = TABS.filter(([, , , own]) => !own || data?.mayManage);
   const isOn = data?.connections.some((c) => c.enabled);
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Integrations</h1>
-        <p className="text-muted mt-2 text-sm">Services outside DineXis. Each one is off until you switch it on.</p>
-      </header>
-      {error && <div className="dx-alert-error" role="alert"><p className="flex-1">{error}</p><button type="button" onClick={load} className="dx-btn-ghost shrink-0">Retry</button></div>}
+    <div className="space-y-[22px]">
+      <PageTitle title="Integrations">Services outside DineXis. Each one is off until you switch it on.</PageTitle>
+      {error && <LoadError message={error} onRetry={load} />}
       {isOn && !data.worker.running && (
-        <div role="alert" className="ins-panel !border-warning/40 p-4 flex items-start gap-3"><AlertTriangle className="w-5 h-5 text-warning shrink-0" aria-hidden="true" />
-          <p className="text-sm text-soft-white">Nothing is being sent: the integration worker is not running{data.worker.lastAt ? `, last seen ${when(data.worker.lastAt)}` : ''}. Start it on your server. Work is kept until then.</p></div>
+        <Notice kind="error" title="Nothing is being sent">The integration worker is not running{data.worker.lastAt ? `, last seen ${when(data.worker.lastAt)}` : ''}. Start it on your server. Work is kept until then.</Notice>
       )}
-      <nav aria-label="Integration pages" className="flex gap-6 overflow-x-auto no-scrollbar border-b border-white/10">
+      <nav aria-label="Integration pages" className="flex gap-2 max-md:-mx-5 max-md:px-5 py-1 overflow-x-auto no-scrollbar md:flex-wrap">
         {tabs.map(([key, label, count]) => (
-          <button key={key} type="button" aria-current={key === tab ? 'page' : undefined} onClick={() => setParams({ tab: key })} className={`inline-flex items-center gap-2 min-h-[44px] text-sm font-semibold whitespace-nowrap border-b-2 -mb-px transition-colors ${key === tab ? 'border-gold text-soft-white' : 'border-transparent text-muted hover:text-soft-white'}`}>
-            {label}{data?.attention[count] > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-error/20 text-error text-xs inline-flex items-center justify-center">{data.attention[count]}<span className="sr-only"> need attention</span></span>}
+          <button key={key} type="button" aria-current={key === tab ? 'page' : undefined} onClick={() => setParams({ tab: key })} className="dx-chip shrink-0">
+            {label}{data?.attention[count] > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-danger-bg text-danger text-xs inline-flex items-center justify-center">{data.attention[count]}<span className="sr-only"> need attention</span></span>}
           </button>
         ))}
       </nav>

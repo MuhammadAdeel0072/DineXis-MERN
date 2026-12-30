@@ -7,11 +7,11 @@ import { ENVIRONMENT, when } from '../../utils/integrationText';
 
 const Setting = ({ field, value, onChange }) => {
   const id = `setting-${field.key}`;
-  const help = field.help && <p id={`${id}-help`} className="text-xs text-muted mt-1">{field.help}</p>;
+  const help = field.help && <p id={`${id}-help`} className="dx-hint">{field.help}</p>;
   const shared = { id, 'aria-describedby': field.help ? `${id}-help` : undefined };
   if (field.type === 'yes') {
     return (
-      <div><label className="flex items-start gap-3 min-h-[44px] py-2 text-sm text-soft-white cursor-pointer"><input {...shared} type="checkbox" checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 w-5 h-5 shrink-0 accent-[var(--color-gold)]" />{field.label}</label>{help}</div>
+      <div><label className="flex items-start gap-3 min-h-[44px] py-2 text-sm text-ink cursor-pointer"><input {...shared} type="checkbox" checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 w-5 h-5 shrink-0 " />{field.label}</label>{help}</div>
     );
   }
   return (
@@ -19,7 +19,7 @@ const Setting = ({ field, value, onChange }) => {
       <label htmlFor={id} className="dx-label">{field.label}{!field.required && field.type !== 'choice' && ' (optional)'}</label>
       {field.type === 'choice' ? (
         <select {...shared} value={value ?? ''} onChange={(e) => onChange(e.target.value)} className="dx-input"><option value="">Not chosen</option>{field.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
-      ) : <input {...shared} type={field.date ? 'date' : field.type === 'number' ? 'number' : 'text'} min={field.min} max={field.max} maxLength={field.type === 'text' ? 200 : undefined} value={value ?? ''} onChange={(e) => onChange(e.target.value)} className={`dx-input ${field.date ? '[color-scheme:dark]' : ''}`} />}
+      ) : <input {...shared} type={field.date ? 'date' : field.type === 'number' ? 'number' : 'text'} min={field.min} max={field.max} maxLength={field.type === 'text' ? 200 : undefined} value={value ?? ''} onChange={(e) => onChange(e.target.value)} className={`dx-input ${field.date ? '' : ''}`} />}
       {help}
     </div>
   );
@@ -33,9 +33,9 @@ const Secret = ({ field, saved, value, onChange }) => {
       <label htmlFor={id} className="dx-label">{field.label}</label>
       <div className="relative">
         <input id={id} type={shown ? 'text' : 'password'} autoComplete="new-password" spellCheck="false" maxLength={4000} value={value} onChange={(e) => onChange(e.target.value)} placeholder={saved?.saved ? `Saved${saved.hint ? `, ends in ${saved.hint}` : ''}` : ''} aria-describedby={`${id}-help`} className="dx-input !pr-12" />
-        <button type="button" onClick={() => setShown(!shown)} aria-label={shown ? 'Hide what I type' : 'Show what I type'} className="absolute right-0 inset-y-0 w-11 flex items-center justify-center text-muted hover:text-soft-white">{shown ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
+        <button type="button" onClick={() => setShown(!shown)} aria-label={shown ? 'Hide what I type' : 'Show what I type'} className="absolute right-0 inset-y-0 w-11 flex items-center justify-center text-soft hover:text-ink">{shown ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
       </div>
-      <p id={`${id}-help`} className="text-xs text-muted mt-1">{saved?.saved ? `Saved ${when(saved.at)}. Leave it empty to keep it.` : field.help}</p>
+      <p id={`${id}-help`} className="dx-hint">{saved?.saved ? `Saved ${when(saved.at)}. Leave it empty to keep it.` : field.help}</p>
     </div>
   );
 };
@@ -55,17 +55,17 @@ const ConnectionDialog = ({ provider, connection, branches, onClose, onSaved }) 
   return (
     <Dialog title={`${connection ? 'Change' : 'Set up'} ${provider.name}`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-5" autoComplete="off">
-        {connection ? <p className="text-sm text-muted">{ENVIRONMENT[environment]} account</p> : provider.environments.length > 1 && (
+        {connection ? <p className="text-sm text-soft">{ENVIRONMENT[environment]} account</p> : provider.environments.length > 1 && (
           <fieldset><legend className="dx-label">Which account?</legend>
             <div className="grid sm:grid-cols-2 gap-2">
               {provider.environments.map((key) => (
-                <label key={key} className={`flex items-start gap-3 rounded-xl border p-3 cursor-pointer ${environment === key ? 'border-gold bg-gold/10' : 'border-white/10'}`}>
-                  <input type="radio" name="environment" value={key} checked={environment === key} onChange={() => setEnvironment(key)} className="mt-1 accent-[var(--color-gold)]" />
-                  <span><strong className="block text-soft-white">{ENVIRONMENT[key]}</strong><span className="text-xs text-muted">{key === 'sandbox' ? 'For trying it out. Nothing counts.' : 'Real money and real records.'}</span></span>
+                <label key={key} className={`flex items-start gap-3 rounded-xl border p-3 cursor-pointer ${environment === key ? 'border-brand bg-peach' : 'border-line'}`}>
+                  <input type="radio" name="environment" value={key} checked={environment === key} onChange={() => setEnvironment(key)} className="mt-1 " />
+                  <span><strong className="block text-ink">{ENVIRONMENT[key]}</strong><span className="text-xs text-soft">{key === 'sandbox' ? 'For trying it out. Nothing counts.' : 'Real money and real records.'}</span></span>
                 </label>
               ))}
             </div>
-            {environment === 'sandbox' && provider.sandboxNote && <p className="text-sm text-muted mt-2">{provider.sandboxNote}</p>}
+            {environment === 'sandbox' && provider.sandboxNote && <p className="text-sm text-soft mt-2">{provider.sandboxNote}</p>}
           </fieldset>
         )}
         {!connection && provider.perBranch && branches.length > 0 && (
@@ -74,7 +74,7 @@ const ConnectionDialog = ({ provider, connection, branches, onClose, onSaved }) 
         )}
         {provider.secrets.map((field) => <Secret key={field.key} field={field} saved={connection?.secrets[field.key]} value={secrets[field.key] || ''} onChange={(value) => setSecrets({ ...secrets, [field.key]: value })} />)}
         {provider.settings.map((field) => <Setting key={field.key} field={field} value={settings[field.key]} onChange={(value) => setSettings({ ...settings, [field.key]: value })} />)}
-        <p className="text-xs text-muted">Credentials are locked before they are stored and cannot be read here again. <a href={provider.docs} target="_blank" rel="noreferrer" className="text-gold underline">{provider.name} guide</a></p>
+        <p className="text-xs text-soft">Credentials are locked before they are stored and cannot be read here again. <a href={provider.docs} target="_blank" rel="noreferrer" className="text-rust underline">{provider.name} guide</a></p>
         <button type="submit" disabled={busy} className="dx-btn-primary w-full">{busy ? 'Saving…' : 'Save'}</button>
       </form>
     </Dialog>

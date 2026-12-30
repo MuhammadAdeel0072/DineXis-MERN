@@ -247,10 +247,14 @@ test('the assistant explains, and only with permission to see', async ({ place }
 
   // A manager may look at the connections only when the owner allowed it, and never change them.
   const manager = await place.signIn('manager');
+  const business = manager.getByRole('button', { name: 'Business', exact: true });
+  await business.click();
+  await expect(manager.getByRole('link', { name: 'Reports' })).toBeVisible();
   await expect(manager.getByRole('link', { name: 'Integrations' })).toHaveCount(0);
   await expect(manager.getByRole('link', { name: 'Loyalty' })).toHaveCount(0);
   await place.db('User').updateOne({ _id: place.people.manager.id }, { $set: { 'permissionChanges.added': ['integrations.view'] } });
   await manager.reload();
+  await business.click();
   await manager.getByRole('link', { name: 'Integrations' }).click();
   await expect(card(manager, 'Claude').getByText('On', { exact: true })).toBeVisible();
   await expect(manager.getByRole('button', { name: /Switch off|Set up|Change|Test/ })).toHaveCount(0);

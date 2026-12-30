@@ -25,10 +25,10 @@ export const Explain = ({ about, children }) => {
   }, [place]);
   return (
     <>
-      <button ref={button} type="button" aria-label={`What is ${about}?`} aria-describedby={place ? id : undefined} onClick={open} onFocus={open} onBlur={close} onMouseEnter={open} onMouseLeave={close} className="inline-flex items-center justify-center w-6 !min-h-6 rounded-full text-muted hover:text-soft-white align-middle shrink-0">
+      <button ref={button} type="button" aria-label={`What is ${about}?`} aria-describedby={place ? id : undefined} onClick={open} onFocus={open} onBlur={close} onMouseEnter={open} onMouseLeave={close} className="inline-flex items-center justify-center w-6 !min-h-6 rounded-full text-soft hover:text-ink align-middle shrink-0">
         <CircleHelp className="w-4 h-4" aria-hidden="true" />
       </button>
-      {place && createPortal(<div id={id} role="tooltip" style={place} className="fixed z-[120] rounded-lg bg-surface-2 border border-white/15 shadow-xl px-4 py-3 text-sm leading-relaxed text-soft-white">{children}</div>, document.body)}
+      {place && createPortal(<div id={id} role="tooltip" style={place} className="fixed z-[120] rounded-lg bg-page border border-line shadow-xl px-4 py-3 text-sm leading-relaxed text-ink">{children}</div>, document.body)}
     </>
   );
 };
@@ -38,16 +38,16 @@ export const Explain = ({ about, children }) => {
  * neither. `points` compares shares, in percentage points.
  */
 export const Delta = ({ now, before, good = 'up', points = false, vs = false, format }) => {
-  if (now === null || now === undefined || before === null || before === undefined || (!points && before <= 0)) return <span className="text-sm text-muted">Nothing to compare with</span>;
+  if (now === null || now === undefined || before === null || before === undefined || (!points && before <= 0)) return <span className="text-sm text-soft">Nothing to compare with</span>;
   const moved = points ? (now - before) * 100 : ((now - before) / before) * 100;
   const text = format ? format(Math.abs(now - before)) : points ? `${Math.abs(moved).toFixed(1)} points` : `${Math.abs(moved) >= 1000 ? 'over 1,000' : Math.abs(moved).toFixed(Math.abs(moved) < 10 ? 1 : 0)}%`;
   const flat = Math.abs(moved) < 0.05 || (format && text === format(0));
   const Icon = flat ? Minus : moved > 0 ? ArrowUp : ArrowDown;
-  const tone = flat || !good ? 'text-muted' : (moved > 0) === (good === 'up') ? 'text-success' : 'text-error';
+  const tone = flat || !good ? 'text-soft' : (moved > 0) === (good === 'up') ? 'text-ok' : 'text-danger';
   return (
     <span className={`inline-flex items-center gap-1 text-sm font-semibold whitespace-nowrap ${tone}`}>
       <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-      <span className="sr-only">{flat ? 'No change' : moved > 0 ? 'Up' : 'Down'} </span>{flat ? 'Same' : text}{vs && <span className="font-normal text-muted">{flat ? 'as' : moved > 0 ? 'higher than' : 'lower than'} before</span>}
+      <span className="sr-only">{flat ? 'No change' : moved > 0 ? 'Up' : 'Down'} </span>{flat ? 'Same' : text}{vs && <span className="font-normal text-soft">{flat ? 'as' : moved > 0 ? 'higher than' : 'lower than'} before</span>}
     </span>
   );
 };
@@ -57,7 +57,7 @@ export const Panel = ({ title, about, note, actions, children, className = '', i
     <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 mb-4">
       <div className="min-w-0">
         <h2 className="ins-h2 flex items-center gap-1">{title}{about && <Explain about={title.toLowerCase()}>{about}</Explain>}</h2>
-        {note && <p className="text-sm text-muted mt-0.5 max-w-prose">{note}</p>}
+        {note && <p className="text-sm text-soft mt-0.5 max-w-prose">{note}</p>}
       </div>
       {actions}
     </header>
@@ -71,7 +71,7 @@ export const ChartPanel = ({ table, children, ...panel }) => {
   return (
     <Panel {...panel} actions={(
       <div className="flex flex-wrap items-center gap-2">{panel.actions}
-        <button type="button" aria-pressed={asTable} onClick={() => setAsTable(!asTable)} className="inline-flex items-center gap-2 min-h-[44px] px-3 -my-2 rounded-lg text-sm text-muted hover:text-soft-white">
+        <button type="button" aria-pressed={asTable} onClick={() => setAsTable(!asTable)} className="inline-flex items-center gap-2 min-h-[44px] px-3 -my-2 rounded-lg text-sm text-soft hover:text-ink">
           {asTable ? <ChartSpline className="w-4 h-4" aria-hidden="true" /> : <Table2 className="w-4 h-4" aria-hidden="true" />}{asTable ? 'Show chart' : 'Show table'}
         </button>
       </div>
@@ -91,38 +91,38 @@ export const Table = ({ label, heads, rows, wide = false }) => (
 
 /** One figure among others. The whole of it opens the page behind it. */
 export const Figure = ({ label, about, value, hint, to, children }) => (
-  <div className="relative min-w-0 p-4 sm:p-5 hover:bg-white/[0.03] transition-colors">
-    <div className="flex items-start justify-between gap-1 min-h-6 leading-6 text-sm text-muted">
-      {to ? <Link to={to} className="after:absolute after:inset-0 hover:text-soft-white">{label}</Link> : <span>{label}</span>}
+  <div className="relative min-w-0 p-4 sm:p-5 hover:bg-tint transition-colors">
+    <div className="flex items-start justify-between gap-1 min-h-6 leading-6 text-sm text-soft">
+      {to ? <Link to={to} className="after:absolute after:inset-0 hover:text-ink">{label}</Link> : <span>{label}</span>}
       {about && <span className="relative z-10 inline-flex"><Explain about={label.toLowerCase()}>{about}</Explain></span>}
     </div>
-    <p className="mt-1 text-xl sm:text-2xl font-semibold text-soft-white break-words">{value}</p>
+    <p className="dx-num mt-1.5 dx-break">{value}</p>
     <div className="mt-1 min-h-[1.25rem]">{children}</div>
-    {hint && <p className="text-sm text-muted mt-1">{hint}</p>}
+    {hint && <p className="text-sm text-soft mt-1">{hint}</p>}
   </div>
 );
 /** Figures that belong together, parted by lines, not boxes. */
 export const Figures = ({ children, className = '' }) => (
-  <div className={`grid grid-cols-2 xl:grid-cols-4 gap-px bg-white/10 overflow-hidden [&>*]:bg-surface ${className}`}>{children}</div>
+  <div className={`grid grid-cols-2 xl:grid-cols-4 gap-px bg-tint overflow-hidden [&>*]:bg-card ${className}`}>{children}</div>
 );
 
 /** Ranked amounts. Length shows the size; the words carry the figures. */
 export const Bars = ({ rows, color = 'var(--viz-now)', empty = 'Nothing in this period.' }) => {
   const most = Math.max(...rows.map((r) => r.value), 0);
-  if (!rows.length) return <p className="text-sm text-muted py-6">{empty}</p>;
+  if (!rows.length) return <p className="text-sm text-soft py-6">{empty}</p>;
   return (
     <ul className="space-y-1">
       {rows.map((r) => {
         const body = (
           <>
-            <span className="flex items-baseline justify-between gap-4 text-sm"><span className="text-soft-white font-medium min-w-0 break-words text-left">{r.label}</span><span className="text-soft-white font-semibold tabular-nums whitespace-nowrap">{r.text}</span></span>
-            <span aria-hidden="true" className="block mt-1.5 h-2 rounded-r bg-white/5">{r.value > 0 && <span className="ins-grow block h-2 rounded-r" style={{ width: `max(3px, ${(r.value / most) * 100}%)`, background: r.color || color }} />}</span>
-            {r.note && <span className="flex flex-wrap items-center justify-between gap-x-4 mt-1 text-sm text-muted">{r.note}</span>}
+            <span className="flex items-baseline justify-between gap-4 text-sm"><span className="text-ink font-medium min-w-0 break-words text-left">{r.label}</span><span className="text-ink font-semibold tabular-nums whitespace-nowrap">{r.text}</span></span>
+            <span aria-hidden="true" className="block mt-1.5 h-2 rounded-r bg-tint">{r.value > 0 && <span className="ins-grow block h-2 rounded-r" style={{ width: `max(3px, ${(r.value / most) * 100}%)`, background: r.color || color }} />}</span>
+            {r.note && <span className="flex flex-wrap items-center justify-between gap-x-4 mt-1 text-sm text-soft">{r.note}</span>}
           </>
         );
         return (
-          <li key={r.key}>{r.to ? <Link to={r.to} className="block rounded-lg -mx-2 px-2 py-2 hover:bg-white/5">{body}</Link>
-            : r.onClick ? <button type="button" onClick={r.onClick} className="block w-[calc(100%+1rem)] rounded-lg -mx-2 px-2 py-2 hover:bg-white/5">{body}</button> : <div className="py-2">{body}</div>}</li>
+          <li key={r.key}>{r.to ? <Link to={r.to} className="block rounded-lg -mx-2 px-2 py-2 hover:bg-tint">{body}</Link>
+            : r.onClick ? <button type="button" onClick={r.onClick} className="block w-[calc(100%+1rem)] rounded-lg -mx-2 px-2 py-2 hover:bg-tint">{body}</button> : <div className="py-2">{body}</div>}</li>
         );
       })}
     </ul>
@@ -144,8 +144,8 @@ export const Dot = ({ color }) => <span aria-hidden="true" className="inline-blo
 
 export const Empty = ({ title, children, action }) => (
   <div className="ins-panel px-6 py-14 text-center">
-    <p className="text-lg font-semibold text-soft-white">{title}</p>
-    <p className="mt-2 text-muted max-w-md mx-auto">{children}</p>
+    <p className="text-lg font-semibold text-ink">{title}</p>
+    <p className="mt-2 text-soft max-w-md mx-auto">{children}</p>
     {action && <div className="mt-6">{action}</div>}
   </div>
 );
@@ -165,8 +165,8 @@ export const Frame = ({ state: { data, error, busy, load }, children }) => (
     {error && <div className="dx-alert-error" role="alert"><p className="flex-1 min-w-0">{error}{data ? ' These are the last figures we loaded.' : ''}</p><button type="button" onClick={load} className="dx-btn-ghost shrink-0">Try again</button></div>}
     {!data ? !error && <Waiting /> : (
       <div aria-busy={busy} className={`space-y-6 transition-opacity ${busy ? 'opacity-50' : ''}`}>
-        <p className="text-sm text-muted" aria-live="polite">
-          <span className="text-soft-white font-medium">{span(data.period)}</span>{data.period.isLive ? ', up to now' : ''}. {data.period.previous ? `Compared with ${span(data.period.previous)}, the same ${data.period.length === 1 ? 'weekday' : 'weekdays'}.` : 'Your sales records do not go back far enough to compare this with an earlier period.'}
+        <p className="text-sm text-soft" aria-live="polite">
+          <span className="text-ink font-medium">{span(data.period)}</span>{data.period.isLive ? ', up to now' : ''}. {data.period.previous ? `Compared with ${span(data.period.previous)}, the same ${data.period.length === 1 ? 'weekday' : 'weekdays'}.` : 'Your sales records do not go back far enough to compare this with an earlier period.'}
         </p>
         {children(data)}
       </div>

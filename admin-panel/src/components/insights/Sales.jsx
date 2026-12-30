@@ -37,22 +37,22 @@ const Bills = ({ query, channel, setChannel, channels }) => {
         <select aria-label="Order of the bills" value={view.sort} onChange={(e) => go({ sort: e.target.value })} className="dx-input !w-auto"><option value="newest">Newest first</option><option value="largest">Largest first</option></select>
       </div>
       {error && <div className="dx-alert-error" role="alert"><p className="flex-1">{error}</p><button type="button" onClick={load} className="dx-btn-ghost">Try again</button></div>}
-      {!data ? !error && <div className="dx-skeleton h-72" /> : data.total === 0 ? <p className="text-sm text-muted py-8 text-center">No bills in this period.</p> : (
+      {!data ? !error && <div className="dx-skeleton h-72" /> : data.total === 0 ? <p className="text-sm text-soft py-8 text-center">No bills in this period.</p> : (
         <div className={`transition-opacity ${busy ? 'opacity-50' : ''}`}>
-          <ul className="divide-y divide-white/5">
+          <ul className="divide-y divide-line">
             {data.bills.map((b) => {
               const row = (
                 <>
-                  <span className="min-w-0 text-left"><span className="block font-semibold text-soft-white break-words">{b.number}{b.name && <span className="font-normal text-muted"> {b.name}</span>}</span>
-                    <span className="flex items-center gap-2 text-muted"><Dot color={CHANNELS[b.channel].color} />{CHANNELS[b.channel].name}, {new Date(b.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></span>
-                  <span className="text-right tabular-nums whitespace-nowrap"><span className="block font-semibold text-soft-white">{rs(b.sales)}</span>{b.refunded > 0 && <span className="text-warning">{rs(b.refunded)} refunded</span>}</span>
+                  <span className="min-w-0 text-left"><span className="block font-semibold text-ink break-words">{b.number}{b.name && <span className="font-normal text-soft"> {b.name}</span>}</span>
+                    <span className="flex items-center gap-2 text-soft"><Dot color={CHANNELS[b.channel].color} />{CHANNELS[b.channel].name}, {new Date(b.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></span>
+                  <span className="text-right tabular-nums whitespace-nowrap"><span className="block font-semibold text-ink">{rs(b.sales)}</span>{b.refunded > 0 && <span className="text-warn">{rs(b.refunded)} refunded</span>}</span>
                 </>
               );
               const look = 'w-full flex items-center justify-between gap-4 py-3 px-2 -mx-2 text-sm rounded-lg box-content';
-              return <li key={b.id}>{can('orders.view') ? <button type="button" onClick={() => setOpen(b)} className={`${look} hover:bg-white/5`}>{row}</button> : <div className={look}>{row}</div>}</li>;
+              return <li key={b.id}>{can('orders.view') ? <button type="button" onClick={() => setOpen(b)} className={`${look} hover:bg-tint`}>{row}</button> : <div className={look}>{row}</div>}</li>;
             })}
           </ul>
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/10 text-sm text-muted">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-line text-sm text-soft">
             <span>{plural(data.total, 'bill')}, page {data.page} of {data.pages}</span>
             <span className="flex gap-2"><button type="button" disabled={data.page <= 1} onClick={() => go({ page: data.page - 1 })} className="dx-btn-ghost">Previous</button><button type="button" disabled={data.page >= data.pages} onClick={() => go({ page: data.page + 1 })} className="dx-btn-ghost">Next</button></span>
           </div>
@@ -79,11 +79,11 @@ const Sales = ({ query, params, setParams }) => {
             <Figure label="Sales" about="Money guests paid, without tax and after refunds." value={rs(d.sales.now)}><Delta {...d.sales} /></Figure>
             <Figure label="Paid bills" value={num(d.bills.now)}><Delta {...d.bills} /></Figure>
             <Figure label="Average bill" about="Sales divided by the number of paid bills." value={rs(d.averageBill.now)}><Delta {...d.averageBill} /></Figure>
-            <Figure label="Refunds" value={rs(d.sum.refunds)}><span className="text-sm text-muted">{d.sum.refunds > 0 ? `${pct(d.sum.refunds / d.sum.received, 1)} of money received` : 'Nothing was given back'}</span></Figure>
+            <Figure label="Refunds" value={rs(d.sum.refunds)}><span className="text-sm text-soft">{d.sum.refunds > 0 ? `${pct(d.sum.refunds / d.sum.received, 1)} of money received` : 'Nothing was given back'}</span></Figure>
           </Figures></div>
 
           <ChartPanel title={{ hour: 'Sales by hour', day: 'Sales by day', week: 'Sales by week' }[unit]} note={unit === 'day' ? 'Choose a day to see its hours and bills.' : undefined}
-            table={<Table wide label="Sales over time" heads={[unit === 'hour' ? 'Hour' : unit === 'day' ? 'Day' : 'Week', 'Sales', 'Bills', 'Before', 'Change']} rows={points.filter((p) => p.sales !== null).map((p) => ({ key: p.key, cells: [unit === 'day' ? <button type="button" onClick={() => openDay(p.key)} className="text-gold hover:underline !min-h-0">{pointName(unit, p)}</button> : pointName(unit, p), rs(p.sales), num(p.bills), rs(p.before), p.before > 0 ? <Delta now={p.sales} before={p.before} /> : '–'] }))} />}>
+            table={<Table wide label="Sales over time" heads={[unit === 'hour' ? 'Hour' : unit === 'day' ? 'Day' : 'Week', 'Sales', 'Bills', 'Before', 'Change']} rows={points.filter((p) => p.sales !== null).map((p) => ({ key: p.key, cells: [unit === 'day' ? <button type="button" onClick={() => openDay(p.key)} className="text-rust hover:underline !min-h-0">{pointName(unit, p)}</button> : pointName(unit, p), rs(p.sales), num(p.bills), rs(p.before), p.before > 0 ? <Delta now={p.sales} before={p.before} /> : '–'] }))} />}>
             <Trend chart={d.chart} onPick={openDay} height={300} />
           </ChartPanel>
 
@@ -105,8 +105,8 @@ const Sales = ({ query, params, setParams }) => {
             </Panel>
             <Panel title="How guests paid" note="Sales without tax and after refunds.">
               <Bars rows={d.methods.map((m) => ({ key: m.method, label: METHODS[m.method] || m.method, value: m.sales, text: rs(m.sales), note: <span>{plural(m.bills, 'payment')}</span> }))} />
-              <dl className="mt-4 pt-4 border-t border-white/10 text-sm space-y-2">
-                {[['Money received', d.sum.received], ['Tax for the tax office', -d.sum.tax], ['Refunds', -d.sum.refunds + 0], ['Sales', d.sum.net]].map(([k, v], i) => <div key={k} className={`flex justify-between gap-4 ${i === 3 ? 'font-semibold text-soft-white' : 'text-muted'}`}><dt>{k}</dt><dd className="tabular-nums text-soft-white">{rs(v)}</dd></div>)}
+              <dl className="mt-4 pt-4 border-t border-line text-sm space-y-2">
+                {[['Money received', d.sum.received], ['Tax for the tax office', -d.sum.tax], ['Refunds', -d.sum.refunds + 0], ['Sales', d.sum.net]].map(([k, v], i) => <div key={k} className={`flex justify-between gap-4 ${i === 3 ? 'font-semibold text-ink' : 'text-soft'}`}><dt>{k}</dt><dd className="tabular-nums text-ink">{rs(v)}</dd></div>)}
               </dl>
             </Panel>
           </div>

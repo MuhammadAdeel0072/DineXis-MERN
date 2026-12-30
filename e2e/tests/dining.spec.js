@@ -181,7 +181,7 @@ test('a dish gets choices and a menu with hours, and guests order accordingly', 
   await form.getByLabel('How many of group 1').selectOption('multiple');
   await form.getByLabel('Choice 1 of group 1', { exact: true }).fill('Raita');
   await form.getByLabel(/Extra price of choice 1/).fill('80');
-  await form.getByRole('button', { name: 'UPDATE' }).click();
+  await form.getByRole('button', { name: 'Save dish' }).click();
   await expect(form).toHaveCount(0);
 
   const guest = await place.customer();

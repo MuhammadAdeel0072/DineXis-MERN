@@ -65,3 +65,14 @@ export const openReceipt = async (api, order, size) => {
 };
 
 export const errorText = (error, fallback) => error.response?.data?.message || fallback;
+
+export const minutesSince = (time) => Math.max(0, Math.floor((Date.now() - new Date(time).getTime()) / 60000));
+const COOKED = ['READY_FOR_DELIVERY', 'DISPATCHED'];
+const WAITING = ['PENDING', 'RECEIVED', 'PREPARING', 'COOKED', 'PACKED'];
+/** Minutes since the last round was ordered, or since it was cooked. */
+export const waitOf = (order) => minutesSince(COOKED.includes(order.status) ? order.readyAt || order.updatedAt : order.lastSentAt || order.createdAt);
+/** The kitchen's own rule: longer than the time promised. */
+export const isLate = (order) => WAITING.includes(order.status) && waitOf(order) > (order.estimatedPrepTime || 20);
+export const dishesText = (order) => (order.orderItems || []).map((item) => `${item.qty} × ${item.name}`).join(', ');
+export const timeText = (time) => new Date(time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+export const orderPath = (order) => `/orders/${encodeURIComponent(order.orderNumber || order._id)}`;

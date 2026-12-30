@@ -13,7 +13,7 @@ const Form = ({ connection, data, onDone }) => {
   };
   return (
     <form onSubmit={submit} className="space-y-4">
-      <p className="text-sm text-muted">Choose where each amount belongs. Your accountant knows. Xero does not let entries use bank accounts, so choose a clearing account for money that goes to a bank.</p>
+      <p className="text-sm text-soft">Choose where each amount belongs. Your accountant knows. Xero does not let entries use bank accounts, so choose a clearing account for money that goes to a bank.</p>
       {data.accounts.map(({ key, label, needed }) => (
         <div key={key}><label htmlFor={`account-${key}`} className="dx-label">{label}{!needed && ' (when you use it)'}</label>
           <select id={`account-${key}`} required={needed} value={accounts[key] || ''} onChange={(e) => setAccounts({ ...accounts, [key]: e.target.value })} className="dx-input">

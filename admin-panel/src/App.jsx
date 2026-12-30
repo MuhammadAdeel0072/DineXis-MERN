@@ -19,6 +19,7 @@ const Dashboard = page(() => import('./pages/Dashboard'));
 const MenuManagement = page(() => import('./pages/MenuManagement'));
 const DealManagement = page(() => import('./pages/DealManagement'));
 const OrderManagement = page(() => import('./pages/OrderManagement'));
+const OrderPage = page(() => import('./pages/OrderPage'));
 const ReservationManagement = page(() => import('./pages/ReservationManagement'));
 const PaymentManagement = page(() => import('./pages/PaymentManagement'));
 const StaffManagement = page(() => import('./pages/StaffManagement'));
@@ -69,8 +70,8 @@ const ProtectedRoute = ({ children }) => {
   useOtherPages(isLoaded && isSignedIn && !user.twoStepNeeded);
 
   if (!isLoaded) return (
-    <div className="min-h-dvh bg-[#0f1115] flex items-center justify-center p-4">
-      <div className="w-10 h-10 border-3 border-gold border-t-transparent rounded-full animate-spin"></div>
+    <div role="status" className="min-h-dvh bg-page flex items-center justify-center p-4">
+      <span aria-hidden="true" className="w-10 h-10 border-3 border-brand border-t-transparent rounded-full animate-spin" /><span className="sr-only">Loading…</span>
     </div>
   );
 
@@ -90,11 +91,14 @@ function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <Toaster position="top-right" containerStyle={{ top: 'calc(env(safe-area-inset-top) + 1rem)', left: '1rem', right: '1rem' }} toastOptions={{ style: { background: 'var(--color-surface)', color: 'var(--color-soft-white)', border: '1px solid rgba(212,175,55,0.35)', maxWidth: 'min(350px, calc(100vw - 2rem))', overflowWrap: 'break-word' } }} />
+        <Toaster position="top-right" containerStyle={{ top: 'calc(env(safe-area-inset-top) + 1rem)', left: '1rem', right: '1rem' }} toastOptions={{ style: { background: 'var(--color-card)', color: 'var(--color-ink)', border: '1px solid var(--color-line)', maxWidth: 'min(350px, calc(100vw - 2rem))', overflowWrap: 'break-word' } }} />
         <BrowserRouter basename={import.meta.env.BASE_URL}>
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/setup-account" element={<StaffSetup />} />
+
+            {/* A shared screen of its own, without the office around it. */}
+            <Route path="/clock" element={<ProtectedRoute><Page path="/clock"><TimeClock /></Page></ProtectedRoute>} />
 
             <Route path="/" element={
               <ProtectedRoute>
@@ -106,13 +110,13 @@ function App() {
               <Route path="/menu" element={<Page path="/menu"><MenuManagement /></Page>} />
               <Route path="/deals" element={<Page path="/deals"><DealManagement /></Page>} />
               <Route path="/orders" element={<Page path="/orders"><OrderManagement /></Page>} />
+              <Route path="/orders/:number" element={<Page path="/orders"><OrderPage /></Page>} />
               <Route path="/schedule" element={<Page path="/schedule"><MealSchedule /></Page>} />
               <Route path="/reservations" element={<Page path="/reservations"><ReservationManagement /></Page>} />
               <Route path="/payments" element={<Page path="/payments"><PaymentManagement /></Page>} />
               <Route path="/staff" element={<Page path="/staff"><StaffManagement /></Page>} />
               <Route path="/roster" element={<Page path="/roster"><Roster /></Page>} />
               <Route path="/hours" element={<Page path="/hours"><Hours /></Page>} />
-              <Route path="/clock" element={<Page path="/clock"><TimeClock /></Page>} />
               <Route path="/pay" element={<Page path="/pay"><Pay /></Page>} />
               <Route path="/branches" element={<Page path="/branches"><Branches /></Page>} />
               <Route path="/checklists" element={<Page path="/checklists"><Checklists /></Page>} />

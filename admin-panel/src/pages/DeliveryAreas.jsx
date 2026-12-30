@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import api from '../services/api';
+import { Plus } from 'lucide-react';
+import PageTitle from '../components/PageTitle';
+import { Pairs } from '../components/ui';
 import Dialog from '../components/Dialog';
 import { useAuth } from '../hooks/useAuth';
 import { useLoad } from '../hooks/useLoad';
@@ -39,21 +42,19 @@ const ZoneForm = ({ zone, branches, busy, onSave, onRemove }) => {
         <Field id="zone-from" label="Deliver from">{input('from', { type: 'time', required: Boolean(form.to) })}</Field>
         <Field id="zone-to" label="Until">{input('to', { type: 'time', required: Boolean(form.from) })}</Field>
       </div>
-      <p className="text-xs text-muted">Leave both empty for the whole day. An end before the start means after midnight.</p>
+      <p className="text-xs text-soft">Leave both empty for the whole day. An end before the start means after midnight.</p>
       <fieldset><legend className="dx-label">Days (none means every day)</legend>
-        <div className="flex flex-wrap gap-x-4">{DAYS.map((day, i) => <label key={day} className="flex items-center gap-2 min-h-[44px] text-soft-white"><input type="checkbox" checked={form.days.includes(i)} onChange={() => set({ days: form.days.includes(i) ? form.days.filter((d) => d !== i) : [...form.days, i] })} className="w-5 h-5 accent-[#d4af37]" />{day}</label>)}</div>
+        <div className="flex flex-wrap gap-x-4">{DAYS.map((day, i) => <label key={day} className="flex items-center gap-2 min-h-[44px] text-ink"><input type="checkbox" checked={form.days.includes(i)} onChange={() => set({ days: form.days.includes(i) ? form.days.filter((d) => d !== i) : [...form.days, i] })} className="w-5 h-5" />{day}</label>)}</div>
       </fieldset>
       <button type="submit" disabled={busy} className="dx-btn-primary w-full">{busy ? 'Saving…' : 'Save zone'}</button>
       {zone && (removing
-        ? <div role="alert" className="space-y-3"><p className="text-sm text-soft-white">Remove {zone.name}? Customers there can no longer order a delivery. Past orders keep their fee.</p><div className="flex gap-3"><button type="button" onClick={() => setRemoving(false)} className="dx-btn-ghost flex-1">Keep</button><button type="button" disabled={busy} onClick={onRemove} className="dx-btn-danger flex-1">Yes, remove</button></div></div>
+        ? <div role="alert" className="space-y-3"><p className="text-sm text-ink">Remove {zone.name}? Customers there can no longer order a delivery. Past orders keep their fee.</p><div className="flex gap-3"><button type="button" onClick={() => setRemoving(false)} className="dx-btn-ghost flex-1">Keep</button><button type="button" disabled={busy} onClick={onRemove} className="dx-btn-danger flex-1">Yes, remove</button></div></div>
         : <button type="button" onClick={() => setRemoving(true)} className="dx-btn-ghost w-full">Remove zone</button>)}
     </form>
   );
 };
 
-const terms = (zone) => [
-  `Fee Rs ${zone.fee}`, zone.minOrder > 0 ? `smallest order Rs ${zone.minOrder}` : 'no smallest order', zone.freeAbove ? `free above Rs ${zone.freeAbove}` : 'never free', zone.hours,
-].filter(Boolean).join(', ');
+const rupeesOf = (n) => `Rs. ${Number(n).toLocaleString()}`;
 
 /** Where we deliver and what it costs. The owner decides; managers can pause. */
 const DeliveryAreas = () => {
@@ -66,29 +67,24 @@ const DeliveryAreas = () => {
   const saved = () => { setOpen(null); load(); };
   const zones = data?.zones || [];
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Delivery areas</h1>
-        {owner && <button type="button" onClick={() => setOpen({})} className="dx-btn-primary">Add zone</button>}
-      </div>
+    <div className="space-y-[22px]">
+      <PageTitle title="Delivery areas" actions={owner && <button type="button" onClick={() => setOpen({})} className="dx-btn-primary"><Plus className="w-5 h-5" aria-hidden="true" />Add zone</button>}>{zones.length ? 'Customers can only order to areas listed here.' : 'Where you deliver, and what it costs.'}</PageTitle>
       <LoadError error={error} load={load} />
       {!data ? !error && <Loading /> : zones.length === 0 ? (
-        <div className="dx-empty space-y-2">
-          <p className="text-soft-white font-bold">No zones yet</p>
+        <div className="dx-empty dx-card space-y-2">
+          <p className="text-ink font-bold">No zones yet</p>
           <p>Every delivery costs the one fee from Settings. After you add the first zone, customers can only order to the areas you list.</p>
         </div>
       ) : (
-        <ul className="glass rounded-3xl border border-white/5 divide-y divide-white/5">
+        <ul className="grid md:grid-cols-2 min-[1360px]:grid-cols-3 gap-4">
           {zones.map((zone) => (
-            <li key={zone._id} aria-label={zone.name} className="p-4 sm:px-6 flex flex-wrap items-center justify-between gap-4">
-              <div className="min-w-0 flex-1 basis-60 space-y-1">
-                <p className="font-bold text-soft-white break-words">{zone.name} <span className={`dx-badge ml-2 ${zone.isOpen ? 'dx-badge-success' : 'dx-badge-error'}`}>{zone.isOpen ? 'Delivering' : zone.isActive ? 'Outside its hours' : 'Paused'}</span></p>
-                <p className="text-sm text-muted break-words">{zone.areas.join(', ')}</p>
-                <p className="text-sm text-soft-white">{terms(zone)}{several && `, from ${nameOf(zone.branchId)}`}</p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={busy} aria-label={`${zone.isActive ? 'Pause' : 'Resume'} ${zone.name}`} onClick={() => save(() => api.patch(`/zones/${zone._id}/active`, { isActive: !zone.isActive }), zone.isActive ? 'Paused' : 'Delivering again', load)} className="dx-btn-ghost text-xs">{zone.isActive ? 'Pause' : 'Resume'}</button>
-                {owner && <button type="button" aria-label={`Change ${zone.name}`} onClick={() => setOpen(zone)} className="dx-btn-ghost text-xs">Change</button>}
+            <li key={zone._id} aria-label={zone.name} className="dx-card p-[18px] flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="dx-h3 dx-break">{zone.name}</h2><span className={`dx-badge ${zone.isOpen ? 'dx-badge-success' : 'dx-badge-error'}`}>{zone.isOpen ? 'Delivering' : zone.isActive ? 'Outside its hours' : 'Paused'}</span></div>
+              <p className="text-[15px] text-soft dx-break">{zone.areas.join(', ')}</p>
+              <Pairs rows={[['Delivery fee', rupeesOf(zone.fee)], ['Smallest order', zone.minOrder > 0 ? rupeesOf(zone.minOrder) : 'None'], ['Free above', zone.freeAbove ? rupeesOf(zone.freeAbove) : 'Never'], zone.hours && ['Hours', zone.hours], several && ['Branch', nameOf(zone.branchId)]]} />
+              <div className="flex flex-wrap gap-2 mt-auto pt-1">
+                {owner && <button type="button" aria-label={`Change ${zone.name}`} onClick={() => setOpen(zone)} className="dx-btn-ghost dx-small">Change</button>}
+                <button type="button" disabled={busy} aria-label={`${zone.isActive ? 'Pause' : 'Resume'} ${zone.name}`} onClick={() => save(() => api.patch(`/zones/${zone._id}/active`, { isActive: !zone.isActive }), zone.isActive ? 'Paused' : 'Delivering again', load)} className="dx-link px-3">{zone.isActive ? 'Pause' : 'Resume'}</button>
               </div>
             </li>
           ))}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Search } from 'lucide-react';
 import Dialog from './Dialog';
+import { Chips } from './ui';
 import { rupees } from '../utils/orderText';
 import { notSold } from '../utils/cartLines';
 
@@ -25,11 +26,11 @@ const ChoiceForm = ({ product, onDone }) => {
   if (!groups.length) {
     return (
       <div className="grid gap-3">
-        {sizes.map((v) => <button key={v.name} type="button" onClick={() => pick({ variantName: v.name })} className="dx-btn-ghost justify-between">{v.name}<span className="text-gold">{rupees(v.price)}</span></button>)}
+        {sizes.map((v) => <button key={v.name} type="button" onClick={() => pick({ variantName: v.name })} className="dx-btn-ghost justify-between">{v.name}<span className="text-rust">{rupees(v.price)}</span></button>)}
       </div>
     );
   }
-  const optionClass = (on) => `min-h-[44px] px-4 py-2 rounded-xl text-sm font-bold border text-left disabled:opacity-40 ${on ? 'bg-gold text-charcoal border-gold' : 'text-soft-white border-white/10'}`;
+  const optionClass = () => 'dx-chip !h-auto !whitespace-normal py-2 text-left disabled:opacity-40';
   return (
     <div className="space-y-5">
       {sizes.length > 0 && (
@@ -42,7 +43,7 @@ const ChoiceForm = ({ product, onDone }) => {
       )}
       {groups.map((group) => (
         <fieldset key={group.name}>
-          <legend className="dx-label">{group.name}<span className="normal-case tracking-normal text-muted"> ({group.required ? 'required' : 'optional'}{group.type === 'multiple' ? ', several possible' : ''})</span></legend>
+          <legend className="dx-label">{group.name}<span className="normal-case tracking-normal text-soft"> ({group.required ? 'required' : 'optional'}{group.type === 'multiple' ? ', several possible' : ''})</span></legend>
           <div className="flex flex-wrap gap-2">
             {group.options.map((option) => {
               const on = Boolean(chosen[group.name]?.includes(option.name));
@@ -55,7 +56,7 @@ const ChoiceForm = ({ product, onDone }) => {
           </div>
         </fieldset>
       ))}
-      {missing.length > 0 && <p className="text-sm text-muted">Still to choose: {missing.join(', ')}</p>}
+      {missing.length > 0 && <p className="text-sm text-soft">Still to choose: {missing.join(', ')}</p>}
       <button
         type="button"
         disabled={missing.length > 0}
@@ -91,23 +92,19 @@ const DishPicker = ({ products, failed, onAdd }) => {
 
   return (
     <section aria-label="Menu" className="space-y-4 min-w-0">
-      <div className="flex flex-wrap gap-3">
-        <div className="relative flex-1 min-w-[12rem]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" aria-hidden="true" />
-          <input type="search" aria-label="Search dishes" placeholder="Name, or code and Enter" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={onKeyDown} className="dx-input !pl-10" />
-        </div>
-        <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)} className="dx-input !w-auto">
-          <option value="">All categories</option>
-          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
+      <div className="relative">
+        <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-5 h-5" aria-hidden="true" />
+        <input type="search" aria-label="Search dishes" placeholder="Dish name, or type its code and press Enter" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={onKeyDown} className="dx-input !min-h-[54px] !rounded-full !pl-[3.25rem]" />
       </div>
+      {categories.length > 1 && <Chips label="Category" options={[['', 'All'], ...categories.map((c) => [c, c])]} value={category} onChange={setCategory} />}
       {!products ? (!failed && <div role="status" className="dx-skeleton h-72"><span className="sr-only">Loading menu…</span></div>) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-4 min-[1360px]:grid-cols-4 gap-3.5">
           {shown.length === 0 && <p className="dx-empty col-span-full">No dishes match.</p>}
           {shown.map((p) => (
-            <button key={p._id} type="button" disabled={Boolean(notSold(p))} onClick={() => start(p)} className="glass rounded-2xl border border-white/10 p-4 text-left min-h-[88px] hover:border-gold/40 disabled:opacity-40 disabled:cursor-not-allowed">
-              <span className="block font-bold text-soft-white break-words">{p.name}{p.code && <span className="text-muted font-normal"> {p.code}</span>}</span>
-              <span className="block text-sm text-gold">{notSold(p) || (p.variants?.length ? 'Choose a size' : rupees(p.price))}</span>
+            <button key={p._id} type="button" disabled={Boolean(notSold(p))} onClick={() => start(p)} className="dx-card !rounded-[20px] p-3.5 text-left flex flex-col gap-2 transition duration-200 hover:border-brand active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100">
+              <span className="block font-semibold text-[15px] dx-break order-2">{p.name}{p.code && <span className="text-soft font-normal text-sm"> {p.code}</span>}</span>
+              <span className="flex items-start justify-between w-full order-1">{p.image ? <img src={p.image} alt="" width="84" height="84" loading="lazy" className="w-[84px] h-[84px] rounded-full object-cover bg-sand" /> : <span className="w-[84px] h-[84px] rounded-full bg-sand" />}{notSold(p) && <span className="text-sm font-semibold text-danger">{notSold(p)}</span>}</span>
+              <span className="block text-sm font-semibold text-rust order-3">{p.variants?.length ? `From ${rupees(Math.min(...p.variants.map((v) => v.price)))}` : rupees(p.price)}</span>
             </button>
           ))}
         </div>

@@ -28,6 +28,7 @@ const trade = async (place) => {
 test('the owner goes from the headline to the dish and to the bill', async ({ place }) => {
   await trade(place);
   const owner = await place.signIn('admin');
+  await owner.getByRole('button', { name: 'Business', exact: true }).click();
   await owner.getByRole('link', { name: 'Insights' }).click();
   await expect(owner.getByText(/Sales are 50% lower than on the same weekdays before/)).toBeVisible();
   await shot(owner, 'p7-overview');

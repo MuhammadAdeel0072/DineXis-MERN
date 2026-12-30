@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import PageTitle from '../components/PageTitle';
+import { Card, Kpi, LoadError, Notice, Toggle } from '../components/ui';
 import api from '../services/api';
 import { useLoad } from '../hooks/useLoad';
 import { useSave } from '../hooks/useSave';
@@ -11,28 +13,23 @@ const TIERS = ['Silver', 'Gold', 'Platinum'];
 const Num = ({ id, label, value, onChange, min = 0, max = 10000000, step = 1, help }) => (
   <div className="min-w-0"><label htmlFor={id} className="dx-label">{label}</label>
     <input id={id} type="number" required min={min} max={max} step={step} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={help ? `${id}-help` : undefined} className="dx-input" />
-    {help && <p id={`${id}-help`} className="text-xs text-muted mt-1">{help}</p>}</div>
+    {help && <p id={`${id}-help`} className="dx-hint">{help}</p>}</div>
 );
-const Check = ({ label, checked, onChange }) => (
-  <label className="inline-flex items-center gap-3 min-h-[44px] text-sm text-soft-white cursor-pointer"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="w-5 h-5 accent-[var(--color-gold)]" />{label}</label>
-);
-const Section = ({ title, note, children }) => (
-  <section aria-label={title} className="ins-panel p-4 sm:p-6 space-y-4"><div><h2 className="ins-h2">{title}</h2>{note && <p className="text-sm text-muted mt-1 max-w-prose">{note}</p>}</div>{children}</section>
-);
+const Section = ({ title, note, children }) => <Card title={title}>{note && <p className="text-sm text-soft -mt-2 mb-4 max-w-prose">{note}</p>}<div className="space-y-4">{children}</div></Card>;
 /** Rows the owner adds, changes and removes. */
 const Rows = ({ items, name, add, onChange, children }) => (
   <div className="space-y-3">
     {items.map((item, i) => (
-      <fieldset key={item._id || item.key} className="min-w-0 rounded-xl border border-white/10 p-4">
-        <legend className="px-2 text-sm font-semibold text-soft-white">{item.name || `New ${name}`}</legend>
+      <fieldset key={item._id || item.key} className="min-w-0 rounded-[20px] border border-line p-4">
+        <legend className="px-2 text-sm font-semibold text-ink">{item.name || `New ${name}`}</legend>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end">{children(item, (change) => onChange(items.map((x, n) => (n === i ? { ...x, ...change } : x))), i)}</div>
-        <div className="flex flex-wrap items-center justify-between gap-3 mt-3">
-          <Check label="In use" checked={item.active} onChange={(active) => onChange(items.map((x, n) => (n === i ? { ...x, active } : x)))} />
-          <button type="button" onClick={() => onChange(items.filter((x, n) => n !== i))} aria-label={`Remove ${item.name || `new ${name}`}`} className="dx-btn-ghost"><Trash2 className="w-4 h-4" aria-hidden="true" /> Remove</button>
+        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 mt-3">
+          <Toggle label="In use" checked={item.active} onChange={(active) => onChange(items.map((x, n) => (n === i ? { ...x, active } : x)))} />
+          <button type="button" onClick={() => onChange(items.filter((x, n) => n !== i))} aria-label={`Remove ${item.name || `new ${name}`}`} className="dx-link">Remove</button>
         </div>
       </fieldset>
     ))}
-    <button type="button" onClick={() => onChange([...items, { ...add(), key: `${Date.now()}`, active: true }])} className="dx-btn-ghost"><Plus className="w-4 h-4" aria-hidden="true" /> Add a {name}</button>
+    <button type="button" onClick={() => onChange([...items, { ...add(), key: `${Date.now()}`, active: true }])} className="dx-link"><Plus className="w-4 h-4" aria-hidden="true" />Add a {name}</button>
   </div>
 );
 
@@ -58,7 +55,7 @@ const Program = ({ saved, onSaved }) => {
     <form onSubmit={submit} className="space-y-5">
       <div className="grid xl:grid-cols-2 gap-5 items-start">
         <Section title="Earning points" note="Customers with an account get points when their order is handed over. A refund takes back its share.">
-          <Check label="Customers earn points" checked={p.earning} onChange={(earning) => set({ earning })} />
+          <Toggle label="Customers earn points" checked={p.earning} onChange={(earning) => set({ earning })} />
           <div className="grid sm:grid-cols-2 gap-3">
             <Num id="per-point" label="Rupees for one point" min={1} max={100000} value={p.rupeesPerPoint} onChange={(rupeesPerPoint) => set({ rupeesPerPoint })} help={`An order of Rs. 1,000 gives ${perHundred} points.`} />
             <Num id="expiry" label="Months until points expire" max={120} value={p.expiryMonths} onChange={(expiryMonths) => set({ expiryMonths })} help="0 means never. Points that customers already have keep their date." />
@@ -87,8 +84,8 @@ const Program = ({ saved, onSaved }) => {
         <Rows items={p.campaigns} name="campaign" add={() => ({ name: '', from: localToday(), to: addDays(localToday(), 6), times: 2, bonus: 0, minOrder: 0 })} onChange={(campaigns) => set({ campaigns })}>
           {(c, change, i) => <>
             <div className="col-span-2"><label htmlFor={`campaign-${i}`} className="dx-label">Name</label><input id={`campaign-${i}`} required minLength={2} maxLength={60} placeholder="Double points week" value={c.name} onChange={(e) => change({ name: e.target.value })} className="dx-input" /></div>
-            <div><label htmlFor={`campaign-from-${i}`} className="dx-label">First day</label><input id={`campaign-from-${i}`} type="date" required value={c.from} onChange={(e) => change({ from: e.target.value })} className="dx-input [color-scheme:dark]" /></div>
-            <div><label htmlFor={`campaign-to-${i}`} className="dx-label">Last day</label><input id={`campaign-to-${i}`} type="date" required min={c.from} value={c.to} onChange={(e) => change({ to: e.target.value })} className="dx-input [color-scheme:dark]" /></div>
+            <div><label htmlFor={`campaign-from-${i}`} className="dx-label">First day</label><input id={`campaign-from-${i}`} type="date" required value={c.from} onChange={(e) => change({ from: e.target.value })} className="dx-input" /></div>
+            <div><label htmlFor={`campaign-to-${i}`} className="dx-label">Last day</label><input id={`campaign-to-${i}`} type="date" required min={c.from} value={c.to} onChange={(e) => change({ to: e.target.value })} className="dx-input" /></div>
             <Num id={`campaign-times-${i}`} label="Times the points" min={1} max={10} step={0.5} value={c.times} onChange={(times) => change({ times })} />
             <Num id={`campaign-bonus-${i}`} label="Plus points" max={1000000} value={c.bonus} onChange={(bonus) => change({ bonus })} />
             <Num id={`campaign-min-${i}`} label="Order from (Rs.)" value={c.minOrder} onChange={(minOrder) => change({ minOrder })} />
@@ -96,16 +93,16 @@ const Program = ({ saved, onSaved }) => {
         </Rows>
       </Section>
       <Section title="Inviting friends" note="Each customer gets a code. Points are given once the friend’s first order is delivered, and taken back if it is refunded in full.">
-        <Check label="Customers can invite friends" checked={p.referral.active} onChange={(active) => set({ referral: { ...p.referral, active } })} />
+        <Toggle label="Customers can invite friends" checked={p.referral.active} onChange={(active) => set({ referral: { ...p.referral, active } })} />
         <div className="grid sm:grid-cols-3 gap-3">
           <Num id="for-friend" label="Points for the friend" max={1000000} value={p.referral.forFriend} onChange={(forFriend) => set({ referral: { ...p.referral, forFriend } })} />
           <Num id="for-referrer" label="Points for who invited" max={1000000} value={p.referral.forReferrer} onChange={(forReferrer) => set({ referral: { ...p.referral, forReferrer } })} />
           <Num id="referral-min" label="First order from (Rs.)" value={p.referral.minOrder} onChange={(minOrder) => set({ referral: { ...p.referral, minOrder } })} />
         </div>
       </Section>
-      <div className="sticky bottom-0 -mx-1 px-1 py-3 bg-charcoal/90 backdrop-blur flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <button type="submit" disabled={busy || !isChanged} className="dx-btn-primary">{busy ? 'Saving…' : 'Save program'}</button>
-        <p role="status" className="text-sm text-muted">{isChanged ? 'You have changes that are not saved.' : ''}</p>
+        <p role="status" className="text-sm text-soft">{isChanged ? 'You have changes that are not saved.' : ''}</p>
       </div>
     </form>
   );
@@ -116,20 +113,17 @@ const Loyalty = () => {
   const { month = {} } = data?.overview || {};
   const sum = (...types) => types.reduce((n, t) => n + (month[t]?.points || 0), 0);
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Loyalty</h1>
-        <p className="text-muted mt-2 text-sm">Points for customers with an account. See or correct one customer’s points under <Link to="/users" className="text-gold underline">Users</Link>.</p>
-      </header>
-      {error && <div className="dx-alert-error" role="alert"><p className="flex-1">{error}</p><button type="button" onClick={load} className="dx-btn-ghost shrink-0">Retry</button></div>}
+    <div className="space-y-[22px]">
+      <PageTitle title="Loyalty">Points for customers with an account. See or correct one customer’s points under <Link to="/users" className="text-rust underline underline-offset-4">Customers</Link>.</PageTitle>
+      {error && <LoadError message={error} onRetry={load} />}
       {!data ? !error && <div role="status" className="dx-skeleton h-72"><span className="sr-only">Loading…</span></div> : (
         <>
-          {data.differences > 0 && <p role="alert" className="dx-alert-error">{data.differences} balances do not match their history. Ask your developer to run the loyalty check in docs/INTEGRATIONS.md.</p>}
-          <dl className="ins-panel p-4 sm:p-6 grid grid-cols-2 md:grid-cols-4 gap-5">
-            {[['Customers with points', data.overview.customers], ['Points not spent', data.overview.points], ['Given in 30 days', sum('earned', 'referral', 'bonus')], ['Spent in 30 days', -sum('redeemed', 'returned')]].map(([name, n]) => <div key={name}><dt className="text-sm text-muted">{name}</dt><dd className="text-2xl font-semibold text-soft-white tabular-nums">{Number(n || 0).toLocaleString()}</dd></div>)}
-          </dl>
+          {data.differences > 0 && <Notice kind="error">{data.differences} balances do not match their history. Ask your developer to run the loyalty check in docs/INTEGRATIONS.md.</Notice>}
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+            {[['Customers with points', data.overview.customers], ['Points not spent', data.overview.points], ['Given in 30 days', sum('earned', 'referral', 'bonus')], ['Spent in 30 days', -sum('redeemed', 'returned')]].map(([name, n]) => <Kpi key={name} label={name} value={Number(n || 0).toLocaleString()} />)}
+          </div>
           <Program key={data.program.updatedAt || 'new'} saved={data.program} onSaved={load} />
-          {data.program.rewards.length > 0 && <p className="text-sm text-muted">If every point were spent on your best-value reward, it would cost you about {money(Math.round(data.overview.points * Math.max(...data.program.rewards.filter((r) => r.active).map((r) => r.value / r.points), 0)))}.</p>}
+          {data.program.rewards.length > 0 && <p className="text-sm text-soft">If every point were spent on your best-value reward, it would cost you about {money(Math.round(data.overview.points * Math.max(...data.program.rewards.filter((r) => r.active).map((r) => r.value / r.points), 0)))}.</p>}
         </>
       )}
     </div>

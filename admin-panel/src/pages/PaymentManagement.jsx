@@ -1,14 +1,18 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
-import { AlertCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { RotateCcw } from 'lucide-react';
 import api, { socket } from '../services/api';
 import { spaced } from '../utils/spaced';
 import { useAuth } from '../hooks/useAuth';
 import Dialog from '../components/Dialog';
+import PageTitle from '../components/PageTitle';
+import { Card, Chips, Item, LoadError, Pairs, Rows } from '../components/ui';
 import Pager from '../components/Pager';
 import RefundForm from '../components/RefundForm';
 import PaymentAccounts from '../components/PaymentAccounts';
-import { errorText, orderName, rupees, statusLabel } from '../utils/orderText';
+import { mayOpen } from '../utils/pageAccess';
+import { errorText, minutesSince, orderName, orderPath, rupees, statusLabel } from '../utils/orderText';
 import { accountName, leftOf } from '../utils/moneyText';
 
 const TABS = [
@@ -21,6 +25,8 @@ const STATUS = {
   pending: ['To check', 'dx-badge-warning'], verified: ['Received', 'dx-badge-success'], rejected: ['Rejected', 'dx-badge-error'],
   partly_refunded: ['Partly refunded', 'dx-badge-info'], refunded: ['Refunded', 'dx-badge-info'],
 };
+const dateText = (time) => new Date(time).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+const since = (time) => { if (!time) return ''; const m = minutesSince(time); return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min` : dateText(time); };
 const person = (p) => (p ? [p.firstName, p.lastName].filter(Boolean).join(' ') : '');
 
 const PaymentManagement = () => {
@@ -33,6 +39,11 @@ const PaymentManagement = () => {
   const [open, setOpen] = useState(null); // { kind: 'verify' | 'reject' | 'cash' | 'refund', row }
   const [form, setForm] = useState({});
   const latest = useRef(0);
+  const [accounts, setAccounts] = useState(null);
+  useEffect(() => {
+    if (tab !== 'pending') return;
+    api.get('/payments/config').then(({ data: c }) => setAccounts([['EasyPaisa', c.easypaisaNumber], ['JazzCash', c.jazzcashNumber], ['Bank', c.bankAccount && `${c.bankName}, ending ${c.bankAccount.slice(-4)}`]].filter(([, value]) => value))).catch(() => {});
+  }, [tab]);
 
   const load = useCallback(async () => {
     if (tab === 'accounts') return;
@@ -89,78 +100,53 @@ const PaymentManagement = () => {
   const canRefund = (row) => can('payments.refund') && ['verified', 'partly_refunded'].includes(row.status) && leftOf(row) > 0;
 
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Payments</h1>
-        <p className="text-muted mt-2 text-sm">Check each transfer in your EasyPaisa, JazzCash or bank app before you confirm it here.</p>
-      </header>
-
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
-        {TABS.filter((t) => t.id !== 'accounts' || can('settings.manage')).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            aria-pressed={tab === t.id}
-            onClick={() => choose(t.id)}
-            className={`min-h-[44px] px-4 rounded-xl text-sm font-bold border ${tab === t.id ? 'bg-gold/10 text-gold border-gold/30' : 'text-muted border-white/10 hover:text-soft-white'}`}
-          >
-            {t.label}{data?.counts?.[t.id] > 0 ? ` (${data.counts[t.id]})` : ''}
-          </button>
-        ))}
-      </div>
+    <div className="space-y-[22px]">
+      <PageTitle title="Payments">Check each transfer in your payment app before you confirm it here.</PageTitle>
+      <Chips label="Show" options={TABS.filter((t) => t.id !== 'accounts' || can('settings.manage')).map((t) => [t.id, `${t.label}${data?.counts?.[t.id] > 0 ? ` ${data.counts[t.id]}` : ''}`])} value={tab} onChange={choose} />
 
       {tab === 'accounts' ? <PaymentAccounts /> : (
         <>
-          {error && (
-            <div className="dx-alert-error" role="alert">
-              <AlertCircle className="w-5 h-5 shrink-0 text-error" aria-hidden="true" />
-              <p className="flex-1">{error}</p>
-              <button type="button" onClick={load} className="dx-btn-ghost shrink-0">Retry</button>
-            </div>
-          )}
+          {error && <LoadError message={error} onRetry={load} />}
           {!data?.payments ? (!error && <div role="status" className="dx-skeleton h-72"><span className="sr-only">Loading payments…</span></div>) : (
-            <div className="glass rounded-3xl border border-white/5 overflow-hidden">
-              {data.payments.length === 0 && <p className="dx-empty">{current.empty}</p>}
-              <ul className="divide-y divide-white/5">
-                {data.payments.map((row) => {
-                  const [label, badge] = STATUS[row.status] || [row.status, ''];
-                  return (
-                    <li key={row._id || row.order._id} className="p-4 sm:p-6 flex flex-wrap items-start justify-between gap-4">
-                      <div className="min-w-0 space-y-1">
-                        <p className="font-bold text-soft-white break-words">
-                          {row.order?._id ? orderName(row.order) : 'Removed order'} · {row.customer} <span className={`dx-badge ${badge} ml-2`}>{label}</span>
-                        </p>
-                        <p className="text-sm text-muted break-words">
-                          {accountName(row.method)}{row.amount < row.order?.totalPrice ? ` · part of ${rupees(row.order.totalPrice)}` : ''}{row.reference ? <> · reference <span className="text-soft-white font-semibold">{row.reference}</span></> : ''}{row.phone ? ` · ${row.phone}` : ''}
-                        </p>
-                        {row.order?.status && <p className="text-xs text-muted">Order {statusLabel(row.order.status).toLowerCase()} · placed {new Date(row.order.createdAt).toLocaleString()}</p>}
-                        {row.paidAt && <p className="text-xs text-muted">Received {new Date(row.paidAt).toLocaleString()}{row.by ? ` · recorded by ${person(row.by)}` : ''}</p>}
-                        {row.rejectionReason && <p className="text-xs text-error break-words">{row.rejectionReason}</p>}
-                        {(row.refunds || []).map((r) => (
-                          <p key={r._id} className="text-xs text-muted break-words">Refunded {rupees(r.amount)} by {accountName(r.account || r.method)} on {new Date(r.at).toLocaleString()}: {r.reason}</p>
-                        ))}
-                      </div>
-                      <div className="flex flex-col items-end gap-3">
-                        <p className="text-lg font-bold text-gold">{rupees(row.amount)}</p>
-                        {row.refundedAmount > 0 && <p className="text-xs text-muted">{rupees(row.refundedAmount)} refunded</p>}
-                        {row.order?._id && (
-                          <div className="flex flex-wrap justify-end gap-2">
-                            {row.status === 'pending' && can('payments.verify') && (
-                              <>
-                                <button type="button" disabled={Boolean(busy)} onClick={() => start('verify', row)} className="dx-btn-primary text-xs">Received</button>
-                                <button type="button" disabled={Boolean(busy)} onClick={() => start('reject', row)} className="dx-btn-danger text-xs">Not found</button>
-                                {row.order.status !== 'CANCELLED' && <button type="button" disabled={Boolean(busy)} onClick={() => start('cash', row)} className="dx-btn-ghost text-xs">Pay in cash</button>}
-                              </>
-                            )}
-                            {canRefund(row) && <button type="button" disabled={Boolean(busy)} onClick={() => start('refund', row)} className="dx-btn-ghost text-xs">Refund</button>}
-                          </div>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-              <Pager page={data.page} pages={data.pages} total={data.total} onPage={setPage} />
+            <Rows fit="l" label="Payments" empty={current.empty} cols="90px minmax(0,1.2fr) 110px minmax(0,1.2fr) 110px 100px 235px" head={['Order', 'Customer', 'Way', 'Reference', 'Amount>', tab === 'pending' ? 'Waiting' : 'Status', '']}
+              items={data.payments.map((row) => {
+                const [label, badge] = STATUS[row.status] || [row.status, ''];
+                const reads = mayOpen(can, '/orders') && row.order?.orderNumber;
+                return {
+                  key: row._id || row.order._id,
+                  cells: [
+                    reads ? <Link key="o" to={orderPath(row.order)} className="inline-flex items-center min-h-11 font-bold hover:underline underline-offset-4">{orderName(row.order)}</Link> : <strong key="o">{row.order?._id ? orderName(row.order) : 'Removed order'}</strong>,
+                    <>{row.customer}{row.phone && <span className="block text-sm text-soft">{row.phone}</span>}</>,
+                    accountName(row.method), row.reference,
+                    <><strong className="whitespace-nowrap">{rupees(row.amount)}</strong>{row.amount < row.order?.totalPrice && <span className="block text-[13px] text-soft">part of {rupees(row.order.totalPrice)}</span>}{row.refundedAmount > 0 && <span className="block text-[13px] text-soft">{rupees(row.refundedAmount)} refunded</span>}</>,
+                    tab === 'pending' ? <span className="text-soft">{since(row.order?.createdAt)}</span> : <span className={`dx-badge ${badge}`}>{label}</span>,
+                    row.order?._id && (row.status === 'pending' ? can('payments.verify') : canRefund(row)) && <>
+                      {row.status === 'pending' && can('payments.verify') && <>
+                        <button type="button" disabled={Boolean(busy)} onClick={() => start('verify', row)} className="dx-btn-ghost dx-small">Received</button>
+                        <button type="button" disabled={Boolean(busy)} onClick={() => start('reject', row)} className="dx-btn-ghost dx-small">Not found</button>
+                        {row.order.status !== 'CANCELLED' && <button type="button" disabled={Boolean(busy)} onClick={() => start('cash', row)} className="dx-link !text-sm px-2">Pay in cash</button>}
+                      </>}
+                      {canRefund(row) && <button type="button" disabled={Boolean(busy)} onClick={() => start('refund', row)} className="dx-btn-ghost dx-small">Refund</button>}
+                    </>,
+                  ],
+                  foot: tab === 'pending' ? null : <>
+                    <p>{[row.paidAt && `Received ${dateText(row.paidAt)}${row.by ? `, recorded by ${person(row.by)}` : ''}`, row.order?.status && `Order ${statusLabel(row.order.status).toLowerCase()}`].filter(Boolean).join(' · ')}</p>
+                    {row.rejectionReason && <p className="text-danger">{row.rejectionReason}</p>}
+                    {(row.refunds || []).map((r) => <p key={r._id}>Refunded {rupees(r.amount)} by {accountName(r.account || r.method)} on {dateText(r.at)}: {r.reason}</p>)}
+                  </>,
+                };
+              })}>
+              {data.pages > 1 && <Pager page={data.page} pages={data.pages} total={data.total} onPage={setPage} />}
+            </Rows>
+          )}
+          {tab === 'pending' && data?.payments && (
+            <div className="grid lg:grid-cols-2 gap-[22px] items-start">
+              <Card title="Refund due" action={data.counts?.refund_due > 0 && <button type="button" onClick={() => choose('refund_due')} className="dx-btn-ghost dx-small">See refunds</button>}>
+                {data.counts?.refund_due > 0 ? <Item icon={RotateCcw} tone="warning" title={`${data.counts.refund_due} cancelled ${data.counts.refund_due === 1 ? 'order was' : 'orders were'} paid`} className="!py-0">Give the money back, then record it.</Item> : <p className="text-[15px] text-soft">Nobody is waiting for money back.</p>}
+              </Card>
+              <Card title="Where customers send money" action={can('settings.manage') && <button type="button" onClick={() => choose('accounts')} className="dx-btn-ghost dx-small">Change accounts</button>}>
+                {accounts && !accounts.length ? <p className="text-[15px] text-soft">No accounts yet, so customers can only pay in cash.</p> : <Pairs rows={accounts || []} />}
+              </Card>
             </div>
           )}
         </>
@@ -168,15 +154,16 @@ const PaymentManagement = () => {
 
       {open && (
         <Dialog
-          title={{ verify: 'Payment received?', reject: 'Payment not found', cash: 'Change to cash?', refund: 'Record a refund' }[open.kind] + ` ${orderName(open.row.order)}`}
+          page={open.kind === 'refund'}
+          title={{ verify: 'Payment received?', reject: 'Payment not found', cash: 'Change to cash?', refund: 'Refund for' }[open.kind] + ` ${orderName(open.row.order)}`}
           onClose={() => setOpen(null)}
         >
           {open.kind === 'refund' ? <RefundForm row={open.row} busy={Boolean(busy)} onRefund={(body) => act(open.row, 'refund', body, 'Refund recorded')} /> : (
           <form onSubmit={submit} className="space-y-4">
             {open.kind === 'verify' && (
-              <p className="text-soft-white">Confirm only if {rupees(open.row.amount)} with reference <strong>{open.row.reference || '(none given)'}</strong> has arrived in your account.</p>
+              <p className="text-ink">Confirm only if {rupees(open.row.amount)} with reference <strong>{open.row.reference || '(none given)'}</strong> has arrived in your account.</p>
             )}
-            {open.kind === 'cash' && <p className="text-soft-white">The customer will pay {rupees(open.row.amount)} in cash.</p>}
+            {open.kind === 'cash' && <p className="text-ink">The customer will pay {rupees(open.row.amount)} in cash.</p>}
             {open.kind === 'reject' && (
               <div>
                 <label htmlFor="payment-reason" className="dx-label">Reason (the customer sees this)</label>

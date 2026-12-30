@@ -6,7 +6,7 @@ test('assign, reassign, fail with a reason, deliver, and hand in the cash', asyn
   const manager = await place.signIn('manager');
   const row = () => manager.getByRole('row', { name: new RegExp(order.orderNumber) });
   const give = async (button, name, reason) => {
-    await manager.goto('/admin/orders');
+    await manager.goto('/admin/orders?view=list');
     await row().getByRole('button', { name: button }).click();
     const option = manager.locator('#assign-rider option', { hasText: name });
     await expect(option).toHaveCount(1);
@@ -15,7 +15,7 @@ test('assign, reassign, fail with a reason, deliver, and hand in the cash', asyn
     await manager.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
     await expect(manager.getByRole('dialog')).toHaveCount(0);
   };
-  await give('Assign rider', 'rider');
+  await give('Choose rider', 'rider');
   const first = await place.signIn('rider');
   await first.goto(`/rider/orders/${order._id}`);
   await expect(first.getByText('House 7, Street 9').first()).toBeVisible();
@@ -59,8 +59,8 @@ test('assign, reassign, fail with a reason, deliver, and hand in the cash', asyn
   await cashier.getByRole('button', { name: 'Put in my drawer' }).click();
   await expect(cashier.getByText('Waiting for someone else to approve')).toBeVisible();
   await manager.goto('/admin/riders');
-  await manager.getByRole('button', { name: 'Approve' }).click();
-  await manager.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
+  await manager.getByRole('button', { name: 'Approve', exact: true }).click();
+  await manager.getByRole('dialog').getByRole('button', { name: 'Approve', exact: true }).click();
   await expect.poll(async () => (await place.db('RiderSettlement').findOne().lean()).status).toBe('done');
   await bilal.reload();
   await expect(bilal.getByText('You hold no delivery cash.')).toBeVisible();

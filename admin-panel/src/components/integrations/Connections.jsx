@@ -13,10 +13,10 @@ const ICONS = { payment: CreditCard, fiscal: Landmark, accounting: BookOpen, ai:
 
 const CopyLine = ({ label, text, help }) => (
   <div className="text-sm">
-    <p className="text-muted">{label}</p>
-    <div className="flex items-center gap-2"><code className="min-w-0 break-all text-soft-white">{text}</code>
-      <button type="button" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => navigator.clipboard.writeText(text).then(() => toast.success('Copied')).catch(() => toast.error('Could not copy. Select the text instead.'))} className="dx-touch inline-flex items-center justify-center shrink-0 text-muted hover:text-soft-white"><Copy className="w-4 h-4" /></button></div>
-    {help && <p className="text-xs text-muted">{help}</p>}
+    <p className="text-soft">{label}</p>
+    <div className="flex items-center gap-2"><code className="min-w-0 break-all text-ink">{text}</code>
+      <button type="button" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => navigator.clipboard.writeText(text).then(() => toast.success('Copied')).catch(() => toast.error('Could not copy. Select the text instead.'))} className="dx-touch inline-flex items-center justify-center shrink-0 text-soft hover:text-ink"><Copy className="w-4 h-4" /></button></div>
+    {help && <p className="text-xs text-soft">{help}</p>}
   </div>
 );
 
@@ -36,13 +36,13 @@ const Account = ({ connection, provider, branchName, mayManage, onChanged, onEdi
         <div className="space-y-2 min-w-0"><div className="flex flex-wrap items-center gap-2"><EnvironmentBadge environment={environment} />{branchName && <span className="dx-badge">{branchName}</span>}<span className={`dx-badge ${enabled ? 'dx-badge-success' : ''}`}>{enabled ? 'On' : 'Off'}</span></div><Health connection={connection} /></div>
         {mayManage && <button type="button" disabled={busy} onClick={() => setAsking(enabled ? 'off' : 'on')} className={enabled ? 'dx-btn-ghost' : 'dx-btn-primary'}>{enabled ? 'Switch off' : 'Switch on'}</button>}
       </div>
-      {mayManage && !enabled && missing.length > 0 && <div className="text-sm"><p className="text-soft-white">Still needed:</p><ul className="list-disc pl-5 text-muted">{missing.map((m) => <li key={m}>{m}</li>)}</ul></div>}
+      {mayManage && !enabled && missing.length > 0 && <div className="text-sm"><p className="text-ink">Still needed:</p><ul className="list-disc pl-5 text-soft">{missing.map((m) => <li key={m}>{m}</li>)}</ul></div>}
       <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
-        {[['Waiting', jobs.waiting], ['Done today', jobs.done], ['Failed', jobs.failed], ['No answer', jobs.unknown]].map(([name, n]) => <div key={name}><dt className="text-muted">{name}</dt><dd className={`text-lg font-semibold tabular-nums ${n && ['Failed', 'No answer'].includes(name) ? 'text-error' : 'text-soft-white'}`}>{n}</dd></div>)}
-        {connection.webhookUrl && <div><dt className="text-muted">Last message</dt><dd className="text-soft-white">{when(webhooks?.lastAt)}</dd></div>}
-        {connection.settings?.organisationName && <div><dt className="text-muted">Organisation</dt><dd className="text-soft-white break-words">{connection.settings.organisationName}</dd></div>}
+        {[['Waiting', jobs.waiting], ['Done today', jobs.done], ['Failed', jobs.failed], ['No answer', jobs.unknown]].map(([name, n]) => <div key={name}><dt className="text-soft">{name}</dt><dd className={`text-lg font-semibold tabular-nums ${n && ['Failed', 'No answer'].includes(name) ? 'text-danger' : 'text-ink'}`}>{n}</dd></div>)}
+        {connection.webhookUrl && <div><dt className="text-soft">Last message</dt><dd className="text-ink">{when(webhooks?.lastAt)}</dd></div>}
+        {connection.settings?.organisationName && <div><dt className="text-soft">Organisation</dt><dd className="text-ink break-words">{connection.settings.organisationName}</dd></div>}
       </dl>
-      {webhooks?.refused > 0 && <p className="text-sm text-warning">{webhooks.refused} messages were refused because their signature was wrong, the last {when(webhooks.lastRefusedAt)}. If you expected them, check the webhook shared secret.</p>}
+      {webhooks?.refused > 0 && <p className="text-sm text-warn">{webhooks.refused} messages were refused because their signature was wrong, the last {when(webhooks.lastRefusedAt)}. If you expected them, check the webhook shared secret.</p>}
       {mayManage && connection.webhookUrl && <CopyLine label="Address for messages" text={connection.webhookUrl} help={`Enter it at ${connection.name}, so that payments show here at once.`} />}
       {mayManage && (
         <div className="flex flex-wrap gap-2">
@@ -57,7 +57,7 @@ const Account = ({ connection, provider, branchName, mayManage, onChanged, onEdi
       {accounts && <AccountsDialog connection={connection} onClose={() => setAccounts(false)} onSaved={onChanged} />}
       {asking && (
         <Dialog title={asking === 'on' ? `Switch on ${label}?` : asking === 'off' ? `Switch off ${label}?` : 'Remove the credentials?'} onClose={() => setAsking(null)}>
-          <p className="text-soft-white">{asking === 'on' ? (isLive ? 'From now on it is used for real. You can switch it off at any time.' : 'It is a sandbox: what it sends does not count.') : asking === 'off' ? 'What is waiting stays in the list and goes on when you switch it on again. Money that customers already paid is still recorded.' : 'You need to enter them again before you can use this account. The history stays.'}</p>
+          <p className="text-ink">{asking === 'on' ? (isLive ? 'From now on it is used for real. You can switch it off at any time.' : 'It is a sandbox: what it sends does not count.') : asking === 'off' ? 'What is waiting stays in the list and goes on when you switch it on again. Money that customers already paid is still recorded.' : 'You need to enter them again before you can use this account. The history stays.'}</p>
           <button type="button" data-autofocus disabled={busy} onClick={() => (asking === 'forget' ? act(() => api.delete(`${url}/credentials`), 'Credentials removed') : act(() => api.put(`${url}/enabled`, { enabled: asking === 'on' }), asking === 'on' ? 'Switched on' : 'Switched off'))} className={`${asking === 'on' ? 'dx-btn-primary' : 'dx-btn-danger'} w-full mt-6`}>{busy ? 'Saving…' : asking === 'on' ? 'Switch on' : asking === 'off' ? 'Switch off' : 'Remove credentials'}</button>
         </Dialog>
       )}
@@ -81,18 +81,18 @@ const Connections = ({ data, branches, load }) => {
           return (
             <section key={provider.key} aria-label={provider.name} className="ins-panel">
               <header className="p-4 sm:p-6 flex flex-wrap items-start gap-4">
-                <span className="w-11 h-11 rounded-xl bg-gold/10 text-gold flex items-center justify-center shrink-0"><Icon className="w-5 h-5" aria-hidden="true" /></span>
-                <div className="flex-1 min-w-[12rem]"><h2 className="ins-h2">{provider.name}</h2>{provider.about && <p className="text-sm text-muted mt-1">{provider.about}</p>}</div>
+                <span className="w-11 h-11 rounded-xl bg-peach text-rust flex items-center justify-center shrink-0"><Icon className="w-5 h-5" aria-hidden="true" /></span>
+                <div className="flex-1 min-w-[12rem]"><h2 className="ins-h2">{provider.name}</h2>{provider.about && <p className="text-sm text-soft mt-1">{provider.about}</p>}</div>
                 {data.mayManage && !complete && <button type="button" onClick={() => setEditing({ provider })} aria-label={`Set up ${provider.name}`} className="dx-btn-ghost">{mine.length ? 'Add account' : 'Set up'}</button>}
                 {complete && <span className="sr-only">All accounts are set up</span>}
               </header>
-              {mine.length > 0 && <ul className="divide-y divide-white/10 border-t border-white/10">{mine.map((c) => <Account key={c._id} connection={c} provider={provider} branchName={c.branch ? branches.find((b) => b._id === c.branch)?.name || 'Branch' : provider.perBranch && branches.length ? 'Main branch' : ''} mayManage={data.mayManage} onChanged={load} onEdit={() => setEditing({ provider, connection: c })} />)}</ul>}
+              {mine.length > 0 && <ul className="divide-y divide-line border-t border-line">{mine.map((c) => <Account key={c._id} connection={c} provider={provider} branchName={c.branch ? branches.find((b) => b._id === c.branch)?.name || 'Branch' : provider.perBranch && branches.length ? 'Main branch' : ''} mayManage={data.mayManage} onChanged={load} onEdit={() => setEditing({ provider, connection: c })} />)}</ul>}
             </section>
           );
         })}
       </div>
       {editing && <ConnectionDialog {...editing} branches={branches} onClose={() => setEditing(null)} onSaved={load} />}
-      <p className="flex items-start gap-2 text-sm text-muted max-w-prose"><Check className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />Orders, payments and closings never wait for these services. If one is down, its work is kept and sent later.</p>
+      <p className="flex items-start gap-2 text-sm text-soft max-w-prose"><Check className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />Orders, payments and closings never wait for these services. If one is down, its work is kept and sent later.</p>
     </div>
   );
 };

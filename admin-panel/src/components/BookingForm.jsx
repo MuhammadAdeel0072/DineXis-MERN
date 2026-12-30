@@ -48,7 +48,7 @@ const BookingForm = ({ today, tables, busy, onSave }) => {
         )}
       </div>
       {field('specialRequests', 'Request (optional)', { maxLength: 500 })}
-      {free && time && <p role="status" className={free.available ? 'text-success' : 'text-error'}>{free.available ? 'This time is free.' : `${free.message}.${free.times.length ? ` Free: ${free.times.slice(0, 12).join(', ')}` : ''}`}</p>}
+      {free && time && <p role="status" className={free.available ? 'text-ok' : 'text-danger'}>{free.available ? 'This time is free.' : `${free.message}.${free.times.length ? ` Free: ${free.times.slice(0, 12).join(', ')}` : ''}`}</p>}
       <button type="submit" disabled={busy} className="dx-btn-primary w-full">{busy ? 'Saving…' : 'Book the table'}</button>
     </form>
   );

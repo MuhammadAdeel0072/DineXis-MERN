@@ -2,10 +2,12 @@ import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import api from '../services/api';
 import { errorText } from '../utils/orderText';
+import PageTitle from '../components/PageTitle';
 import TaxTable from '../components/TaxTable';
+import { Card, Field, LoadError, Notice, Toggle } from '../components/ui';
 
 const FIELDS = [
-  { key: 'deliveryFee', label: 'Delivery fee (Rs)', hint: 'Added to every delivery order, until you add zones under Delivery Areas. Each zone has its own fee.' },
+  { key: 'deliveryFee', label: 'Delivery fee (Rs)', hint: 'Added to every delivery order, until you add zones under Delivery areas. Each zone has its own fee.' },
   { key: 'freeDeliveryAbove', label: 'Free delivery above (Rs)', hint: 'Delivery is free when the food costs more than this. 0 means never free. Zones have their own limit.' },
   { key: 'businessDayStartHour', label: 'Business day starts at hour (0 to 12)', hint: 'Sales between midnight and this hour count for the day before in reports.' },
   { key: 'reservationMinutes', label: 'A booking keeps its table for (minutes)', hint: 'Nobody else can book the table in this time.', min: 15 },
@@ -56,49 +58,37 @@ const Settings = () => {
     }
   };
 
+  const figure = ({ key, label, hint, min = 0 }) => (
+    <div key={key}>
+      <label htmlFor={key} className="dx-label">{label}{unconfirmed.includes(key) && <span className="text-rust"> (not decided yet)</span>}</label>
+      <input id={key} form="settings" type="number" min={min} step={WHOLE.includes(key) ? 1 : 'any'} required aria-describedby={`${key}-hint`} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} className="dx-input" />
+      <p id={`${key}-hint`} className="dx-hint">{hint}</p>
+    </div>
+  );
+  const count = unconfirmed.length;
   return (
-    <div className="space-y-6 max-w-2xl">
-      <header>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Business <span className="text-gold">Settings</span></h1>
-        <p className="text-muted mt-2 text-sm">These apply to new orders. Orders already placed keep their prices.</p>
-      </header>
-      {error && (
-        <div className="dx-alert-error" role="alert">
-          <p className="flex-1">{error}</p>
-          {!form && <button type="button" onClick={load} className="dx-btn-ghost shrink-0">Retry</button>}
-        </div>
-      )}
+    <div className="space-y-[22px]">
+      <PageTitle title="Settings" actions={form && <button type="submit" form="settings" disabled={saving} className="dx-btn-primary">{saving ? 'Saving…' : 'Save settings'}</button>}>These apply to new orders. Orders already placed keep their prices.</PageTitle>
+      {error && (form ? <Notice kind="error">{error}</Notice> : <LoadError message={error} onRetry={load} />)}
       {!form ? (!error && <div role="status" className="dx-skeleton h-64"><span className="sr-only">Loading settings…</span></div>) : (
         <>
-        {unconfirmed.length > 0 && (
-          <p role="status" className="px-5 py-4 rounded-2xl border border-gold/30 bg-gold/10 text-sm text-soft-white">
-            <strong>Please check these figures before you open.</strong> Those marked “not decided yet” are placeholders, not advice. Saving confirms all of them, except the tax, which you enter below.
-          </p>
-        )}
-        <form onSubmit={save} className="glass rounded-3xl border border-white/5 p-5 sm:p-8 space-y-6">
-          {FIELDS.map(({ key, label, hint, min = 0 }) => (
-            <div key={key}>
-              <label htmlFor={key} className="dx-label">{label}{unconfirmed.includes(key) && <span className="text-gold normal-case tracking-normal"> (not decided yet)</span>}</label>
-              <input id={key} type="number" min={min} step={WHOLE.includes(key) ? 1 : 'any'} required aria-describedby={`${key}-hint`} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} className="dx-input" />
-              <p id={`${key}-hint`} className="text-xs text-muted mt-1">{hint}</p>
+          {count > 0 && <Notice kind="warning" title={`${count} ${count === 1 ? 'figure is' : 'figures are'} not decided yet`}>They are placeholders, not advice. Check them before you open. Saving confirms all of them, except the tax, which you enter on its own.</Notice>}
+          <form id="settings" onSubmit={save} />
+          {/* The tax is a form of its own, so the fields name the form they belong to. */}
+          <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
+            <Card title="Delivery and bookings" className="space-y-4">
+              {FIELDS.filter((f) => f.key !== 'businessDayStartHour').map(figure)}
+              <Toggle label="Customers can choose pickup" checked={Boolean(form.pickupEnabled)} onChange={(pickupEnabled) => setForm({ ...form, pickupEnabled })} />
+            </Card>
+            <div className="space-y-5 min-w-0">
+              <TaxTable undecided={unconfirmed.includes('taxRatePercent')} onSaved={load} />
+              <Card title="Business day">{figure(FIELDS.find((f) => f.key === 'businessDayStartHour'))}</Card>
             </div>
-          ))}
-          <label className="flex items-center gap-3 min-h-[44px] text-soft-white">
-            <input type="checkbox" checked={form.pickupEnabled} onChange={(e) => setForm({ ...form, pickupEnabled: e.target.checked })} className="w-5 h-5 accent-[#d4af37]" />
-            Customers can choose pickup
-          </label>
-          <fieldset className="space-y-4 border-t border-white/10 pt-6">
-            <legend className="sr-only">Receipt</legend>
-            <h2 className="text-xl font-bold text-soft-white">On the receipt</h2>
-            <p className="text-sm text-muted">Anything you leave empty is not printed.</p>
-            {RECEIPT.map(({ key, label, max }) => (
-              <div key={key}><label htmlFor={key} className="dx-label">{label}</label>
-                <input id={key} maxLength={max} value={form[key] || ''} onChange={(e) => setForm({ ...form, [key]: e.target.value })} className="dx-input" /></div>
-            ))}
-          </fieldset>
-          <button type="submit" disabled={saving} className="dx-btn-primary w-full sm:w-auto">{saving ? 'Saving…' : 'Save settings'}</button>
-        </form>
-        <TaxTable undecided={unconfirmed.includes('taxRatePercent')} onSaved={load} />
+            <Card title="On the receipt" className="space-y-4">
+              {RECEIPT.map(({ key, label, max }) => <Field key={key} form="settings" label={label} maxLength={max} value={form[key] || ''} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />)}
+              <p className="dx-hint">Anything you leave empty is not printed.</p>
+            </Card>
+          </div>
         </>
       )}
     </div>

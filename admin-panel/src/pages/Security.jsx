@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import api, { socket } from '../services/api';
+import PageTitle from '../components/PageTitle';
+import { Card, LoadError, Notice } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 
 const messageOf = (err) => err.response?.data?.message || 'This did not work. Please try again.';
@@ -53,53 +55,49 @@ const Security = ({ forced = false }) => {
   const finish = () => { setCodes(null); load(); refresh(); };
 
   return (
-    <div className={forced ? 'min-h-dvh bg-charcoal p-4 sm:p-10' : ''}>
+    <div className={forced ? 'min-h-dvh bg-page p-4 sm:p-10' : ''}>
       <div className="max-w-xl mx-auto space-y-6 min-w-0">
-        <header className="space-y-2">
-          <h1 className="text-3xl font-serif font-black text-soft-white tracking-tighter">Two-step sign-in</h1>
-          <p className="text-sm text-muted">Signing in then needs your password and a code from an app on your phone, such as Google Authenticator. Someone who learns your password cannot get in with it.</p>
-          {forced && <p className="text-sm text-soft-white">Owners must set this up before using DineXis.</p>}
-        </header>
-        {error && <div className="dx-alert-error" role="alert"><p className="flex-1">{error}</p>{!state && <button type="button" onClick={load} className="dx-btn dx-btn-ghost shrink-0">Retry</button>}</div>}
+        <PageTitle title="Two-step sign-in">Signing in then needs your password and a code from an app on your phone, such as Google Authenticator. Someone who learns your password cannot get in with it.</PageTitle>
+        {forced && <Notice kind="info">Owners must set this up before using DineXis.</Notice>}
+        {error && (state ? <Notice kind="error">{error}</Notice> : <LoadError message={error} onRetry={load} />)}
         {!state && !error && <div role="status" className="dx-skeleton h-40"><span className="sr-only">Loading…</span></div>}
 
         {codes && (
-          <section aria-label="Recovery codes" className="dx-card space-y-4">
-            <h2 className="text-lg font-bold text-soft-white">Write down these codes now</h2>
-            <p className="text-sm text-muted">Each one signs you in once if you lose your phone. They are not shown again. Keep them on paper, away from this computer.</p>
-            <ul className="grid sm:grid-cols-2 gap-2 text-soft-white tabular-nums">{codes.map((c) => <li key={c} className="break-all">{c}</li>)}</ul>
+          <Card title="Write down these codes now" className="space-y-4">
+            <p className="text-sm text-soft">Each one signs you in once if you lose your phone. They are not shown again. Keep them on paper, away from this computer.</p>
+            <ul className="grid sm:grid-cols-2 gap-2 text-ink tabular-nums">{codes.map((c) => <li key={c} className="break-all">{c}</li>)}</ul>
             <button type="button" onClick={finish} className="dx-btn-primary w-full sm:w-auto">I have written them down</button>
-          </section>
+          </Card>
         )}
 
-        {!codes && state && !state.on && !state.available && <p className="dx-empty">Two-step sign-in is not ready on this server. Ask the person who runs it to set INTEGRATIONS_KEY.</p>}
+        {!codes && state && !state.on && !state.available && <p className="dx-empty dx-card">Two-step sign-in is not ready on this server. Ask the person who runs it to set INTEGRATIONS_KEY.</p>}
         {!codes && state && !state.on && state.available && !setup && (
-          <form onSubmit={start} className="dx-card space-y-4">
+          <form onSubmit={start} className="dx-card p-5 md:p-[22px] space-y-4">
             <PasswordField value={password} onChange={setPassword} />
             <button type="submit" disabled={busy} className="dx-btn-primary w-full sm:w-auto">Set it up</button>
           </form>
         )}
         {!codes && setup && (
-          <form onSubmit={confirm} className="dx-card space-y-4">
-            <p className="text-sm text-soft-white">Scan this picture with the app, then enter the code it shows.</p>
-            <img src={setup.qr} alt="Picture to scan with your authenticator app" width="220" height="220" className="rounded-xl bg-white p-2" />
-            <p className="text-sm text-muted">If you cannot scan it, enter this key in the app: <span className="text-soft-white break-all">{setup.secret}</span></p>
+          <form onSubmit={confirm} className="dx-card p-5 md:p-[22px] space-y-4">
+            <p className="text-sm text-ink">Scan this picture with the app, then enter the code it shows.</p>
+            <img src={setup.qr} alt="Picture to scan with your authenticator app" width="220" height="220" className="rounded-xl bg-card p-2" />
+            <p className="text-sm text-soft">If you cannot scan it, enter this key in the app: <span className="text-ink break-all">{setup.secret}</span></p>
             <CodeField value={code} onChange={setCode} />
             <button type="submit" disabled={busy} className="dx-btn-primary w-full sm:w-auto">Turn on</button>
           </form>
         )}
         {!codes && state?.on && (
-          <section aria-label="Two-step sign-in is on" className="dx-card space-y-4">
-            <p className="text-soft-white">It is on. You have {state.recoveryLeft} recovery {state.recoveryLeft === 1 ? 'code' : 'codes'} left.</p>
-            {state.required ? <p className="text-sm text-muted">Owners need it, so turning it off means setting it up again, for example on a new phone.</p> : null}
+          <Card title="Two-step sign-in is on" className="space-y-4">
+            <p className="text-ink">You have {state.recoveryLeft} recovery {state.recoveryLeft === 1 ? 'code' : 'codes'} left.</p>
+            {state.required ? <p className="text-sm text-soft">Owners need it, so turning it off means setting it up again, for example on a new phone.</p> : null}
             <form onSubmit={stop} className="space-y-4">
               <PasswordField value={password} onChange={setPassword} />
               <CodeField value={code} onChange={setCode} label="Code from the app, or a recovery code" recovery />
-              <button type="submit" disabled={busy} className="dx-btn dx-btn-ghost w-full sm:w-auto">Turn off</button>
+              <button type="submit" disabled={busy} className="dx-btn-ghost w-full sm:w-auto">Turn off</button>
             </form>
-          </section>
+          </Card>
         )}
-        {forced && !codes && <button type="button" onClick={logout} className="dx-btn dx-btn-ghost">Sign out</button>}
+        {forced && !codes && <button type="button" onClick={logout} className="dx-btn-ghost">Sign out</button>}
       </div>
     </div>
   );

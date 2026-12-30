@@ -19,7 +19,7 @@ export const RiderDialog = ({ order, busy, onSave, onClose }) => {
     <Dialog title={`Rider for ${orderName(order)}`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         {error && <p role="alert" className="dx-alert-error text-sm">{error}</p>}
-        {current && <p className="text-sm text-muted">Now with {order.riderName || 'a rider'}.</p>}
+        {current && <p className="text-sm text-soft">Now with {order.riderName || 'a rider'}.</p>}
         <div>
           <label htmlFor="assign-rider" className="dx-label">Rider</label>
           <select id="assign-rider" data-autofocus required disabled={!riders} value={riderId} onChange={(e) => setRiderId(e.target.value)} className="dx-input">
@@ -27,7 +27,7 @@ export const RiderDialog = ({ order, busy, onSave, onClose }) => {
             {riders?.filter((r) => r._id !== current || order.status === 'DELIVERY_FAILED').map((r) => <option key={r._id} value={r._id}>{r.name} ({r.activeOrders} open)</option>)}
             {current && <option value="none">Nobody: offer it to all riders</option>}
           </select>
-          {riders?.length === 0 && <p className="text-sm text-muted mt-2">No rider is working at the moment.</p>}
+          {riders?.length === 0 && <p className="text-sm text-soft mt-2">No rider is working at the moment.</p>}
         </div>
         <div>
           <label htmlFor="assign-reason" className="dx-label">Reason (optional)</label>

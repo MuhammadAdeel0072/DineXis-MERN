@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from 'react';
 import api, { socket } from '../services/api';
 import toast from 'react-hot-toast';
 import { CreditCard, Save, RefreshCw, Landmark, Wallet } from 'lucide-react';
-import { motion } from 'framer-motion';
 
 const EMPTY_CONFIG = {
   easypaisaNumber: '',
@@ -100,15 +99,8 @@ const PaymentAccounts = () => {
   );
 
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      className="max-w-4xl mx-auto space-y-6 md:space-y-10"
-    >
-      <header>
-        <h2 className="text-xl font-bold text-soft-white">Your accounts</h2>
-        <p className="text-muted mt-2 text-sm">The account details customers see when they pay by EasyPaisa, JazzCash or bank transfer.</p>
-      </header>
+    <div className="max-w-3xl space-y-5">
+      <p className="text-soft">The account details customers see when they pay by EasyPaisa, JazzCash or bank transfer.</p>
 
       {loadError && (
         <div className="dx-alert-error" role="alert">
@@ -119,17 +111,17 @@ const PaymentAccounts = () => {
         </div>
       )}
 
-      <form onSubmit={handleSave} noValidate className="glass rounded-[2rem] sm:rounded-[32px] border border-white/5 p-5 sm:p-10 space-y-6 sm:space-y-8 shadow-2xl">
+      <form onSubmit={handleSave} noValidate className="dx-card p-5 md:p-7 space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-8">
           {FIELDS.map((field) => {
             const Icon = field.icon;
             const error = fieldErrors[field.key];
             const describedBy = error ? `payment-${field.key}-error` : field.hint ? `payment-${field.key}-hint` : undefined;
             return (
-              <div key={field.key} className={`space-y-2 ${field.wide ? 'md:col-span-2 pt-4 border-t border-white/5' : ''}`}>
-                <label htmlFor={`payment-${field.key}`} className="dx-label !mb-0 ml-1">{field.label}</label>
+              <div key={field.key} className={`${field.wide ? 'md:col-span-2 pt-4 border-t border-line' : ''}`}>
+                <label htmlFor={`payment-${field.key}`} className="dx-label">{field.label}</label>
                 <div className="relative group">
-                  {Icon && <Icon aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted group-focus-within:text-gold transition-colors" />}
+                  {Icon && <Icon aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-soft group-focus-within:text-rust transition-colors" />}
                   <input
                     id={`payment-${field.key}`}
                     name={field.key}
@@ -138,7 +130,7 @@ const PaymentAccounts = () => {
                     inputMode={field.type === 'tel' ? 'tel' : undefined}
                     aria-invalid={error ? true : undefined}
                     aria-describedby={describedBy}
-                    className={`dx-input !rounded-2xl ${Icon ? '!pl-12' : ''} ${error ? '!border-error/60' : ''}`}
+                    className={`dx-input ${Icon ? '!pl-12' : ''} ${error ? '!border-danger' : ''}`}
                     placeholder={field.placeholder}
                     value={config[field.key] ?? ''}
                     onChange={(e) => {
@@ -149,26 +141,26 @@ const PaymentAccounts = () => {
                   />
                 </div>
                 {error ? (
-                  <p id={`payment-${field.key}-error`} role="alert" className="text-xs font-semibold text-error ml-1">{error}</p>
+                  <p id={`payment-${field.key}-error`} role="alert" className="text-sm text-danger mt-2">{error}</p>
                 ) : field.hint ? (
-                  <p id={`payment-${field.key}-hint`} className="text-xs text-muted ml-1">{field.hint}</p>
+                  <p id={`payment-${field.key}-hint`} className="dx-hint">{field.hint}</p>
                 ) : null}
               </div>
             );
           })}
         </div>
 
-        <p className="text-xs text-muted">
+        <p className="text-sm text-soft">
           Leave a method blank if you do not accept it. Customers are then not offered it.
         </p>
 
         {saved && (
-          <p role="status" className="px-5 py-4 rounded-2xl border border-success/30 bg-success/10 text-sm font-semibold">
+          <p role="status" className="px-4 py-3.5 rounded-2xl bg-ok-bg text-[15px] font-semibold">
             Payment details saved successfully.
           </p>
         )}
 
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-4 border-t border-white/5">
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-4 border-t border-line">
           <button
             type="button"
             onClick={fetchConfig}
@@ -188,7 +180,7 @@ const PaymentAccounts = () => {
           </button>
         </div>
       </form>
-    </motion.div>
+    </div>
   );
 };
 

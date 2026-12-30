@@ -85,8 +85,8 @@ test.describe('Counter and cash shifts', () => {
     const manager = await place.signIn('manager');
     await manager.goto('/admin/shifts');
     await expect(manager.getByText(/Rs\. 50 missing: Gave wrong change/)).toBeVisible();
-    await manager.getByRole('button', { name: 'Approve' }).click();
-    await manager.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
+    await manager.getByRole('button', { name: 'Approve', exact: true }).click();
+    await manager.getByRole('dialog').getByRole('button', { name: 'Approve', exact: true }).click();
     await expect.poll(async () => (await place.db('CashShift').findOne().lean()).status).toBe('closed');
   });
 

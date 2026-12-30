@@ -19,17 +19,17 @@ const DishDialog = ({ dish, id, size, query, onClose }) => {
       {error ? <div className="dx-alert-error" role="alert"><p className="flex-1">{error}</p><button type="button" onClick={load} className="dx-btn-ghost">Try again</button></div>
         : !data ? <div role="status" className="dx-skeleton h-80"><span className="sr-only">Loading…</span></div> : (
           <div className="space-y-6">
-            {dish?.margin < 0 ? <p className="text-soft-white"><strong className="text-error">Sells below its cost.</strong> Raise the price, make the portion smaller, or find a cheaper supplier.</p>
-              : dish?.group && <p className="text-soft-white"><strong>{GROUPS[dish.group].name}.</strong> {GROUPS[dish.group].tip}</p>}
+            {dish?.margin < 0 ? <p className="text-ink"><strong className="text-danger">Sells below its cost.</strong> Raise the price, make the portion smaller, or find a cheaper supplier.</p>
+              : dish?.group && <p className="text-ink"><strong>{GROUPS[dish.group].name}.</strong> {GROUPS[dish.group].tip}</p>}
             <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              {[['Sold', num(dish?.qty ?? 0)], ['Sales', rs(dish?.sales ?? 0)], ['Menu price', rs(data.price)], ...('cost' in data ? [['Left a portion', left === null ? 'Not known' : rs(left)]] : [])].map(([k, v]) => <div key={k}><dt className="text-sm text-muted">{k}</dt><dd className="text-xl font-semibold text-soft-white">{v}</dd></div>)}
+              {[['Sold', num(dish?.qty ?? 0)], ['Sales', rs(dish?.sales ?? 0)], ['Menu price', rs(data.price)], ...('cost' in data ? [['Left a portion', left === null ? 'Not known' : rs(left)]] : [])].map(([k, v]) => <div key={k}><dt className="text-sm text-soft">{k}</dt><dd className="text-xl font-semibold text-ink">{v}</dd></div>)}
             </dl>
             <div><h3 className="ins-h2 mb-2">Portions sold</h3>
               <Columns title="Portions sold over time" points={data.chart.points.filter((p) => p.qty !== null).map((p) => ({ ...p, x: axisLabel(unit, p) }))} x="x" y="qty" name="sold" tip={{ title: (p) => pointName(unit, p) }} height={170} /></div>
             {'ingredients' in data && (
               <div><h3 className="ins-h2">What a portion costs{data.cost !== null && `: ${rs(data.cost)}`}</h3>
-                {data.cost === null && <p className="text-sm text-muted mt-1">Not known yet. Add a recipe, or type in your own figure.</p>}
-                {data.cost !== null && data.costFrom === 'owner' && <p className="text-sm text-muted mt-1">Your own figure{data.ingredients.length ? '. The recipe below may add up to something else.' : '.'}</p>}
+                {data.cost === null && <p className="text-sm text-soft mt-1">Not known yet. Add a recipe, or type in your own figure.</p>}
+                {data.cost !== null && data.costFrom === 'owner' && <p className="text-sm text-soft mt-1">Your own figure{data.ingredients.length ? '. The recipe below may add up to something else.' : '.'}</p>}
                 {data.ingredients.length > 0 && <div className="mt-2"><Bars rows={data.ingredients.map((i) => ({ key: i.name, label: i.name, value: i.cost || 0, text: i.cost === null ? 'No price yet' : `Rs. ${i.cost.toLocaleString('en-US')}` }))} /></div>}
               </div>
             )}
@@ -61,23 +61,23 @@ const DishTable = ({ dishes, seesCosts, compared, onPick }) => {
   const shown = all || text ? rows : rows.slice(0, 12);
   return (
     <>
-      <label className="relative block max-w-xs mb-3"><span className="sr-only">Find a dish</span><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" aria-hidden="true" /><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Find a dish" className="dx-input !pl-10" /></label>
+      <label className="relative block max-w-xs mb-3"><span className="sr-only">Find a dish</span><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-soft" aria-hidden="true" /><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Find a dish" className="dx-input !pl-10" /></label>
       <div className="relative overflow-x-auto"><table className="ins-table" style={{ minWidth: seesCosts ? '44rem' : '28rem' }}>
         <thead><tr>{heads.map(([key, name]) => (
           <th key={key} scope="col" aria-sort={sort.key === key ? (sort.up ? 'ascending' : 'descending') : 'none'}>
-            <button type="button" onClick={() => setSort({ key, up: sort.key === key ? !sort.up : key === 'name' })} className={`inline-flex items-center gap-1 !min-h-[32px] hover:text-soft-white ${sort.key === key ? 'text-soft-white' : ''}`}>{name}{sort.key === key && (sort.up ? <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" /> : <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />)}</button>
+            <button type="button" onClick={() => setSort({ key, up: sort.key === key ? !sort.up : key === 'name' })} className={`inline-flex items-center gap-1 !min-h-[32px] hover:text-ink ${sort.key === key ? 'text-ink' : ''}`}>{name}{sort.key === key && (sort.up ? <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" /> : <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />)}</button>
           </th>
         ))}</tr></thead>
         <tbody>{shown.map((d) => (
-          <tr key={`${d.product}${d.variantName || ''}`} className="hover:bg-white/[0.03]">
-            <th scope="row"><button type="button" onClick={() => onPick(d)} className="text-left font-semibold text-soft-white hover:text-gold hover:underline underline-offset-4 !min-h-[24px]">{dishName(d)}</button><span className="block font-normal text-muted">{d.category}</span></th>
+          <tr key={`${d.product}${d.variantName || ''}`} className="hover:bg-tint">
+            <th scope="row"><button type="button" onClick={() => onPick(d)} className="text-left font-semibold text-ink hover:text-rust hover:underline underline-offset-4 !min-h-[24px]">{dishName(d)}</button><span className="block font-normal text-soft">{d.category}</span></th>
             <td>{num(d.qty)}</td><td className="font-semibold">{rs(d.sales)}</td>
-            <td>{d.qty === 0 ? <span className="text-warning">Not sold, was {num(d.qtyBefore)}</span> : d.salesBefore > 0 ? <Delta now={d.sales} before={d.salesBefore} /> : <span className="text-muted">{compared ? 'New' : '–'}</span>}</td>
-            {seesCosts && <><td className={d.portionMargin < 0 ? 'text-error' : ''}>{d.portionMargin === null ? <span className="text-muted">Not known</span> : rs(d.portionMargin)}</td><td>{d.margin === null ? <span className="text-muted">Not known</span> : rs(d.margin)}</td></>}
+            <td>{d.qty === 0 ? <span className="text-warn">Not sold, was {num(d.qtyBefore)}</span> : d.salesBefore > 0 ? <Delta now={d.sales} before={d.salesBefore} /> : <span className="text-soft">{compared ? 'New' : '–'}</span>}</td>
+            {seesCosts && <><td className={d.portionMargin < 0 ? 'text-danger' : ''}>{d.portionMargin === null ? <span className="text-soft">Not known</span> : rs(d.portionMargin)}</td><td>{d.margin === null ? <span className="text-soft">Not known</span> : rs(d.margin)}</td></>}
           </tr>
         ))}</tbody>
       </table></div>
-      {!rows.length && <p className="text-sm text-muted py-8 text-center">No dish has this name.</p>}
+      {!rows.length && <p className="text-sm text-soft py-8 text-center">No dish has this name.</p>}
       {!text && rows.length > 12 && <button type="button" onClick={() => setAll(!all)} className="ins-link mt-2">{all ? 'Show fewer' : `Show all ${plural(rows.length, 'dish', 'dishes')}`}</button>}
     </>
   );
@@ -107,15 +107,15 @@ const MenuInsights = ({ query, params, setParams }) => {
             {seesCosts && (
               <Panel title="Which dishes earn their place" about="Each dot is a dish. Further right sells more, higher up leaves more money after its ingredients. Dishes without a known cost are not shown." note={show && GROUPS[show] ? GROUPS[show].tip : undefined}>
                 {limits ? <DishMap dishes={dishes} limits={limits} group={GROUPS[show] || show === 'losing' ? show : ''} onPick={pick} />
-                  : <div className="py-10 text-center"><p className="text-soft-white font-semibold">Not enough to compare yet</p><p className="mt-1 text-sm text-muted max-w-sm mx-auto">This needs at least 4 dishes with a known cost and 30 portions sold.</p><Link to="/stock?tab=recipes" className="dx-btn-ghost mt-4">Add recipes</Link></div>}
+                  : <div className="py-10 text-center"><p className="text-ink font-semibold">Not enough to compare yet</p><p className="mt-1 text-sm text-soft max-w-sm mx-auto">This needs at least 4 dishes with a known cost and 30 portions sold.</p><Link to="/stock?tab=recipes" className="dx-btn-ghost mt-4">Add recipes</Link></div>}
               </Panel>
             )}
             <div className="space-y-6 min-w-0">
               {seesCosts && (
                 <Panel title="Food cost" about="Of every Rs. 100 in dish sales, how much the ingredients cost.">
-                  <p className="text-3xl font-semibold text-soft-white">{d.foodShare.now === null ? 'Not known' : pct(d.foodShare.now, 1)}</p>
+                  <p className="text-3xl font-semibold text-ink">{d.foodShare.now === null ? 'Not known' : pct(d.foodShare.now, 1)}</p>
                   {d.foodShare.now !== null && <div className="mt-1"><Delta {...d.foodShare} good="down" points vs /></div>}
-                  {d.uncostedShare > 0 && <p className="mt-3 text-sm text-muted">{pct(d.uncostedShare)} of dish sales have no known cost and are left out. <Link to="/stock?tab=recipes" className="text-gold underline underline-offset-4">Add recipes</Link></p>}
+                  {d.uncostedShare > 0 && <p className="mt-3 text-sm text-soft">{pct(d.uncostedShare)} of dish sales have no known cost and are left out. <Link to="/stock?tab=recipes" className="text-rust underline underline-offset-4">Add recipes</Link></p>}
                 </Panel>
               )}
               <Panel title={seesCosts && d.categories.length > 5 ? 'Top categories' : 'By category'}><Bars rows={d.categories.filter((c) => c.sales > 0).slice(0, seesCosts ? 5 : 8).map((c) => ({ key: c.category, label: c.category, value: c.sales, text: rs(c.sales), note: <><span>{num(c.qty)} sold</span><Delta now={c.sales} before={c.before} /></> }))} /></Panel>

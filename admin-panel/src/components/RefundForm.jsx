@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../services/api';
 import { useAuth } from '../hooks/useAuth';
+import { Pairs } from './ui';
 import { errorText } from '../utils/orderText';
 import { accountName, leftOf, money, personName, toPaisa } from '../utils/moneyText';
 
@@ -37,7 +38,7 @@ const RefundForm = ({ row, busy, onRefund }) => {
   }, [row]);
 
   if (error) return <p role="alert" className="dx-alert-error">{error}</p>;
-  if (lines?.length === 0) return <p role="status" className="text-soft-white">A refund of this payment is already on its way.</p>;
+  if (lines?.length === 0) return <p role="status" className="text-ink">A refund of this payment is already on its way.</p>;
   if (!lines) return <div role="status" className="dx-skeleton h-40"><span className="sr-only">Loading payments…</span></div>;
 
   const many = lines.length > 1;
@@ -56,20 +57,23 @@ const RefundForm = ({ row, busy, onRefund }) => {
     });
   };
 
+  const online = lines.every((line) => line.method === 'online');
+  const sum = (key) => toPaisa(lines.reduce((all, line) => all + Number(line.payment[key] || 0), 0));
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <p className="text-sm text-muted">{lines.every((line) => line.method === 'online') ? 'The payment provider sends the money back, usually the next day. It counts as refunded once they did.' : 'This only records the refund. Give the money back yourself first.'}</p>
-      <div className="flex gap-2" role="group" aria-label="How much?">
-        {[[true, `Everything, ${money(lines.reduce((sum, line) => sum + freeOf(line.payment), 0))}`], [false, 'A part']].map(([all, label]) => (
-          <button key={label} type="button" aria-pressed={whole === all} onClick={() => choose(all)} className={`min-h-[44px] flex-1 px-4 rounded-xl text-sm font-bold border ${whole === all ? 'bg-gold text-charcoal border-gold' : 'text-soft-white border-white/10'}`}>{label}</button>
-        ))}
+    <form onSubmit={submit} className="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-[22px] items-start">
+      <div className="space-y-[22px] min-w-0">
+      <p className="text-soft">{online ? 'The payment provider sends the money back, usually the next day. It counts as refunded once they did.' : 'This only records the refund. Give the money back yourself first.'}</p>
+      <section aria-label="How much" className="dx-card p-5 md:p-[22px] space-y-4">
+      <h3 className="dx-h3">How much?</h3>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="How much?">
+        {[[true, `Everything, ${money(lines.reduce((all, line) => all + freeOf(line.payment), 0))}`], [false, 'A part']].map(([all, label]) => <button key={label} type="button" aria-pressed={whole === all} onClick={() => choose(all)} className="dx-chip">{label}</button>)}
       </div>
       {lines.map((line, i) => {
         const id = (name) => `refund-${name}-${i}`;
         const used = !many || Number(line.amount) > 0;
         return (
-          <fieldset key={line.payment._id || i} className={`min-w-0 space-y-4 ${many ? 'rounded-2xl border border-white/10 p-4' : ''}`}>
-            {many && <legend className="px-2 text-sm font-bold text-soft-white">{accountName(line.payment.method)}, {money(freeOf(line.payment))} left</legend>}
+          <fieldset key={line.payment._id || i} className={`min-w-0 space-y-4 ${many ? 'rounded-2xl border border-line p-4' : ''}`}>
+            {many && <legend className="px-2 text-sm font-bold text-ink">{accountName(line.payment.method)}, {money(freeOf(line.payment))} left</legend>}
             <div>
               <label htmlFor={id('amount')} className="dx-label">Amount (Rs.)</label>
               <input id={id('amount')} data-autofocus={i === 0 || undefined} type="number" min={many ? 0 : 0.01} step="0.01" max={freeOf(line.payment)} readOnly={whole} required={!many} value={line.amount} onChange={(e) => set(i, { amount: e.target.value })} className="dx-input" />
@@ -115,7 +119,13 @@ const RefundForm = ({ row, busy, onRefund }) => {
         <label htmlFor="refund-reason" className="dx-label">Reason</label>
         <input id="refund-reason" required minLength={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} className="dx-input" />
       </div>
-      <button type="submit" disabled={busy || total <= 0} className="dx-btn-primary w-full">{busy ? 'Saving…' : lines.every((line) => line.method === 'online') ? 'Ask for the refund' : many ? `Record refund of ${money(total)}` : 'Record refund'}</button>
+      </section>
+      </div>
+      <aside className="dx-card p-5 md:p-[22px] space-y-4 shadow-[0_10px_28px_rgba(107,66,26,0.09)] lg:sticky lg:top-4">
+        <h3 className="dx-h3">Refund</h3>
+        <Pairs rows={[['Paid', money(sum('amount'))], ['Refunded before', money(sum('refundedAmount'))], ['Give back', money(total), true]]} />
+        <button type="submit" disabled={busy || total <= 0} className="dx-btn-primary dx-big">{busy ? 'Saving…' : online ? 'Ask for the refund' : many ? `Record refund of ${money(total)}` : 'Record refund'}</button>
+      </aside>
     </form>
   );
 };

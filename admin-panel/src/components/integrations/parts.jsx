@@ -18,13 +18,13 @@ export const StateBadge = ({ state }) => {
 /** How a connection is doing, in one line. */
 export const Health = ({ connection }) => {
   const { enabled, health } = connection;
-  const [Icon, tone, text] = health?.state === 'problem' ? [AlertTriangle, 'text-error', 'There is a problem']
-    : health?.state === 'ok' ? [CheckCircle2, 'text-success', enabled ? 'Working' : 'Tested, switched off']
-      : enabled ? [CircleDashed, 'text-info', 'On, nothing sent yet'] : [Circle, 'text-muted', 'Not tested'];
+  const [Icon, tone, text] = health?.state === 'problem' ? [AlertTriangle, 'text-danger', 'There is a problem']
+    : health?.state === 'ok' ? [CheckCircle2, 'text-ok', enabled ? 'Working' : 'Tested, switched off']
+      : enabled ? [CircleDashed, 'text-info', 'On, nothing sent yet'] : [Circle, 'text-soft', 'Not tested'];
   return (
     <div>
       <p className={`flex items-center gap-2 font-semibold ${tone}`}><Icon className="w-4 h-4 shrink-0" aria-hidden="true" />{text}</p>
-      {health?.message && <p className="text-sm text-muted mt-1 break-words">{health.message} {health.at && <span className="whitespace-nowrap">({when(health.at)})</span>}</p>}
+      {health?.message && <p className="text-sm text-soft mt-1 break-words">{health.message} {health.at && <span className="whitespace-nowrap">({when(health.at)})</span>}</p>}
     </div>
   );
 };
@@ -38,6 +38,6 @@ export const Listed = ({ data, error, load, rows, empty, children }) => {
 
 export const Filter = ({ label, value, onChange, options }) => (
   <div role="group" aria-label={label} className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1">
-    {options.map(([key, name]) => <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)} className={`ins-chip ${value === key ? '!border-gold !text-gold bg-gold/10' : ''}`}>{name}</button>)}
+    {options.map(([key, name]) => <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)} className={`ins-chip ${value === key ? '!border-brand !text-rust bg-peach' : ''}`}>{name}</button>)}
   </div>
 );

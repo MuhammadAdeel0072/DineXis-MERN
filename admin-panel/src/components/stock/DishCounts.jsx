@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import { AlertCircle, Search } from 'lucide-react';
 import api from '../../services/api';
 import Dialog from '../Dialog';
 import Pager from '../Pager';
+import { Chips, Rows } from '../ui';
+import { LoadError, Loading, SearchBox, StockHead } from './parts';
 import { errorText } from '../../utils/orderText';
 
 const TYPES = {
@@ -31,17 +32,17 @@ const Movements = ({ dish }) => {
   if (!data.movements.length) return <p className="dx-empty">Nothing recorded yet.</p>;
   return (
     <>
-      <ul className="divide-y divide-white/5">
+      <ul className="divide-y divide-line">
         {data.movements.map((m) => (
           <li key={m._id} className="py-3 flex justify-between gap-4 text-sm">
             <div className="min-w-0">
-              <p className="text-soft-white font-semibold break-words">{dish ? '' : `${m.productName}: `}{TYPES[m.type]}{m.order?.orderNumber ? ` #${m.order.orderNumber}` : ''}{m.type === 'waste' ? ` (${m.quantity})` : ''}</p>
-              {m.reason && <p className="text-muted break-words">{m.reason}</p>}
-              <p className="text-xs text-muted">{new Date(m.createdAt).toLocaleString()}{m.by ? ` · ${m.by.firstName} ${m.by.lastName || ''}` : ''}</p>
+              <p className="text-ink font-semibold break-words">{dish ? '' : `${m.productName}: `}{TYPES[m.type]}{m.order?.orderNumber ? ` #${m.order.orderNumber}` : ''}{m.type === 'waste' ? ` (${m.quantity})` : ''}</p>
+              {m.reason && <p className="text-soft break-words">{m.reason}</p>}
+              <p className="text-[13px] text-soft">{new Date(m.createdAt).toLocaleString()}{m.by ? ` · ${m.by.firstName} ${m.by.lastName || ''}` : ''}</p>
             </div>
             <div className="text-right shrink-0">
-              <p className={`font-bold ${m.change < 0 ? 'text-error' : m.change > 0 ? 'text-success' : 'text-muted'}`}>{m.change > 0 ? '+' : ''}{m.change}</p>
-              <p className="text-xs text-muted">{m.balanceAfter} left</p>
+              <p className={`font-bold ${m.change < 0 ? 'text-danger' : m.change > 0 ? 'text-ok' : 'text-soft'}`}>{m.change > 0 ? '+' : ''}{m.change}</p>
+              <p className="text-[13px] text-soft">{m.balanceAfter} left</p>
             </div>
           </li>
         ))}
@@ -110,70 +111,28 @@ const DishCounts = () => {
     && `${d.name} ${d.category}`.toLowerCase().includes(search.trim().toLowerCase()));
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <p className="text-muted text-sm max-w-prose">Orders take from the count of a dish and stop when it reaches zero. Dishes that are not counted can always be ordered.</p>
-        <button type="button" onClick={() => setOpen({ kind: 'history' })} className="dx-btn-ghost">All changes</button>
-      </header>
-
-      {error && (
-        <div className="dx-alert-error" role="alert">
-          <AlertCircle className="w-5 h-5 shrink-0 text-error" aria-hidden="true" />
-          <p className="flex-1">{error}</p>
-          <button type="button" onClick={load} className="dx-btn-ghost shrink-0">Retry</button>
-        </div>
-      )}
-
-      <div className="flex flex-wrap gap-4 items-center">
-        <div className="relative flex-1 min-w-[14rem]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" aria-hidden="true" />
-          <input type="search" aria-label="Search dishes" placeholder="Search dishes" value={search} onChange={(e) => setSearch(e.target.value)} className="dx-input !pl-10" />
-        </div>
-        <label className="flex items-center gap-3 min-h-[44px] text-sm text-soft-white">
-          <input type="checkbox" checked={onlyCounted} onChange={(e) => setOnlyCounted(e.target.checked)} className="w-5 h-5 accent-[#d4af37]" /> Only counted dishes
-        </label>
-      </div>
-
-      {!dishes ? (!error && <div role="status" className="dx-skeleton h-72"><span className="sr-only">Loading stock…</span></div>) : (
-        <div className="glass rounded-3xl border border-white/5 overflow-hidden">
-          <div className="dx-table-wrap">
-            <table className="w-full text-left">
-              <caption className="sr-only">Dishes and how many are left</caption>
-              <thead>
-                <tr className="bg-white/5 border-b border-white/10 text-gold text-sm">
-                  <th scope="col" className="py-4 px-4 sm:px-6">Dish</th>
-                  <th scope="col" className="py-4 px-4 sm:px-6">Left</th>
-                  <th scope="col" className="py-4 px-4 sm:px-6 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {shown.length === 0 && <tr><td colSpan="3" className="dx-empty">No dishes match.</td></tr>}
-                {shown.map((dish) => (
-                  <tr key={dish._id}>
-                    <td className="px-4 sm:px-6 py-4">
-                      <p className="font-bold text-soft-white break-words">{dish.name}</p>
-                      <p className="text-sm text-muted">{dish.category}{dish.isAvailable === false ? ' · marked sold out' : ''}</p>
-                    </td>
-                    <td className="px-4 sm:px-6 py-4">
-                      {!dish.trackStock ? <span className="text-muted text-sm">Not counted</span> : (
-                        <span className="flex items-center gap-3 text-soft-white font-bold text-lg">{dish.countInStock}
-                          {dish.countInStock <= 0 ? <span className="dx-badge dx-badge-error">None left</span> : dish.isLow && <span className="dx-badge dx-badge-warning">Low</span>}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 sm:px-6 py-4">
-                      <div className="flex flex-wrap justify-end gap-2">
-                        {dish.trackStock && <button type="button" onClick={() => openAdjust(dish)} className="dx-btn-ghost text-xs">Change</button>}
-                        {dish.trackStock && <button type="button" onClick={() => setOpen({ kind: 'history', dish })} className="dx-btn-ghost text-xs">History</button>}
-                        <button type="button" onClick={() => openTracking(dish)} className="dx-btn-ghost text-xs">{dish.trackStock ? 'Counting' : 'Count this dish'}</button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+    <>
+      <StockHead tab="dishes" title="Dish counts" note="For dishes you buy or prepare in batches. Orders take from the count and stop at zero; dishes that are not counted can always be ordered."
+        actions={<button type="button" onClick={() => setOpen({ kind: 'history' })} className="dx-btn-ghost">All changes</button>} />
+      <LoadError error={error} load={load} />
+      {!dishes ? !error && <Loading /> : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3"><Chips label="Which dishes" options={[[false, 'All dishes'], [true, 'Only counted dishes']]} value={onlyCounted} onChange={setOnlyCounted} /><SearchBox label="Search dishes" value={search} onChange={setSearch} /></div>
+          <Rows label="Dishes and how many are left" cols="minmax(9rem,1.4fr) minmax(6rem,1fr) 9rem 5rem 15.5rem" head={['Dish', 'Category', 'Left', 'Warn at>', '']} empty="No dishes match."
+            items={shown.map((dish) => ({
+              key: dish._id, label: dish.name,
+              cells: [
+                <span key="n"><strong>{dish.name}</strong>{dish.isAvailable === false && <span className="dx-badge dx-badge-error ml-2">Marked sold out</span>}</span>, <span key="c" className="text-soft">{dish.category}</span>,
+                !dish.trackStock ? <span key="l" className="text-soft">Not counted</span> : <span key="l" className="inline-flex items-center gap-2.5 font-bold">{dish.countInStock}{dish.countInStock <= 0 ? <span className="dx-badge dx-badge-error">None left</span> : dish.isLow && <span className="dx-badge dx-badge-warning">Low</span>}</span>,
+                dish.trackStock && dish.lowStockThreshold,
+                <span key="b" className="flex flex-wrap items-center tabled:justify-end gap-x-3 gap-y-1">
+                  {dish.trackStock && <button type="button" onClick={() => setOpen({ kind: 'history', dish })} className="dx-link">History</button>}
+                  {dish.trackStock && <button type="button" onClick={() => openTracking(dish)} className="dx-link">Counting</button>}
+                  {dish.trackStock ? <button type="button" onClick={() => openAdjust(dish)} className="dx-btn-ghost dx-small">Change</button> : <button type="button" onClick={() => openTracking(dish)} className="dx-btn-ghost dx-small">Count this dish</button>}
+                </span>,
+              ],
+            }))} />
+        </>
       )}
 
       {open?.kind === 'history' && (
@@ -202,7 +161,7 @@ const DishCounts = () => {
       {open?.kind === 'adjust' && (
         <Dialog title={`Change ${open.dish.name}`} onClose={() => setOpen(null)}>
           <form onSubmit={saveAdjust} className="space-y-4">
-            <p className="text-sm text-muted">There are {open.dish.countInStock} now.</p>
+            <p className="text-sm text-soft">There are {open.dish.countInStock} now.</p>
             <div>
               <label htmlFor="stock-type" className="dx-label">What happened?</label>
               <select id="stock-type" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="dx-input">
@@ -221,7 +180,7 @@ const DishCounts = () => {
           </form>
         </Dialog>
       )}
-    </div>
+    </>
   );
 };
 
