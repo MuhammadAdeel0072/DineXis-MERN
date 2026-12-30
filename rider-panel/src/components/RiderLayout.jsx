@@ -1,180 +1,52 @@
-import { useState, useEffect } from 'react';
-import { Outlet, NavLink } from 'react-router-dom';
-import {
-    LayoutDashboard,
-    Truck,
-    Banknote,
-    CalendarRange,
-    User as UserIcon,
-    LogOut,
-    Menu as MenuIcon,
-    X
-} from 'lucide-react';
-import { useAuth } from '../hooks/useAuth';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Banknote, Bike, Calendar, House, RotateCcw, User } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { BrandLogo } from './BrandingUtils';
-import { typographyClasses } from '../utils/typographyClasses';
-import ThemeToggle from './ThemeToggle';
+import Logo from './Logo';
+import { LoadError, Loading, Notice } from './ui';
+import { useRider } from '../hooks/useRider';
+import { clock } from '../utils/dates';
+
+const TABS = [['/', 'Home', House], ['/orders', 'Deliveries', Bike], ['/cash', 'Cash', Banknote], ['/my-work', 'My work', Calendar], ['/profile', 'Profile', User]];
 
 const RiderLayout = () => {
-    const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-    const { user, logout } = useAuth();
-    const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const { error, loadedAt, refreshData } = useRider();
+  const { pathname } = useLocation();
+  // One delivery and the map have their own buttons at the bottom.
+  const busy = pathname.startsWith('/orders/') || pathname === '/route';
+  const needsOrders = busy || ['/', '/orders'].includes(pathname);
+  const again = <button type="button" onClick={refreshData} className="dx-btn-ghost dx-small"><RotateCcw className="w-4 h-4" aria-hidden="true" />{t('Try again')}</button>;
+  const title = error?.offline ? t('No connection') : t('Your deliveries could not be loaded');
 
-    const toggleLanguage = () => {
-        const newLang = i18n.language === 'en' ? 'ur' : 'en';
-        i18n.changeLanguage(newLang);
-        document.documentElement.dir = newLang === 'ur' ? 'rtl' : 'ltr';
-    };
-
-    useEffect(() => {
-        document.documentElement.dir = i18n.language === 'ur' ? 'rtl' : 'ltr';
-    }, [i18n.language]);
-
-    useEffect(() => {
-        if (!isSidebarOpen) return;
-        const onKey = (e) => { if (e.key === 'Escape') setIsSidebarOpen(false); };
-        document.addEventListener('keydown', onKey);
-        const prevOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
-        return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prevOverflow; };
-    }, [isSidebarOpen]);
-
-    const navItems = [
-        { path: '/', label: t('dashboard'), icon: LayoutDashboard },
-        { path: '/orders', label: t('deliveries'), icon: Truck },
-        { path: '/cash', label: t('cash'), icon: Banknote },
-        { path: '/my-work', label: t('my_work'), icon: CalendarRange },
-        { path: '/profile', label: 'Profile', icon: UserIcon }, // Translation for Profile missing in i18n.js, I'll add it or use default
-    ];
-
-    return (
-        <div className="flex min-h-dvh bg-charcoal text-soft-white font-sans selection:bg-gold selection:text-charcoal relative">
-            <a href="#main" className="dx-skip-link">Skip to main content</a>
-
-
-            {/* Sidebar Overlay */}
-            {isSidebarOpen && (
-                <div
-                    aria-hidden="true"
-                    className="lg:hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 transition-opacity"
-                    onClick={() => setIsSidebarOpen(false)}
-                />
-            )}
-
-            {/* Premium Sidebar Navigation */}
-            <aside id="rider-sidebar" aria-label="Rider" className={`
-                fixed top-0 left-0 h-dvh w-[min(18rem,calc(100vw-3rem))] glass border-r border-white/5 z-50 transition-transform duration-500 ease-in-out lg:translate-x-0
-                ${isSidebarOpen ? 'translate-x-0 visible' : '-translate-x-full invisible lg:visible'}
-            `}>
-                <div className="flex flex-col h-full p-5 sm:p-8 pb-[calc(1.25rem+env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain">
-                    <div className="mb-8 sm:mb-12 flex items-start justify-between gap-3 shrink-0">
-                        <div>
-                        <BrandLogo size="md" />
-                        <span className={`${typographyClasses.labelSmall} block mt-2 font-black tracking-[0.2em]`}>RIDER TERMINAL</span>
-                        </div>
-                        <button type="button" onClick={() => setIsSidebarOpen(false)} aria-label="Close rider navigation" className="lg:hidden min-h-[48px] min-w-[48px] flex items-center justify-center text-muted hover:text-white">
-                            <X className="w-6 h-6" aria-hidden="true" />
-                        </button>
-                    </div>
-
-                    <nav aria-label="Rider sections" className="flex-1 min-h-0 space-y-3 sm:space-y-4">
-                        {navItems.map((item) => (
-                            <NavLink
-                                key={item.path}
-                                to={item.path}
-                                onClick={() => setIsSidebarOpen(false)}
-                                className={({ isActive }) =>
-                                    `flex items-center min-h-[52px] space-x-4 px-5 py-4 rounded-xl transition-all duration-300 group ${isActive
-                                        ? 'bg-gold/10 text-gold border border-gold/20 shadow-[0_0_20px_rgba(212,175,55,0.1)]'
-                                        : 'text-soft-white/60 hover:bg-white/5 hover:text-soft-white border border-transparent'
-                                    }`
-                                }
-                            >
-                                <item.icon className="w-5 h-5 transition-transform duration-300 group-hover:scale-110" />
-                                <span className="text-sm font-bold tracking-wide uppercase tracking-[0.05em]">{item.label}</span>
-                            </NavLink>
-                        ))}
-                    </nav>
-
-
-
-                    {/* Standardized Logout - Matching Admin/Chef */}
-                    <button
-                        type="button"
-                        onClick={logout}
-                        className="flex items-center min-h-[52px] space-x-4 w-full px-5 py-4 text-crimson hover:bg-crimson/5 rounded-xl transition-all duration-300 group border border-transparent hover:border-crimson/20"
-                    >
-                        <LogOut className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-                        <span className="font-bold tracking-wider text-sm uppercase">LOGOUT</span>
-                    </button>
-                </div>
-            </aside>
-
-            {/* Main Content Area */}
-            <main id="main" tabIndex={-1} className="flex-1 min-w-0 lg:ml-72 flex flex-col min-h-dvh">
-                {/* Standardized Header */}
-                <header className="flex items-center justify-between gap-2 sm:gap-3 px-3 sm:px-8 py-2.5 sm:py-4 pt-[calc(0.625rem+env(safe-area-inset-top))] sm:pt-[calc(1rem+env(safe-area-inset-top))] sticky top-0 bg-charcoal/90 backdrop-blur-xl border-b border-white/5 z-40">
-                    <button
-                        type="button"
-                        onClick={() => setIsSidebarOpen(true)}
-                        aria-expanded={isSidebarOpen}
-                        aria-controls="rider-sidebar"
-                        aria-label="Open rider navigation"
-                        className="lg:hidden min-h-[52px] min-w-[52px] shrink-0 flex items-center justify-center text-gold"
-                    >
-                        <MenuIcon className="w-6 h-6" aria-hidden="true" />
-                    </button>
-                    <ThemeToggle />
-                    {/* toggleLanguage existed but was never rendered */}
-                    <button
-                        type="button"
-                        onClick={toggleLanguage}
-                        aria-label={i18n.language === 'en' ? 'Switch language to Urdu' : 'Switch language to English'}
-                        className="dx-btn dx-btn-ghost !min-h-[52px] shrink-0 px-4 text-base"
-                    >
-                        {i18n.language === 'en' ? 'اردو' : 'EN'}
-                    </button>
-
-                    <div className="flex items-center gap-3 sm:gap-6 ml-auto min-w-0">
-                        {/* Profile Summary */}
-                        <div className="flex items-center gap-2.5 sm:gap-4 pl-3 sm:pl-6 border-l border-white/5 min-w-0">
-                            <div className="text-right min-w-0">
-                                <p className="text-xs font-bold text-white leading-none truncate max-w-[6rem] sm:max-w-[10rem]">{user?.firstName}</p>
-                            </div>
-                            {user?.avatar
-                                ? <img src={user.avatar} className="w-10 h-10 shrink-0 rounded-md border border-white/10 object-cover" alt="" />
-                                : <div className="w-10 h-10 shrink-0 rounded-md border border-white/10 bg-white/5 flex items-center justify-center"><UserIcon className="w-5 h-5 text-gold/40" /></div>
-                            }
-                        </div>
-                    </div>
-                </header>
-
-                {/* Main Content Area */}
-                <div className="flex-1 min-w-0 p-4 sm:p-8 md:p-12 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-12 relative bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.03),transparent)]">
-                    <Outlet />
-                </div>
-
-                {/* Mobile bottom navigation: one-thumb access while riding stops */}
-                <nav aria-label="Rider quick navigation" className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-charcoal/95 backdrop-blur-xl border-t border-white/10 pb-[env(safe-area-inset-bottom)]">
-                    <ul className="grid grid-cols-5">
-                        {navItems.map((item) => (
-                            <li key={item.path} className="min-w-0">
-                                <NavLink
-                                    to={item.path}
-                                    end={item.path === '/'}
-                                    className={({ isActive }) => `flex flex-col items-center justify-center gap-0.5 min-h-[60px] px-1 py-1.5 text-[11px] font-bold ${isActive ? 'text-gold' : 'text-muted'}`}
-                                >
-                                    <item.icon className="w-6 h-6 shrink-0" aria-hidden="true" />
-                                    <span className="truncate max-w-full">{item.label}</span>
-                                </NavLink>
-                            </li>
-                        ))}
-                    </ul>
-                </nav>
-            </main>
-        </div>
-    );
+  return (
+    <div className="flex flex-col min-h-dvh">
+      <a href="#main" className="fixed start-4 -top-24 focus:top-3 z-[90] px-5 py-3 rounded-full bg-ink text-page font-semibold">{t('Skip to main content')}</a>
+      <header className="hidden lg:flex sticky top-0 z-40 items-center gap-8 min-h-[76px] px-8 bg-bar border-b border-line">
+        <Logo />
+        <nav aria-label={t('Rider pages')} className="flex gap-1">
+          {TABS.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `inline-flex items-center min-h-12 px-5 rounded-full font-semibold transition duration-200 ${isActive ? 'bg-ink text-page' : 'hover:bg-tint'}`}>{t(label)}</NavLink>)}
+        </nav>
+      </header>
+      <main id="main" tabIndex={-1} className={`flex-1 flex flex-col gap-4 w-full max-w-[640px] mx-auto min-w-0 px-4 pt-[max(1.25rem,env(safe-area-inset-top))] lg:pt-8 lg:pb-8 ${busy ? '' : 'pb-[calc(6.25rem+env(safe-area-inset-bottom))]'}`}>
+        {needsOrders && error && loadedAt && <Notice kind="error" title={title} action={again}>{t('Showing the last details from {{time}}. We keep trying.', { time: clock(loadedAt) })}</Notice>}
+        {!needsOrders || loadedAt ? <Outlet /> : (
+          <>
+            <h1 className="dx-title">{pathname === '/' ? t('Home') : t('Deliveries')}</h1>
+            {error ? <LoadError title={title} message={error.message || t('Check your connection and try again.')} onRetry={refreshData} /> : <Loading label={t('Loading your deliveries')} className="space-y-4" height="h-40" />}
+          </>
+        )}
+      </main>
+      {!busy && (
+        <nav aria-label={t('Rider pages')} className="lg:hidden fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 bg-bar border-t border-line pb-[env(safe-area-inset-bottom)]">
+          {TABS.map(([to, label, Icon]) => (
+            <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `flex flex-col items-center justify-center gap-1 min-h-[68px] px-0.5 text-xs font-semibold text-center ${isActive ? 'text-ink' : 'text-soft'}`}>
+              {({ isActive }) => <><span className={`inline-flex items-center justify-center w-12 h-7 rounded-full transition duration-200 ${isActive ? 'bg-brand text-on-brand' : ''}`}><Icon className="w-5 h-5" aria-hidden="true" /></span>{t(label)}</>}
+            </NavLink>
+          ))}
+        </nav>
+      )}
+    </div>
+  );
 };
 
 export default RiderLayout;

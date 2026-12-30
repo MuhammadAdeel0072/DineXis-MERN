@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { Plus } from 'lucide-react';
 import api from '../services/api';
 import Dialog from '../components/Dialog';
 import PageTitle from '../components/PageTitle';
+import { Card, Progress } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 import { useLoad } from '../hooks/useLoad';
 import { useSave } from '../hooks/useSave';
@@ -20,7 +22,7 @@ const ListForm = ({ list, busy, onSave, onRemove }) => {
         {form.items.map((item, i) => (
           <div key={item._id || i} className="flex gap-2">
             <input aria-label={`Task ${i + 1}`} maxLength={200} value={item.text} onChange={(e) => setItem(i, e.target.value)} className="dx-input" />
-            {form.items.length > 1 && <button type="button" onClick={() => setForm({ ...form, items: form.items.filter((_, n) => n !== i) })} aria-label={`Remove task ${i + 1}`} className="dx-btn-ghost text-xs shrink-0">Remove</button>}
+            {form.items.length > 1 && <button type="button" onClick={() => setForm({ ...form, items: form.items.filter((_, n) => n !== i) })} aria-label={`Remove task ${i + 1}`} className="dx-btn-ghost dx-small shrink-0">Remove</button>}
           </div>
         ))}
         <button type="button" onClick={() => setForm({ ...form, items: [...form.items, { text: '' }] })} className="dx-btn-ghost">Add a task</button>
@@ -42,28 +44,28 @@ const Checklists = () => {
   const saved = () => { setOpen(null); load(); };
   const isToday = data && data.day === data.today;
   return (
-    <div className="space-y-6">
-      <PageTitle title="Checklists" actions={<>
-        {data && <div><label htmlFor="list-day" className="dx-label">Day</label><input id="list-day" type="date" max={data.today} value={data.day} onChange={(e) => setDay(e.target.value)} className="dx-input !w-auto" /></div>}
-        {owner && <button type="button" onClick={() => setOpen({})} className="dx-btn-primary self-end">Add checklist</button>}
-      </>}>Everyone at the branch sees the same lists and ticks off what is done.</PageTitle>
+    <div className="space-y-[22px]">
+      <PageTitle title="Checklists" actions={owner && <button type="button" onClick={() => setOpen({})} className="dx-btn-primary"><Plus className="w-4 h-4" aria-hidden="true" />Add checklist</button>}>Everyone at the branch sees the same lists and ticks off what is done.</PageTitle>
+      {data && <div><label htmlFor="list-day" className="dx-label">Day</label><input id="list-day" type="date" max={data.today} value={data.day} onChange={(e) => setDay(e.target.value)} className="dx-input !w-auto" /></div>}
       <LoadError error={error} load={load} />
-      {!data ? !error && <Loading /> : data.checklists.length === 0 ? <p className="dx-empty">{owner ? 'No checklists yet. Add one for opening or closing.' : 'The owner has not added any checklists yet.'}</p> : (
-        <div className="grid lg:grid-cols-2 gap-6 items-start">
-          {data.checklists.map((list) => (
-            <section key={list._id} aria-label={list.name} className="glass rounded-3xl border border-white/5 p-4 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
-                <div className="min-w-0"><h2 className="font-bold text-soft-white break-words">{list.name}</h2><p className="text-sm text-muted">{WHEN[list.when]}, {list.items.filter((i) => i.done).length} of {list.items.length} done</p></div>
-                {owner && <button type="button" onClick={() => setOpen(list)} aria-label={`Change ${list.name}`} className="dx-btn-ghost text-xs">Change</button>}
-              </div>
-              <ul>{list.items.map((item) => (
-                <li key={item._id}><label className="flex items-start gap-3 min-h-[44px] py-2 text-soft-white">
-                  <input type="checkbox" disabled={busy || !isToday} checked={Boolean(item.done)} onChange={() => save(() => api.post(`/checklists/${list._id}/items/${item._id}/tick`, { done: !item.done }), '', load)} className="w-5 h-5 mt-0.5 shrink-0 accent-[#d4af37]" />
-                  <span className="min-w-0 break-words">{item.text}{item.done && <span className="block text-xs text-muted">{item.done.by}, {new Date(item.done.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}</span>
-                </label></li>
-              ))}</ul>
-            </section>
-          ))}
+      {!data ? !error && <Loading /> : data.checklists.length === 0 ? <p className="dx-card dx-empty">{owner ? 'No checklists yet. Add one for opening or closing.' : 'The owner has not added any checklists yet.'}</p> : (
+        <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
+          {data.checklists.map((list) => {
+            const done = list.items.filter((i) => i.done).length;
+            return (
+              <Card key={list._id} title={list.name}>
+                <p className="text-sm text-soft -mt-2">{WHEN[list.when]} · {done} of {list.items.length} done</p>
+                <Progress share={done / list.items.length} tone="bg-ok" className="my-3" />
+                <ul>{list.items.map((item) => (
+                  <li key={item._id}><label className="flex items-start gap-3 min-h-11 py-2 text-[15px]">
+                    <input type="checkbox" disabled={busy || !isToday} checked={Boolean(item.done)} onChange={() => save(() => api.post(`/checklists/${list._id}/items/${item._id}/tick`, { done: !item.done }), '', load)} className="w-6 h-6 shrink-0" />
+                    <span className="min-w-0 dx-break">{item.text}{item.done && <span className="block text-[13px] text-soft">{item.done.by}, {new Date(item.done.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}</span>
+                  </label></li>
+                ))}</ul>
+                {owner && <button type="button" onClick={() => setOpen(list)} aria-label={`Change ${list.name}`} className="dx-link mt-1">Change</button>}
+              </Card>
+            );
+          })}
         </div>
       )}
       {open && <Dialog title={open._id ? `Change ${open.name}` : 'Add a checklist'} onClose={() => setOpen(null)}><ListForm list={open._id ? open : null} busy={busy} onSave={(body) => save(() => (open._id ? api.put(`/checklists/${open._id}`, body) : api.post('/checklists', body)), 'Checklist saved', saved)} onRemove={() => save(() => api.delete(`/checklists/${open._id}`), 'Checklist removed', saved)} /></Dialog>}

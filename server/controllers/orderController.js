@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const NodeCache = require('node-cache');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const Cart = require('../models/Cart');
@@ -10,8 +11,11 @@ const { priceOrderItems, computeOrderTotals } = require('../services/pricingServ
 const { getSettings } = require('../services/settingsService');
 const { checkDelivery } = require('../services/zoneService');
 const { branchForOrder } = require('../services/branchService');
-const { readPaymentMethod, isCash, paymentKind } = require('../services/paymentRules');
+const { readPaymentMethod, isCash, paymentKind, awaitsOnline, ONLINE } = require('../services/paymentRules');
 const { priceOptions } = require('../services/menuRules');
+const { readReward, spendOn } = require('../services/LoyaltyService');
+const online = require('../services/onlinePaymentService');
+const { fiscalOf } = require('../services/fiscalService');
 const { assertMethodAvailable } = require('../services/paymentConfigService');
 const { drawerFor } = require('../services/shiftService');
 const { openTransfer, verifyTransfer, recordCash } = require('../services/paymentRecordService');
@@ -20,6 +24,7 @@ const {
 } = require('../services/orderService');
 const { normalizeStatus, nextStatuses, canReassign, isDelivery, RIDER_STATUSES } = require('../services/orderRules');
 const { httpError } = require('../services/httpError');
+const { currentBranch } = require('../services/branchScope');
 const { addressForRider } = require('../services/riderService');
 const asyncHandler = require('express-async-handler');
 const { isOnDutyAs, mayDo } = require('../middleware/authMiddleware');
@@ -62,7 +67,7 @@ const readAddress = (address, user, delivery, area) => {
 
 // What a basket costs, from our own menu, taxes and delivery zones. `problem`
 // is why it cannot be ordered like this yet.
-const priceBasket = async ({ orderItems, orderType: type, paymentMethod: method, area, branchId }) => {
+const priceBasket = async ({ orderItems, orderType: type, paymentMethod: method, area, branchId, rewardId }, user) => {
   validateItems(orderItems);
   const settings = await getSettings();
   const orderType = readOrderType(type, settings);
@@ -72,18 +77,19 @@ const priceBasket = async ({ orderItems, orderType: type, paymentMethod: method,
   const place = delivery ? await checkDelivery(area, itemsPrice, settings) : { settings };
   const { branch, problem } = await branchForOrder({ delivery, zone: place.zone, branchId });
   Object.assign(place, { branch, problem: place.problem || problem });
-  const totals = computeOrderTotals(itemsPrice, place.settings || settings, delivery, paymentKind({ paymentMethod }));
-  return { items, totals, place, orderType, delivery, paymentMethod };
+  const reward = await readReward(user, rewardId, itemsPrice);
+  const totals = computeOrderTotals(itemsPrice, place.settings || settings, delivery, paymentKind({ paymentMethod }), reward?.value);
+  return { items, totals, reward, place, orderType, delivery, paymentMethod };
 };
 
 // @desc    What this basket costs now. The order is charged the same way.
 // @route   POST /api/orders/quote {orderItems, orderType, area, branchId, paymentMethod}
 // @access  Private
 const quoteOrder = asyncHandler(async (req, res) => {
-  const { items, totals, place } = await priceBasket(req.body);
+  const { items, totals, place, reward } = await priceBasket(req.body, req.user);
   const known = Boolean(place.settings); // without an area there is no delivery fee yet
   res.json({
-    items, itemsPrice: totals.itemsPrice, taxPrice: totals.taxPrice,
+    items, itemsPrice: totals.itemsPrice, taxPrice: totals.taxPrice, ...(reward && { discount: reward.value, reward }),
     shippingPrice: known ? totals.shippingPrice : null, totalPrice: known ? totals.totalPrice : null, problem: place.problem,
   });
 });
@@ -101,8 +107,8 @@ const addOrderItems = asyncHandler(async (req, res) => {
   // (see pricingService). Client-sent item prices, totals and isPaid are
   // ignored: a stale or tampered cart is charged the current menu price shown
   // in the response. paymentReference is kept so a transfer can be verified.
-  const { items, totals, place, orderType, delivery, paymentMethod } = await priceBasket({ ...req.body, orderItems, area: shippingAddress?.area });
-  await assertMethodAvailable(paymentMethod);
+  const { items, totals, reward, place, orderType, delivery, paymentMethod } = await priceBasket({ ...req.body, orderItems, area: shippingAddress?.area }, req.user);
+  await assertMethodAvailable(paymentMethod, { online: true });
   if (place.problem) throw httpError(400, place.problem);
   // Nobody pays more, or less, than the total they agreed to.
   if (expectedTotal !== undefined && expectedTotal !== null) {
@@ -121,12 +127,17 @@ const addOrderItems = asyncHandler(async (req, res) => {
     paymentMethod,
     paymentStatus: 'unpaid',
     ...totals,
+    ...(reward && { reward: { name: reward.name, points: reward.points } }),
     isPaid: false,
     status: 'PENDING',
   }, {
     actor: req.user,
     requestId,
-    within: (draft) => (paymentMethod === 'cod' ? undefined : openTransfer(draft, cleanText(paymentReference, 200))),
+    within: async (draft) => {
+      await spendOn(draft);
+      if (paymentMethod === ONLINE) await online.begin(draft);
+      else if (paymentMethod !== 'cod') await openTransfer(draft, cleanText(paymentReference, 200));
+    },
   });
 
   res.status(created ? 201 : 200).json(forCustomer(order));
@@ -134,13 +145,19 @@ const addOrderItems = asyncHandler(async (req, res) => {
 
   calculateETA(order._id).catch((err) => console.error('ETA Calculation Failure:', err));
   try {
-    announceNewOrder(order);
+    if (!awaitsOnline(order)) announceNewOrder(order); // otherwise when it is paid
     await Cart.findOneAndDelete({ user: req.user._id });
   } catch (error) {
     console.warn('After-order step failed (non-critical):', error.message);
   }
   return undefined;
 });
+
+/** What the tax office answered about this bill, with its code to scan. */
+const fiscalFor = async (orderId) => {
+  const fiscal = await fiscalOf(orderId);
+  return fiscal && { ...fiscal, qr: fiscal.url ? await require('qrcode').toBuffer(fiscal.url, { margin: 1, width: 300, errorCorrectionLevel: 'M' }) : null };
+};
 
 // @desc    Get order receipt PDF
 // @route   GET /api/orders/:id/receipt
@@ -153,7 +170,7 @@ const getOrderReceipt = asyncHandler(async (req, res) => {
     const payments = await Payment.find({ order: order._id, live: true, paidAt: { $exists: true } }).sort({ part: 1 }).select('method amount tendered change').lean();
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename=receipt-${order.orderNumber}.pdf`);
-    generateReceipt(order, res, payments, await getSettings(), { size: req.query.size });
+    generateReceipt(order, res, payments, await getSettings(), { size: req.query.size, fiscal: await fiscalFor(order._id) });
   } else {
     res.status(404);
     throw new Error('Order not found');
@@ -186,6 +203,8 @@ const getOrderById = asyncHandler(async (req, res) => {
       itemsPrice: order.itemsPrice,
       taxPrice: order.taxPrice,
       shippingPrice: order.shippingPrice,
+      discount: order.discount,
+      rewardName: order.reward?.name,
       deliveryZoneName: order.deliveryZoneName,
       estimatedFrom: order.estimatedFrom,
       orderId: order._id,
@@ -303,7 +322,9 @@ const cancelOrder = asyncHandler(async (req, res) => {
 
 const FINISHED = ['DELIVERED', 'CANCELLED'];
 
-// @desc    My orders, newest first: all, or in pages when ?page or ?limit is
+const MINE_AT_ONCE = 100; // a regular guest has hundreds
+
+// @desc    My orders, newest first: the last 100, or in pages when ?page or ?limit is
 //          sent. ?state=active or finished chooses some of them.
 // @route   GET /api/orders/myorders
 // @access  Private
@@ -313,7 +334,7 @@ const getMyOrders = asyncHandler(async (req, res) => {
   if (state === 'active') filter.status = { $nin: FINISHED };
   if (state === 'finished') filter.status = { $in: FINISHED };
   const list = Order.find(filter).sort({ createdAt: -1, _id: -1 });
-  if (pageNumber === undefined && most === undefined) return res.json({ orders: (await list.lean()).map(forCustomer) });
+  if (pageNumber === undefined && most === undefined) return res.json({ orders: (await list.limit(MINE_AT_ONCE).lean()).map(forCustomer) });
   const page = Math.max(1, parseInt(pageNumber, 10) || 1);
   const limit = Math.min(200, Math.max(1, parseInt(most, 10) || 10));
   const [orders, total] = await Promise.all([list.skip((page - 1) * limit).limit(limit).lean(), Order.countDocuments(filter)]);
@@ -364,9 +385,23 @@ const readOrderFilter = (query) => {
 };
 
 // @desc    Get orders. With ?page or ?limit: { orders, page, pages, total,
-//          counts }. Without: every matching order as a plain list, as before.
+//          counts }. Without: a plain list, as before, of the newest ones. All
+//          orders of years at once would use up the server's memory.
 // @route   GET /api/orders
 // @access  Private/Admin
+const NEWEST = 500;
+const OPEN_STATUSES = Object.values(STATUS_GROUPS).flat();
+// Every device asks again after each change. Counting years of orders each time
+// would keep the database busy, so a large total may be a minute old.
+const totals = new NodeCache({ stdTTL: 60, checkperiod: 120, maxKeys: 1000 });
+const countOrders = async (filter) => {
+  const key = JSON.stringify([String(currentBranch()), filter]);
+  const known = totals.get(key);
+  if (known !== undefined) return known;
+  const total = await Order.countDocuments(filter);
+  if (total > 5000 && totals.keys().length < 1000) totals.set(key, total);
+  return total;
+};
 const getOrders = asyncHandler(async (req, res) => {
   const filter = readOrderFilter(req.query);
   const list = Order.find(filter).populate('user', 'firstName lastName').populate('rider', 'firstName lastName').sort({ createdAt: -1, _id: -1 });
@@ -377,14 +412,14 @@ const getOrders = asyncHandler(async (req, res) => {
   }));
 
   if (req.query.page === undefined && req.query.limit === undefined) {
-    return res.json(withNext(await list.lean()));
+    return res.json(withNext(await list.limit(NEWEST).lean()));
   }
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
   const [orders, total, byStatus] = await Promise.all([
     list.skip((page - 1) * limit).limit(limit).lean(),
-    Order.countDocuments(filter),
-    Order.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    countOrders(filter),
+    Order.aggregate([{ $match: { status: { $in: OPEN_STATUSES } } }, { $group: { _id: '$status', count: { $sum: 1 } } }]),
   ]);
   const count = (statuses) => byStatus.filter((s) => statuses.includes(s._id)).reduce((sum, s) => sum + s.count, 0);
   return res.json({

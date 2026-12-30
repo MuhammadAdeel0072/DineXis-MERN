@@ -1,11 +1,7 @@
 import apiClient from './apiClient';
 
-export const getLoyaltyProfile = async () => {
-  const response = await apiClient.get('/loyalty/profile');
-  return response.data;
-};
+/** My points, tier, rewards, invitations and history. */
+export const getLoyalty = async () => (await apiClient.get('/loyalty/me')).data;
 
-export const getLoyaltyTransactions = async () => {
-  const response = await apiClient.get('/loyalty/transactions');
-  return response.data;
-};
+/** Use the code of the friend who invited me. */
+export const joinWithCode = async (code) => (await apiClient.post('/loyalty/join', { code })).data;

@@ -2,6 +2,7 @@ import { useReducer, useEffect } from 'react';
 import { CartContext } from '../hooks/useCart';
 import { useProfile } from '../hooks/useAuth';
 import apiClient from '../services/apiClient';
+import { saveCart } from '../services/cartSaves';
 
 // The same dish with another size or other extras is a line of its own.
 const lineKey = (item) => [
@@ -15,7 +16,8 @@ const cartReducer = (state, action) => {
     case 'SET_CART':
       return state.unsaved ? { ...state, loading: false } : {
         ...state,
-        cartItems: action.payload,
+        // The server does not keep notes for the kitchen; this device does.
+        cartItems: action.payload.map((item) => ({ ...item, notes: item.notes || state.cartItems.find((x) => lineKey(x) === lineKey(item))?.notes })),
         loading: false
       };
     case 'SAVED':
@@ -82,18 +84,17 @@ export const CartProvider = ({ children }) => {
     localStorage.setItem('cartUnsaved', state.unsaved ? 'yes' : 'no');
     if (!isSignedIn || !state.unsaved) return undefined;
     
-    // Backend Sync Protocol
+    let newest = true;
     const syncCart = async () => {
       try {
-        await apiClient.post('/cart', { cartItems: state.cartItems });
-        dispatch({ type: 'SAVED', payload: state.cartItems });
+        if (await saveCart(state.cartItems, () => newest)) dispatch({ type: 'SAVED', payload: state.cartItems });
       } catch (error) {
         console.error('Cart Sync Failure:', error);
       }
     };
 
     const timeoutId = setTimeout(syncCart, 1000); // Debounce sync
-    return () => clearTimeout(timeoutId);
+    return () => { newest = false; clearTimeout(timeoutId); };
   }, [state.cartItems, state.unsaved, isSignedIn]);
 
   // Initial Fetch from Backend

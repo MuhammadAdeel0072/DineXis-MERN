@@ -5,7 +5,8 @@ import { SocketProvider } from './context/SocketContext';
 import { NoticeProvider } from './context/NoticeContext';
 import Notifications from './pages/Notifications';
 import { Toaster } from 'react-hot-toast';
-import Navbar from './components/Navbar';
+import Navbar, { Footer, TabBar } from './components/Navbar';
+import Favourites from './pages/Favourites';
 import Home from './pages/Home';
 import Menu from './pages/Menu';
 import Cart from './pages/Cart';
@@ -32,10 +33,10 @@ function App() {
         <NoticeProvider>
         <CartProvider>
           <Router>
-            <div className="min-h-dvh bg-charcoal text-white transition-colors duration-300">
+            <div className="min-h-dvh flex flex-col">
               <Navbar />
-              <Toaster position="top-right" toastOptions={{ style: { background: 'var(--color-surface)', color: 'var(--color-soft-white)', border: '1px solid rgba(212,175,55,0.35)', maxWidth: 'calc(100vw - 2rem)' } }} />
-              <main id="main" tabIndex={-1}>
+              <Toaster position="top-center" toastOptions={{ style: { background: 'var(--color-ink)', color: 'var(--color-page)', borderRadius: '18px', fontWeight: 500, maxWidth: 'calc(100vw - 2rem)' } }} />
+              <main id="main" tabIndex={-1} className="flex-1">
               <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/signin" element={<SignIn />} />
@@ -112,16 +113,25 @@ function App() {
                     <Settings />
                   </AuthGuard>
                 } />
-                <Route path="/admin" element={<AdminDashboard />} />
+                <Route path="/favourites" element={
+                  <AuthGuard>
+                    <Favourites />
+                  </AuthGuard>
+                } />
+                <Route path="/admin" element={<div className="dx-old"><AdminDashboard /></div>} />
                 <Route path="*" element={
-                  <div className="dx-empty max-w-xl mx-4 sm:mx-auto my-10 sm:my-16">
-                    <h1 className="text-3xl font-serif font-bold text-white mb-3">Page not found</h1>
-                    <p className="mb-6">That page does not exist or may have moved.</p>
-                    <Link to="/menu" className="dx-btn-primary">Browse the menu</Link>
+                  <div className="dx-narrow py-10">
+                    <div className="dx-empty">
+                      <h1 className="text-3xl text-ink mb-3">Page not found</h1>
+                      <p className="mb-6">That page does not exist or may have moved.</p>
+                      <Link to="/menu" className="dx-btn-primary">Browse the menu</Link>
+                    </div>
                   </div>
                 } />
               </Routes>
               </main>
+              <Footer />
+              <TabBar />
             </div>
           </Router>
         </CartProvider>

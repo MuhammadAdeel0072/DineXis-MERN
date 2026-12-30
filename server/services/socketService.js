@@ -1,8 +1,9 @@
 // server/services/socketService.js
 const socketIO = require('socket.io');
-const jwt = require('jsonwebtoken');
 const User = require('../models/User');
-const { resolveAccess, isTokenCurrent } = require('./accountAccess');
+const { resolveAccess } = require('./accountAccess');
+const { readToken, isTokenCurrent } = require('./session');
+const { isMissing } = require('./twoStep');
 const { can } = require('./permissions');
 
 let io;
@@ -61,10 +62,10 @@ const authenticateSocket = async (socket, next) => {
     return next();
   }
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id).select('email role isActive isOnboarded tokenVersion permissionChanges').lean();
+    const decoded = readToken(token);
+    const user = await User.findById(decoded.id).select('email role isActive isOnboarded tokenVersion permissionChanges twoStepOn').lean();
     const access = await resolveAccess(user);
-    if (!access.allowed || !isTokenCurrent(decoded, user)) {
+    if (!access.allowed || !isTokenCurrent(decoded, user) || isMissing(user)) {
       return next(new Error('Not authorized'));
     }
     // On leave: personal events only, no staff rooms or staff actions.

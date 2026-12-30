@@ -29,15 +29,13 @@ const useReorder = () => {
                 data.warnings.forEach(w => {
                     if (w.reason === 'Price updated') {
                         toast(`${w.name}: Price changed Rs.${w.oldPrice} → Rs.${w.newPrice}`, {
-                            icon: '💰',
-                            duration: 4000,
-                            style: { background: '#1a1a1a', color: '#fff', border: '1px solid rgba(212,175,55,0.3)' }
+                            icon: 'ℹ️',
+                            duration: 4000
                         });
                     } else {
                         toast(`${w.name}: ${w.reason}`, {
                             icon: '⚠️',
-                            duration: 4000,
-                            style: { background: '#1a1a1a', color: '#fff', border: '1px solid rgba(220,38,38,0.3)' }
+                            duration: 4000
                         });
                     }
                 });
@@ -57,8 +55,7 @@ const useReorder = () => {
                 });
 
                 toast.success(`${data.cartItems.length} item${data.cartItems.length > 1 ? 's' : ''} added to cart!`, {
-                    duration: 3000,
-                    style: { background: '#1a1a1a', color: '#D4AF37', border: '1px solid rgba(212,175,55,0.3)' }
+                    duration: 3000
                 });
 
                 // Navigate to cart

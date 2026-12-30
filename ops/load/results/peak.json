@@ -1,0 +1,198 @@
+{
+ "name": "peak",
+ "minutes": 5,
+ "ordersPerMinute": 30,
+ "requests": 13792,
+ "orders": 37,
+ "delivered": 4,
+ "reads95": 30015,
+ "reportsMost": 21661,
+ "orders95": 30026,
+ "kitchen95": 22681,
+ "kitchenMost": 22989,
+ "failed": 4091,
+ "failedPercent": 29.662,
+ "api": {
+  "start": 135,
+  "end": 335,
+  "most": 347,
+  "cpu": 96
+ },
+ "db": {
+  "start": 918,
+  "end": 923,
+  "most": 1012,
+  "cpu": 43
+ },
+ "reports": {
+  "start": 100,
+  "end": 116,
+  "most": 220,
+  "cpu": 27
+ },
+ "wrong": [
+  "37 orders were confirmed, 88 are in the database"
+ ],
+ "stockTaken": 34500,
+ "slowest": [
+  {
+   "key": "POST /api/rider/arrived/:id",
+   "n": 33,
+   "p50": 30008,
+   "p95": 30084,
+   "max": 30215,
+   "kb": 3
+  },
+  {
+   "key": "POST /api/rider/delivered/:id",
+   "n": 33,
+   "p50": 29462,
+   "p95": 30036,
+   "max": 30272,
+   "kb": 0
+  },
+  {
+   "key": "GET /api/rider/my-orders",
+   "n": 771,
+   "p50": 28306,
+   "p95": 30028,
+   "max": 30250,
+   "kb": 148
+  },
+  {
+   "key": "POST /api/orders",
+   "n": 178,
+   "p50": 30006,
+   "p95": 30026,
+   "max": 30189,
+   "kb": 2
+  },
+  {
+   "key": "PUT /api/orders/:id/ready",
+   "n": 33,
+   "p50": 28661,
+   "p95": 30025,
+   "max": 30176,
+   "kb": 3
+  },
+  {
+   "key": "POST /api/rider/accept/:id",
+   "n": 33,
+   "p50": 30004,
+   "p95": 30021,
+   "max": 30032,
+   "kb": 3
+  },
+  {
+   "key": "POST /api/orders/quote",
+   "n": 149,
+   "p50": 30005,
+   "p95": 30019,
+   "max": 30404,
+   "kb": 1
+  },
+  {
+   "key": "POST /api/rider/pickup/:id",
+   "n": 33,
+   "p50": 30003,
+   "p95": 30019,
+   "max": 30024,
+   "kb": 3
+  },
+  {
+   "key": "GET /api/chef/orders",
+   "n": 1496,
+   "p50": 30002,
+   "p95": 30018,
+   "max": 30097,
+   "kb": 383
+  },
+  {
+   "key": "POST /api/rider/collect-cash/:id",
+   "n": 33,
+   "p50": 30006,
+   "p95": 30018,
+   "max": 30031,
+   "kb": 0
+  },
+  {
+   "key": "GET /api/orders",
+   "n": 1325,
+   "p50": 26649,
+   "p95": 30017,
+   "max": 30087,
+   "kb": 61
+  },
+  {
+   "key": "GET /api/products/:id",
+   "n": 3165,
+   "p50": 18486,
+   "p95": 30016,
+   "max": 30393,
+   "kb": 0
+  }
+ ],
+ "failures": [
+  {
+   "key": "GET /api/rider/my-orders",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  },
+  {
+   "key": "GET /api/orders",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  },
+  {
+   "key": "GET /api/orders",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  },
+  {
+   "key": "GET /api/rider/my-orders",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  },
+  {
+   "key": "GET /api/rider/my-orders",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  },
+  {
+   "key": "GET /api/products",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  },
+  {
+   "key": "GET /api/products",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  },
+  {
+   "key": "GET /api/products",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  },
+  {
+   "key": "GET /api/products",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  },
+  {
+   "key": "GET /api/products",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  },
+  {
+   "key": "GET /api/auth/profile",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  },
+  {
+   "key": "GET /api/products",
+   "status": 0,
+   "message": "The operation was aborted due to timeout"
+  }
+ ],
+ "passed": false
+}

@@ -18,7 +18,7 @@ const { ORDER_QUEUES, TRANSFERS } = require('../services/paymentRules');
 // @route   GET /api/payments/config
 // @access  Public
 const getPaymentConfig = asyncHandler(async (req, res) => {
-  res.json(await getAccounts());
+  res.json({ ...await getAccounts(), online: await require('../services/onlinePaymentService').isAvailable() });
 });
 
 // @desc    Update payment configuration. An empty value removes a method.
@@ -90,7 +90,7 @@ const listPayments = asyncHandler(async (req, res) => {
 const orderPayments = asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.orderId)) throw httpError(404, 'Order not found');
   const payments = await Payment.find({ order: req.params.orderId, live: true, paidAt: { $exists: true } })
-    .sort({ part: 1 }).select('method reference amount refundedAmount status').lean();
+    .sort({ part: 1 }).select('method reference amount refundedAmount refundsWaiting status').lean();
   res.json({ payments });
 });
 
@@ -127,7 +127,7 @@ const readRefund = (part) => {
   const { method, shiftId, account } = part;
   const amount = readAmount(part.amount, 'Enter the amount to refund');
   if (shiftId !== undefined && !mongoose.isValidObjectId(shiftId)) throw httpError(400, 'Unknown cash shift');
-  if (!['cash', 'transfer'].includes(method)) throw httpError(400, 'Refund by cash or transfer');
+  if (!['cash', 'transfer', 'online'].includes(method)) throw httpError(400, 'Refund by cash, transfer or online');
   if (method === 'transfer' && account !== undefined && !TRANSFERS.includes(account)) throw httpError(400, 'Choose EasyPaisa, JazzCash or Bank');
   return { amount, method, shiftId, account, reference: cleanText(part.reference, 200), paymentId: readPaymentId(part) };
 };

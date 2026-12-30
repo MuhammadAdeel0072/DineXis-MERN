@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const productSchema = new mongoose.Schema({
     name: { type: String, required: true },
     code: { type: String, unique: true, sparse: true }, // typed at the counter, such as "P1"
+    pctCode: { type: String }, // PRA's code, only when it differs from the restaurant's usual one
     image: { type: String, required: true },
     description: { type: String, required: true },
     category: {

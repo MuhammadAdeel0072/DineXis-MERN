@@ -30,20 +30,12 @@ export const AuthProvider = ({ children }) => {
     };
 
     const login = async (email, password) => {
-        try {
-            const { data } = await api.post('/auth/login', { email, password });
-            if (data.role !== 'chef' && data.role !== 'admin') {
-                toast.error('Access denied. This panel is for chefs only.');
-                return;
-            }
-            localStorage.setItem('dinexis_token', data.token);
-            localStorage.setItem('dinexis_user', JSON.stringify(data));
-            setUser(data);
-            socket.disconnect(); socket.connect(); // re-authenticate socket with new token
-        } catch (error) {
-            toast.error(error.response?.data?.message || 'Login failed. Please try again.');
-            throw error;
-        }
+        const { data } = await api.post('/auth/login', { email, password });
+        if (data.role !== 'chef' && data.role !== 'admin') throw new Error('This screen is for the kitchen. Your account belongs to another DineXis app.');
+        localStorage.setItem('dinexis_token', data.token);
+        localStorage.setItem('dinexis_user', JSON.stringify(data));
+        setUser(data);
+        socket.disconnect(); socket.connect(); // re-authenticate socket with new token
     };
 
     const logout = () => {
@@ -51,7 +43,7 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem('dinexis_user');
         setUser(null);
         socket.disconnect(); socket.connect(); // drop privileged socket rooms
-        toast.success('Logged out successfully.');
+        toast.success('You are signed out');
     };
 
     useEffect(() => {

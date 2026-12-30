@@ -3,9 +3,10 @@ const nodemailer = require('nodemailer');
 // Create transporter with robust settings
 const createTransporter = () => {
   return nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 465, // Use SSL
-    secure: true, // Use SSL
+    host: process.env.SMTP_HOST || 'smtp.gmail.com',
+    port: Number(process.env.SMTP_PORT) || 465,
+    secure: (Number(process.env.SMTP_PORT) || 465) === 465, // other ports start plain and turn to TLS
+    requireTLS: process.env.SMTP_PLAIN !== 'true', // plain only for the test mailbox in staging
     auth: {
       user: process.env.EMAIL_USER,
       pass: process.env.EMAIL_PASS, // App Password
@@ -28,8 +29,6 @@ const sendOTPEmail = async (email, otp) => {
   try {
     // 1. Verify connection first
     await transporter.verify();
-    console.log('✅ SMTP Connection verified');
-    console.log("📨 Sending OTP to:", email);
     const mailOptions = {
       from: `"DineXis" <${process.env.EMAIL_FROM || process.env.EMAIL_USER}>`,
       to: email,
@@ -98,15 +97,10 @@ const sendOTPEmail = async (email, otp) => {
       `,
     };
 
-    const info = await transporter.sendMail(mailOptions);
-    console.log(`📧 Email sent: ${info.messageId}`);
+    await transporter.sendMail(mailOptions);
     return true;
   } catch (error) {
-    console.error('❌ Nodemailer Error Log:');
-    console.error(`- Error Code: ${error.code}`);
-    console.error(`- Error Message: ${error.message}`);
-    if (error.command) console.error(`- Command: ${error.command}`);
-    
+    console.error('Emailed code failed:', error.code, error.message);
     // Never log the OTP itself: log access would defeat email verification.
     return false;
   }

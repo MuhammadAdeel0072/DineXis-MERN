@@ -1,31 +1,37 @@
 import { useState } from 'react';
-import toast from 'react-hot-toast';
 import { sendPaymentReference } from '../services/orderService';
+import { money } from '../utils/money';
+import { methodText } from '../utils/paymentText';
+import { Notice } from './ui';
 
 /** After a transfer was not found, the customer can send the right reference. */
-const PaymentRetry = ({ orderId, note }) => {
+const PaymentRetry = ({ order, note }) => {
   const [reference, setReference] = useState('');
   const [state, setState] = useState('open');
+  const [error, setError] = useState('');
   const submit = async (event) => {
     event.preventDefault();
-    setState('saving');
+    if (reference.trim().length < 4) { setError('This looks too short. Copy the whole reference.'); return; }
+    setState('saving'); setError('');
     try {
-      await sendPaymentReference(orderId, reference.trim());
+      await sendPaymentReference(order.orderId || order._id, reference.trim());
       setState('sent');
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Could not send the reference. Please try again.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'The reference could not be sent. Please try again.');
       setState('open');
     }
   };
-  if (state === 'sent') return <p role="status" className="text-sm text-white mt-4">Thank you. We will check your payment again.</p>;
+  if (state === 'sent') return <Notice kind="success" title="Thank you">We will check your payment again.</Notice>;
   return (
-    <form onSubmit={submit} className="mt-4 space-y-2">
-      <p role="alert" className="text-sm text-error dx-break">We could not find your payment{note ? `: ${note}` : '.'}</p>
-      <label htmlFor="payment-reference" className="text-sm text-muted block">Enter the reference from your payment app</label>
-      <div className="flex flex-wrap gap-2">
-        <input id="payment-reference" className="dx-input flex-1 min-w-[10rem]" required minLength={4} maxLength={200} value={reference} onChange={(e) => setReference(e.target.value)} />
-        <button type="submit" disabled={state === 'saving'} className="dx-btn-primary">{state === 'saving' ? 'Sending…' : 'Send'}</button>
+    <form onSubmit={submit} noValidate className="space-y-4">
+      <Notice kind="error" title="We could not find your payment">Order #{order.orderNumber} · {money(order.totalPrice)} · {methodText(order.paymentMethod)}{note ? `. ${note}` : ''}</Notice>
+      <p className="dx-help">Open your payment app, find the transfer and copy its reference. Your order is kept while you check.</p>
+      <div>
+        <label htmlFor="payment-reference" className="dx-label">Transaction reference</label>
+        <input id="payment-reference" className="dx-input" autoComplete="off" maxLength={200} aria-invalid={Boolean(error)} aria-describedby={error ? 'payment-reference-error' : undefined} value={reference} onChange={(e) => { setReference(e.target.value); setError(''); }} />
+        {error && <p id="payment-reference-error" role="alert" className="dx-field-error">{error}</p>}
       </div>
+      <button type="submit" disabled={state === 'saving'} className="dx-btn-primary w-full">{state === 'saving' ? 'Sending…' : 'Send again'}</button>
     </form>
   );
 };

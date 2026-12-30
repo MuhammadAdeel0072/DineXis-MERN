@@ -4,7 +4,6 @@ const dotenv = require('dotenv');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
-const rateLimit = require('express-rate-limit');
 
 const path = require('path');
 const connectDB = require('./config/db');
@@ -13,9 +12,13 @@ const { initSubscriptionScheduler, runSubscriptionJobs } = require('./services/S
 const { sendEmails } = require('./services/notificationService');
 const mongoose = require('mongoose');
 const { errorHandler } = require('./middleware/errorHandler');
+const { generalLimiter, isSignedIn } = require('./middleware/limits');
+const { checkSettings, checkAccounts } = require('./config/check');
+const log = require('./services/log');
 
 // Load environment variables
 dotenv.config({ path: path.join(__dirname, '.env') });
+if (process.env.NODE_ENV === 'production') log.install();
 
 // Database connection is handled in startServer()
 
@@ -27,22 +30,22 @@ const server = http.createServer(app);
 // no-op when Socket.IO is not initialized, and subscriptions are driven by
 // Vercel Cron hitting /api/cron/subscriptions instead.
 const IS_SERVERLESS = Boolean(process.env.VERCEL);
-if (!IS_SERVERLESS) {
+// A second copy that only works out the long reports, so that nobody waits for
+// them to place an order. ops/web/api.conf sends it those requests. It runs no
+// jobs, which the first copy already does, and changes nothing.
+const REPORTS_ONLY = process.env.REPORTS_ONLY === 'yes';
+if (!IS_SERVERLESS && !REPORTS_ONLY) {
   init(server);
   initSubscriptionScheduler();
   // Emails that could not be sent at once, for example while the mail server was down.
   if (process.env.NODE_ENV !== 'test') {
     setInterval(() => { if (mongoose.connection.readyState === 1) sendEmails().catch((error) => console.error('Waiting emails failed:', error.message)); }, 60 * 1000).unref();
+    setInterval(() => { if (mongoose.connection.readyState === 1) require('./services/integrations/worker').housekeeping().catch((error) => console.error('Daily housekeeping failed:', error.message)); }, 10 * 60 * 1000).unref();
   }
 }
 app.set('trust proxy', 1);
+if (REPORTS_ONLY) app.use((req, res, next) => (['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? next() : res.status(403).json({ message: 'This server only answers reports' })));
 
-// ======================
-// ⚙️ CORE BRIDGE & HANDSHAKE (ABSOLUTE TOP)
-// ======================
-// ======================
-// ⚙️ CORE BRIDGE & HANDSHAKE (ABSOLUTE TOP)
-// ======================
 // CORS: wildcard origin must not be combined with credentials (browsers
 // reject it, and it would be unsafe if they didn't). Auth is Bearer-token
 // based, not cookies, so wildcard without credentials is sufficient for
@@ -53,35 +56,27 @@ app.use(cors(corsOrigins.length
   ? { origin: corsOrigins, credentials: true }
   : { origin: '*', credentials: false }));
 
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ limit: '10mb', extended: true }));
+app.use('/api/', generalLimiter); // before anything is read from the body
+
+// A provider signs the exact bytes it sends, so those are kept for its messages.
+const keepRaw = (req, res, body) => { if (req.originalUrl.startsWith('/api/webhooks/')) req.rawBody = body; };
+app.use('/api/webhooks/', express.json({ limit: '256kb', verify: keepRaw }));
+// Pictures are sent inside the request, and only by people who are signed in.
+const withPictures = express.json({ limit: '10mb' });
+app.use(['/api/auth/profile', '/api/products', '/api/deals', '/api/categories'], (req, res, next) => (isSignedIn(req) ? withPictures(req, res, next) : next()));
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ limit: '1mb', extended: true }));
 // Express leaves the body undefined when a request has none.
 app.use((req, res, next) => { req.body ??= {}; next(); });
 
-// ======================
-// 🔒 SECURITY & RATE LIMIT
-// ======================
-const limter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 1000,
-  message: {
-    status: 429,
-    message: 'System Protocol: Rate limit exceeded. Please stand by.',
-  },
-});
-app.use('/api/', limter);
-
-// Security headers - Relaxed for cross-origin development
+// The API sends data, never pages, so a browser may load nothing from it. The
+// pages have their own rules (ops/web/security-headers.conf).
 app.use(helmet({
-  contentSecurityPolicy: false,
-  crossOriginResourcePolicy: { policy: 'cross-origin' },
-  crossOriginEmbedderPolicy: false
+  contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+  crossOriginResourcePolicy: { policy: 'cross-origin' }, // the apps have other addresses
 }));
 
-// Logger for development
-if (process.env.NODE_ENV === 'development') {
-  app.use(morgan('dev'));
-}
+if (process.env.NODE_ENV === 'development') app.use(morgan('dev'));
 
 // ======================
 // 📦 ROUTES
@@ -123,29 +118,11 @@ const branchRoutes = require('./routes/branchRoutes');
 const workRoutes = require('./routes/workRoutes');
 const payrollRoutes = require('./routes/payrollRoutes');
 const checklistRoutes = require('./routes/checklistRoutes');
-
-// Diagnostic: Verify all routes are correctly loaded
-console.log('--- Initializing Dynamic Route Protocols ---');
-[
-  { name: 'Auth', handler: authRoutes },
-  { name: 'Admin', handler: adminRoutes },
-  { name: 'Analytics', handler: analyticsRoutes },
-  { name: 'Product', handler: productRoutes },
-  { name: 'Category', handler: categoryRoutes },
-  { name: 'Deal', handler: dealRoutes },
-  { name: 'Order', handler: orderRoutes },
-  { name: 'Reservation', handler: reservationRoutes },
-  { name: 'Payment', handler: paymentRoutes },
-  { name: 'Chef', handler: chefRoutes },
-  { name: 'Rider', handler: riderRoutes },
-  { name: 'Cart', handler: cartRoutes }
-].forEach(route => {
-  if (!route.handler || typeof route.handler !== 'function') {
-    console.error(`❌ CRITICAL: ${route.name} Route Handler is INVALID (${typeof route.handler})`);
-  } else {
-    console.log(`✅ ${route.name} Route Protocol: Online`);
-  }
-});
+const integrationRoutes = require('./routes/integrationRoutes');
+const webhookRoutes = require('./routes/webhookRoutes');
+const onlineRoutes = require('./routes/onlineRoutes');
+const loyaltyRoutes = require('./routes/loyaltyRoutes');
+const assistantRoutes = require('./routes/assistantRoutes');
 
 app.use('/api/auth', authRoutes);
 // Alias: admin UserManagement calls GET /api/users; canonical route is
@@ -190,6 +167,11 @@ app.use('/api/branches', branchRoutes);
 app.use('/api/work', workRoutes);
 app.use('/api/payroll', payrollRoutes);
 app.use('/api/checklists', checklistRoutes);
+app.use('/api/integrations', integrationRoutes);
+app.use('/api/webhooks', webhookRoutes);
+app.use('/api/online', onlineRoutes);
+app.use('/api/loyalty', loyaltyRoutes);
+app.use('/api/assistant', assistantRoutes);
 
 // ======================
 // 🏠 ROOT ROUTE
@@ -205,6 +187,15 @@ app.get('/api/health', (req, res) => res.json({
   environment: process.env.NODE_ENV || 'development',
 }));
 
+// May this server be sent requests? 503 while the database does not answer.
+app.get('/api/ready', async (req, res) => {
+  const { db, readyState } = mongoose.connection;
+  const ready = readyState === 1 && await Promise.race([
+    db.command({ ping: 1 }).then(() => true, () => false), new Promise((r) => { setTimeout(r, 2000, false).unref(); }),
+  ]);
+  res.status(ready ? 200 : 503).json({ ready });
+});
+
 // Vercel Cron target for the subscription jobs (see vercel.json).
 // Protected by CRON_SECRET, which Vercel sends as a Bearer token.
 app.get('/api/cron/subscriptions', async (req, res) => {
@@ -215,10 +206,22 @@ app.get('/api/cron/subscriptions', async (req, res) => {
     await connectDB();
     await runSubscriptionJobs();
     await sendEmails();
+    await require('./services/integrations/worker').tick('scheduler', Date.now() + 15000);
     return res.json({ ok: true });
   } catch (error) {
     console.error('Subscription cron failed:', error.message);
     return res.status(500).json({ ok: false, error: 'Subscription cron failed' });
+  }
+});
+
+// The same for the integrations, where no worker can run (see docs/INTEGRATIONS.md).
+app.get('/api/cron/integrations', async (req, res) => {
+  try {
+    if (process.env.CRON_SECRET) await connectDB();
+    return await require('./controllers/integrationController').cron(req, res);
+  } catch (error) {
+    console.error('Integration cron failed:', error.message);
+    return res.status(500).json({ ok: false, error: 'Integration cron failed' });
   }
 });
 
@@ -242,8 +245,10 @@ const startServer = async (port) => {
   try {
     // Database connection (only on first attempt)
     if (port === PORT) {
-      console.log('🔄 Initializing Database Connection...');
+      checkSettings();
       await connectDB();
+      await checkAccounts();
+      if (process.env.WORKER_MODE === 'inline' && !REPORTS_ONLY) require('./services/integrations/worker').start('inline');
     }
 
     server.listen(port, () => {
@@ -253,11 +258,12 @@ const startServer = async (port) => {
     });
 
     server.once("error", (err) => {
-      if (err.code === "EADDRINUSE") {
+      if (err.code === "EADDRINUSE" && process.env.NODE_ENV !== 'production') {
         console.log(`⚠️ Port ${port} busy, switching to ${Number(port) + 1}`);
         startServer(Number(port) + 1);
       } else {
-        console.error('❌ Unexpected server error:', err);
+        console.error('Server error:', err);
+        process.exit(1);
       }
     });
   } catch (error) {
@@ -274,7 +280,7 @@ if (require.main === module) {
   // that are running, then stop. The apps reconnect by themselves.
   process.once('SIGTERM', () => {
     setTimeout(() => process.exit(0), 10000).unref();
-    if (!IS_SERVERLESS) getIO().disconnectSockets(true);
+    if (!IS_SERVERLESS && !REPORTS_ONLY) getIO().disconnectSockets(true);
     server.close(() => mongoose.disconnect().finally(() => process.exit(0)));
     server.closeIdleConnections();
   });

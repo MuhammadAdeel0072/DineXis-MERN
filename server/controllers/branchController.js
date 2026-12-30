@@ -2,7 +2,7 @@ const asyncHandler = require('express-async-handler');
 const branches = require('../services/branchService');
 const Order = require('../models/Order');
 const { emitEvent } = require('../services/socketService');
-const { moneyMoved, summarise } = require('../services/salesService');
+const { salesFigures } = require('../services/salesService');
 const { expenseFigures } = require('../services/expenseService');
 const { readRange } = require('./reportController');
 const { currentBranch } = require('../services/branchScope');
@@ -53,7 +53,7 @@ const compare = asyncHandler(async (req, res) => {
   const range = await readRange(req.query);
   const when = range && { ...(range.start && { $gte: range.start }), ...(range.end && { $lt: range.end }) };
   const rows = await branches.compareBranches(async () => {
-    const { received, tax, refunds, net } = summarise(await moneyMoved(range));
+    const { received, tax, refunds, net } = await salesFigures(range);
     return {
       received, tax, refunds, net, expenses: (await expenseFigures(range)).total,
       orders: await Order.countDocuments({ ...(when && { createdAt: when }), status: { $ne: 'CANCELLED' }, isSubscriptionOrder: { $ne: true }, mergedInto: null }),

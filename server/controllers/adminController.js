@@ -11,6 +11,10 @@ const { salesFigures } = require('../services/salesService');
 const { getSettings } = require('../services/settingsService');
 const { businessDate, dayStart } = require('../services/businessDay');
 const { rangeOf } = require('../services/dayService');
+const { cleanText } = require('../services/orderService');
+
+// Never expose password hashes or password-reset OTPs, even to admins.
+const USER_FIELDS = '-password -resetPasswordOTP -resetPasswordExpires';
 
 // @desc    Get dashboard statistics
 // @route   GET /api/admin/stats
@@ -90,10 +94,19 @@ const getAdminStats = asyncHandler(async (req, res) => {
 // @desc    Get all users for management
 // @route   GET /api/admin/users
 // @access  Private/Admin
+//          With ?page: { users, page, pages, total }, and ?search looks in names,
+//          emails and phone numbers. Without: the newest accounts as a list.
 const getAllUsers = asyncHandler(async (req, res) => {
-  // Never expose password hashes or password-reset OTPs, even to admins.
-  const users = await User.find({}).select('-password -resetPasswordOTP -resetPasswordExpires').lean();
-  res.json(users);
+  const search = cleanText(req.query.search, 100);
+  const pattern = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+  const filter = search ? { $or: ['firstName', 'lastName', 'email', 'phoneNumber'].map((key) => ({ [key]: pattern })) } : {};
+  const paged = req.query.page !== undefined;
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
+  const list = User.find(filter).select(USER_FIELDS).sort({ _id: -1 }).skip(paged ? (page - 1) * limit : 0).limit(paged ? limit : 500).lean();
+  if (!paged) return res.json(await list);
+  const [users, total] = await Promise.all([list, User.countDocuments(filter)]);
+  return res.json({ users, page, pages: Math.max(1, Math.ceil(total / limit)), total });
 });
 
 // @desc    Update user role

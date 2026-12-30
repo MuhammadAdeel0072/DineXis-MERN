@@ -6,7 +6,7 @@ const percent = { type: Number, required: true, min: 0, max: 100 };
 // The newest entry that has begun counts. Entries are never edited.
 const taxRateSchema = new mongoose.Schema({
     from: { type: String, required: true }, // YYYY-MM-DD
-    rates: { cash: percent, EasyPaisa: percent, JazzCash: percent, Bank: percent },
+    rates: { cash: percent, EasyPaisa: percent, JazzCash: percent, Bank: percent, Online: { ...percent, required: false } },
     note: { type: String },
     by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, {

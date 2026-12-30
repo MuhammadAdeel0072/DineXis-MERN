@@ -4,6 +4,7 @@ const path = require('path');
 
 // Load env
 dotenv.config({ path: path.join(__dirname, '../server/.env') });
+require('../server/scripts/requireLocalDatabase')();
 
 const Order = require('../server/models/Order');
 

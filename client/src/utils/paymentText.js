@@ -1,4 +1,4 @@
-const METHODS = { cod: 'Cash', cash: 'Cash', Bank: 'Bank transfer', Wallet: 'Wallet' };
+const METHODS = { cod: 'Cash', cash: 'Cash', Bank: 'Bank transfer', Wallet: 'Wallet', Online: 'Online payment' };
 export const methodText = (method) => METHODS[method] || method;
 
 /** How far the payment of an order is. */

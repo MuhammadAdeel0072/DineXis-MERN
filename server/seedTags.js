@@ -6,6 +6,7 @@ const connectDB = require('./config/db');
 
 // Load env vars
 dotenv.config({ path: path.join(__dirname, '.env') });
+require('./scripts/requireLocalDatabase')();
 
 const seedTags = async () => {
     try {

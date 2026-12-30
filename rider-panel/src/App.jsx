@@ -1,86 +1,67 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
-import { useAuth } from './hooks/useAuth';
-import RiderLayout from './components/RiderLayout';
-import Dashboard from './pages/Dashboard';
-import Orders from './pages/Orders';
-import OrderDetails from './pages/OrderDetails';
-import Cash from './pages/Cash';
-import MyWork from './pages/MyWork';
-import Profile from './pages/Profile';
-import Login from './pages/Login';
-import StaffSetup from './pages/StaffSetup';
-import { RiderProvider } from './context/RiderContext';
+import { lazy, Suspense } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
+import { useTranslation } from 'react-i18next';
+import RiderLayout from './components/RiderLayout';
+import { AuthProvider } from './context/AuthContext';
+import { RiderProvider } from './context/RiderContext';
+import { useAuth } from './hooks/useAuth';
+import Cash from './pages/Cash';
+import Dashboard from './pages/Dashboard';
+import Login from './pages/Login';
+import MyWork from './pages/MyWork';
+import Orders from './pages/Orders';
+import Profile from './pages/Profile';
+import StaffSetup from './pages/StaffSetup';
 
-const AuthGuard = ({ children }) => {
-    const { user, isLoaded, isSignedIn } = useAuth();
+// The map is large: only the pages that draw it wait for it.
+const OrderDetails = lazy(() => import('./pages/OrderDetails'));
+const RoutePage = lazy(() => import('./pages/RoutePage'));
 
-    if (!isLoaded) return (
-        <div className="min-h-dvh w-full flex items-center justify-center bg-charcoal" role="status" aria-label="Loading rider app">
-            <div className="w-12 h-12 border-4 border-gold border-t-transparent rounded-full animate-spin" aria-hidden="true"></div>
-        </div>
-    );
-
-    if (!isSignedIn) return <Navigate to="/login" />;
-
-    // Role check after sign-in (belt-and-suspenders)
-    if (user?.role !== 'rider' && user?.role !== 'admin') {
-        return (
-            <div className="min-h-dvh w-full flex flex-col items-center justify-center bg-charcoal text-white p-6 text-center">
-                <h1 className="text-3xl font-serif font-black text-crimson mb-4">Access restricted</h1>
-                <p className="text-muted max-w-sm mb-8 text-sm leading-relaxed">
-                    This app is for delivery riders only. Your account does not have rider access.
-                </p>
-                <button
-                    type="button"
-                    className="dx-btn dx-btn-primary"
-                    onClick={() => { window.location.href = import.meta.env.BASE_URL; }}
-                >
-                    Back to rider login
-                </button>
-            </div>
-        );
-    }
-
-    return children;
+const Wait = () => {
+  const { t } = useTranslation();
+  return (
+    <div className="min-h-[70dvh] flex items-center justify-center" role="status" aria-label={t('Loading…')}>
+      <div className="w-12 h-12 border-4 border-brand border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+    </div>
+  );
 };
 
-function App() {
+const SignedIn = ({ children }) => {
+  const { t } = useTranslation();
+  const { user, isLoaded, isSignedIn, logout } = useAuth();
+  if (!isLoaded) return <Wait />;
+  if (!isSignedIn) return <Navigate to="/login" />;
+  if (!['rider', 'admin'].includes(user.role)) {
     return (
-        <AuthProvider>
-            <Toaster
-                position="top-right"
-                toastOptions={{
-                    duration: 3000,
-                    style: { background: 'var(--color-surface)', color: 'var(--color-soft-white)', border: '1px solid rgba(212,175,55,0.35)', maxWidth: 'calc(100vw - 2rem)' },
-                    success: { duration: 3000 },
-                    error: { duration: 4000 },
-                }}
-            />
-            <Routes>
-                <Route path="/login" element={<Login />} />
-                <Route path="/setup-account" element={<StaffSetup />} />
-
-                <Route path="/" element={
-                    <AuthGuard>
-                        <RiderProvider>
-                            <RiderLayout />
-                        </RiderProvider>
-                    </AuthGuard>
-                }>
-                    <Route index element={<Dashboard />} />
-                    <Route path="orders" element={<Orders />} />
-                    <Route path="orders/:id" element={<OrderDetails />} />
-                    <Route path="cash" element={<Cash />} />
-                    <Route path="my-work" element={<MyWork />} />
-                    <Route path="profile" element={<Profile />} />
-                </Route>
-
-                <Route path="*" element={<Navigate to="/" />} />
-            </Routes>
-        </AuthProvider>
+      <main className="min-h-dvh flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <h1 className="dx-title">{t('This app is for riders')}</h1>
+        <p className="text-soft max-w-sm">{t('This app is for delivery riders. Your account belongs to another DineXis app.')}</p>
+        <button type="button" onClick={logout} className="dx-btn-primary">{t('Sign in with another account')}</button>
+      </main>
     );
-}
+  }
+  return children;
+};
+
+const App = () => (
+  <AuthProvider>
+    <Toaster position="top-center" toastOptions={{ duration: 4000, style: { background: 'var(--color-ink)', color: 'var(--color-page)', borderRadius: '18px', fontWeight: 600, pointerEvents: 'none', maxWidth: 'calc(100vw - 2rem)' } }} />
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="/setup-account" element={<StaffSetup />} />
+      <Route element={<SignedIn><RiderProvider><RiderLayout /></RiderProvider></SignedIn>}>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/orders" element={<Orders />} />
+        <Route path="/orders/:id" element={<Suspense fallback={<Wait />}><OrderDetails /></Suspense>} />
+        <Route path="/route" element={<Suspense fallback={<Wait />}><RoutePage /></Suspense>} />
+        <Route path="/cash" element={<Cash />} />
+        <Route path="/my-work" element={<MyWork />} />
+        <Route path="/profile" element={<Profile />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  </AuthProvider>
+);
 
 export default App;

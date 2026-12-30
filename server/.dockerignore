@@ -2,4 +2,12 @@ node_modules
 .env
 .env.*
 tests
+# Seeds with well-known passwords and tools for development.
+seed*
+db-check*
+dns-check.js
+scripts/seed*
+scripts/cleanupDB.js
+scripts/fixCorruptedUsers.js
+scripts/test-email.js
 *.log

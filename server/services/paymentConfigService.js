@@ -1,5 +1,6 @@
 const PaymentConfig = require('../models/PaymentConfig');
 const { httpError } = require('./httpError');
+const { ONLINE } = require('./paymentRules');
 
 // Earlier versions filled in these made-up accounts. Nobody owns them, so
 // they count as "not set" and are never shown to customers.
@@ -16,11 +17,17 @@ const getAccounts = async () => {
   return accounts;
 };
 
-const assertMethodAvailable = async (method) => {
+// `online`: only a customer can pay on the provider's page, not the counter.
+const assertMethodAvailable = async (method, { online = false } = {}) => {
+  if (method === ONLINE) {
+    if (!online) throw httpError(400, 'Only a customer can pay online, with their own order');
+    return require('./onlinePaymentService').assertAvailable(); // loaded late: it needs the orders
+  }
   const field = { EasyPaisa: 'easypaisaNumber', JazzCash: 'jazzcashNumber', Bank: 'bankAccount' }[method];
   if (field && !(await getAccounts())[field]) {
     throw httpError(400, `${method} is not available at the moment. Please choose another payment method.`);
   }
+  return undefined;
 };
 
 module.exports = { getAccounts, assertMethodAvailable, FIELDS };

@@ -15,7 +15,7 @@ const inBasket = async (page, place, qty = 1) => {
 };
 const toConfirm = async (page) => {
   await page.getByRole('button', { name: 'Continue to Payment' }).click();
-  await page.getByRole('button', { name: /^Cash/ }).click();
+  await page.getByRole('radio', { name: /^Cash/ }).check();
   await page.getByRole('button', { name: /Review/ }).click();
 };
 
@@ -39,12 +39,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.getByLabel('Delivery area').selectOption('Bahria Town');
     await expect(page.getByRole('alert').filter({ hasText: '1500' }).first()).toBeVisible();
     await page.getByLabel('Delivery area').selectOption('Gulberg');
-    await expect(page.getByText('Rs. 620').first()).toBeVisible();
+    await expect(page.getByText('Rs. 620').filter({ visible: true }).first()).toBeVisible();
     await page.getByLabel('Save this address for next time').check();
     await shot(page, `${size}-checkout`);
     await fits(page, 'checkout');
     await toConfirm(page);
-    await page.getByRole('button', { name: 'Confirm Order' }).click();
+    await page.getByRole('button', { name: /^Place order/ }).click();
     await expect(page).toHaveURL(/order-success/);
     await shot(page, `${size}-confirmation`);
     await fits(page, 'confirmation');
@@ -67,7 +67,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await expect(page.getByRole('link', { name: /Call rider/ })).toHaveCount(0);
     await page.getByText('4 stars', { exact: true }).locator('..').click();
     await page.getByLabel(/Tell the restaurant more/).fill('Hot and quick');
-    await page.getByLabel(/may show this to other guests/).check();
+    await page.getByLabel(/Show this to other guests/).check();
     await shot(page, `${size}-tracking`);
     await page.getByRole('button', { name: 'Send feedback' }).click();
     await expect(page.getByRole('heading', { name: 'Your feedback' })).toBeVisible();
@@ -113,11 +113,11 @@ test('a lost reply does not order twice', async ({ place }) => {
     await route.fetch();
     return route.abort();
   });
-  await page.getByRole('button', { name: 'Confirm Order' }).click();
+  await page.getByRole('button', { name: /^Place order/ }).click();
   await expect.poll(() => place.db('Order').countDocuments()).toBe(1);
-  await expect(page.getByRole('button', { name: 'Confirm Order' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Place order/ })).toBeEnabled();
   const [first] = await place.db('Order').find().lean();
-  await page.getByRole('button', { name: 'Confirm Order' }).click();
+  await page.getByRole('button', { name: /^Place order/ }).click();
   await expect(page).toHaveURL(new RegExp(`order-success\\?id=${first._id}`));
   expect(await place.db('Order').countDocuments()).toBe(1);
   // The same dish again is a new order.
@@ -134,11 +134,11 @@ test('a price that changed during checkout is shown before anything is ordered',
   await toConfirm(page);
   await place.db('Product').updateOne({ _id: place.karahi._id }, { price: 650 });
   place.clearMenuCache();
-  await page.getByRole('button', { name: 'Confirm Order' }).click();
+  await page.getByRole('button', { name: /^Place order/ }).click();
   await expect(page.getByText(/Prices have changed: your order now comes to Rs. 650/)).toBeVisible();
   expect(await place.db('Order').countDocuments()).toBe(0);
   await expect(page.getByText('Prices have changed since you filled your cart. This is the new total.')).toBeVisible();
-  await page.getByRole('button', { name: 'Confirm Order' }).click();
+  await page.getByRole('button', { name: /^Place order/ }).click();
   await expect(page).toHaveURL(/order-success/);
   expect((await place.lastOrder()).totalPrice).toBe(650);
 });
@@ -170,7 +170,7 @@ test('addresses are added, changed, made default, used and removed', async ({ pl
   await expect(page.getByRole('radio', { name: /Work/ })).toBeChecked();
   await page.getByLabel('Phone Number').fill('03001112222');
   await toConfirm(page);
-  await page.getByRole('button', { name: 'Confirm Order' }).click();
+  await page.getByRole('button', { name: /^Place order/ }).click();
   await expect(page).toHaveURL(/order-success/);
   const { shippingAddress } = await place.lastOrder();
   expect([shippingAddress.address, shippingAddress.area]).toEqual(['Office 22', 'Model Town']);
@@ -223,7 +223,7 @@ test('the owner sets up a zone; a manager can only pause it', async ({ place }) 
   await page.getByLabel('Delivery area').selectOption('Mozang');
   await expect(page.getByRole('alert').first()).toBeVisible();
   await page.getByRole('button', { name: 'Continue to Payment' }).click();
-  await expect(page.getByRole('button', { name: 'Confirm Order' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Place order/ })).toHaveCount(0);
 });
 
 test('without live updates, tracking and the bell still catch up', async ({ place }) => {
@@ -235,4 +235,47 @@ test('without live updates, tracking and the bell still catch up', async ({ plac
   await place.api(await place.token('chef'), 'PUT', `/api/orders/${order._id}/start`);
   await expect(page.getByRole('button', { name: 'Cancel order' })).toHaveCount(0, { timeout: 25_000 });
   await expect(page.getByRole('link', { name: /Notifications, 2 new/ })).toBeVisible({ timeout: 40_000 });
+});
+
+test('a sign-in code typed quickly keeps every digit', async ({ place }) => {
+  const page = await place.visit();
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill('quick@example.test');
+  await page.getByRole('button', { name: 'Send code' }).click();
+  const box = (n) => page.getByLabel(`Digit ${n} of 6`);
+  await expect(box(1)).toBeFocused();
+  // Slowly enough to go past any late jump of the cursor back to the first box.
+  for (let n = 1; n <= 5; n += 1) {
+    await page.keyboard.type(String(n));
+    await expect(box(n + 1)).toBeFocused();
+    await page.waitForTimeout(100);
+    await expect(box(n + 1)).toBeFocused();
+  }
+  for (let n = 1; n <= 5; n += 1) await expect(box(n)).toHaveValue(String(n));
+});
+
+test('on a slow connection the cart is saved one change at a time, and before the order', async ({ place }) => {
+  const page = await place.customer();
+  let running = 0; let most = 0; let saves = 0; let duringOrder = 0;
+  await page.route('**/api/cart', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    running += 1; saves += 1; most = Math.max(most, running);
+    await new Promise((resolve) => { setTimeout(resolve, 2500); });
+    const response = await route.fetch();
+    running -= 1;
+    return route.fulfill({ response });
+  });
+  await page.route('**/api/orders', (route) => { if (route.request().method() === 'POST') duringOrder = running; return route.continue(); });
+  await inBasket(page, place);
+  await page.goto('/cart');
+  await expect.poll(() => saves).toBe(1);
+  await page.getByRole('button', { name: 'Increase quantity' }).click();
+  await expect.poll(() => saves, { timeout: 15000 }).toBe(2);
+  await expect.poll(() => running, { timeout: 15000 }).toBe(0);
+  expect(most, 'saves at the same moment').toBe(1);
+  const order = await place.buy(page);
+  expect(order.orderItems).toHaveLength(1);
+  expect(duringOrder, 'saves still running when the order was sent').toBe(0);
+  await expect.poll(() => running, { timeout: 15000 }).toBe(0);
+  expect(most, 'saves at the same moment').toBe(1);
 });

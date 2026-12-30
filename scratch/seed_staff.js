@@ -1,4 +1,5 @@
 require('dotenv').config({ path: './server/.env' });
+require('../server/scripts/requireLocalDatabase')();
 const mongoose = require('mongoose');
 const Staff = require('./server/models/Staff');
 

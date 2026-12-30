@@ -1,7 +1,7 @@
 const asyncHandler = require('express-async-handler');
 const Product = require('../models/Product');
 const { emitEvent } = require('../services/socketService');
-const { getCachedMenu, setCachedMenu, clearMenuCache } = require('../services/cacheService');
+const { getCachedMenu, getMenuAnswer, setMenuAnswer, setCachedMenu, clearMenuCache } = require('../services/cacheService');
 const { httpError } = require('../services/httpError');
 const { runInTransaction } = require('../services/transaction');
 const { recordAudit } = require('../services/auditService');
@@ -15,9 +15,15 @@ const OPTIONAL_FIELDS = [
   'isSpecial', 'isVegetarian', 'spicyLevel', 'dietaryInfo', 'tags', 'preparationTime', 'lowStockThreshold', 'isBestSeller',
 ];
 
+const readPct = (value) => {
+  const code = cleanText(value, 12).replace(/\D/g, '');
+  if (code && code.length !== 8) throw httpError(400, 'A PCT code has 8 digits');
+  return code || undefined;
+};
 // Only what was sent. An empty code is removed, because codes are unique.
 const readMenuFields = (body) => ({
   ...(body.variationGroups !== undefined && { variationGroups: readGroups(body.variationGroups) }),
+  ...(body.pctCode !== undefined && { pctCode: readPct(body.pctCode) }),
   ...(body.code !== undefined && { code: cleanText(body.code, 12).toUpperCase() || undefined }),
 });
 const codeTaken = (error) => { throw error.code === 11000 && error.keyPattern?.code ? httpError(409, 'Another dish has this code') : error; };
@@ -36,8 +42,14 @@ const getProducts = asyncHandler(async (req, res) => {
   
   // Try to get from cache if no filters
   if (!category && !isSpecial && !dietary && !req.query.mood) {
+    const ready = getMenuAnswer();
+    if (ready) return res.type('json').send(ready);
     const cached = getCachedMenu();
-    if (cached) return res.json(await withServed(cached));
+    if (cached) {
+      const answer = JSON.stringify(await withServed(cached));
+      if (getCachedMenu()) setMenuAnswer(answer); // not if the menu changed meanwhile
+      return res.type('json').send(answer);
+    }
   }
 
   const query = {};

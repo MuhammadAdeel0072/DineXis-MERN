@@ -1,18 +1,21 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { Mail, Loader2, ArrowRight, Shield, ChevronLeft, RefreshCw } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ChevronLeft } from 'lucide-react';
 import toast from 'react-hot-toast';
+import burger from '../assets/art/burger.webp';
+import Logo from '../components/Logo';
+import { ActionBar } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
-import { motion, AnimatePresence } from 'framer-motion';
-
-
 
 const SignIn = () => {
-    const { sendOTP, verifyOTP, isSignedIn, loading: authLoading } = useAuth();
+    const { sendOTP, verifyOTP, isSignedIn } = useAuth();
     const navigate = useNavigate();
+    // Back to the page that asked for it. Only pages of this app.
+    const from = useLocation().state?.from;
+    const next = typeof from === 'string' && /^\/(?!\/)/.test(from) ? from : '/';
 
-    // Step management: 'phone' or 'otp'
-    const [step, setStep] = useState('phone');
+    // 'email' or 'otp'
+    const [step, setStep] = useState('email');
 
     // Email input state
     const [email, setEmail] = useState('');
@@ -29,12 +32,15 @@ const SignIn = () => {
     const [loading, setLoading] = useState(false);
     const submittingRef = useRef(false);
 
+    // At once: after a delay, the cursor would jump away from a digit being typed.
+    useEffect(() => { if (step === 'otp') otpRefs.current[0]?.focus(); }, [step]);
+
     // Redirect if already signed in
     useEffect(() => {
         if (isSignedIn) {
-            navigate('/');
+            navigate(next, { replace: true });
         }
-    }, [isSignedIn, navigate]);
+    }, [isSignedIn, navigate, next]);
 
     // Resend timer countdown
     useEffect(() => {
@@ -68,8 +74,6 @@ const SignIn = () => {
             setStep('otp');
             setResendTimer(30);
             setOtpDigits(['', '', '', '', '', '']);
-            // Auto-focus first OTP input
-            setTimeout(() => otpRefs.current[0]?.focus(), 300);
         } catch {
             // Error toast handled in AuthContext
         } finally {
@@ -109,7 +113,7 @@ const SignIn = () => {
         setLoading(true);
         try {
             await verifyOTP(email, otp);
-            navigate('/');
+            navigate(next, { replace: true });
         } catch {
             // Error handled in context
         } finally {
@@ -164,189 +168,43 @@ const SignIn = () => {
     };
 
     return (
-        <div className="min-h-dvh flex items-center justify-center px-4 py-8 sm:p-4 bg-charcoal">
-            <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, ease: 'easeOut' }}
-                className="bg-charcoal w-full md:max-w-md rounded-3xl border border-gold/30 shadow-[0_0_40px_rgba(212,175,55,0.15)] relative flex flex-col overflow-hidden"
-            >
-                {/* Loading Overlay */}
-                <AnimatePresence>
-                    {(loading || authLoading) && (
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            role="status"
-                            aria-busy="true"
-                            className="absolute inset-0 bg-charcoal/95 backdrop-blur-md flex flex-col items-center justify-center z-50"
-                        >
-                            <Loader2 className="w-16 h-16 text-gold animate-spin mb-6" aria-hidden="true" />
-                            <p className="text-xl font-bold text-gold tracking-wider font-serif">
-                                {step === 'phone' ? 'Sending OTP...' : 'Verifying...'}
-                            </p>
-                            <p className="text-muted text-xs font-bold uppercase tracking-widest mt-2">Please wait</p>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-
-                {/* Header */}
-                <div className="p-6 sm:p-8 border-b border-white/10 text-center">
-                    <h2 className="text-3xl sm:text-4xl font-serif font-black text-gold tracking-wide sm:tracking-wider uppercase">
-                        {step === 'phone' ? (
-                            <>SIGN <span className="text-gold">IN</span></>
-                        ) : (
-                            <>VERIFY <span className="text-gold">OTP</span></>
-                        )}
-                    </h2>
-                    <p className="text-xs text-muted font-bold uppercase tracking-widest mt-1">
-                        {step === 'phone' ? 'Welcome to DineXis' : `Code sent to ${email}`}
-                    </p>
-                </div>
-
-                <div className="p-5 sm:p-8">
-                    <AnimatePresence mode="wait">
-                        {/* ======== STEP 1: PHONE INPUT ======== */}
-                        {step === 'phone' && (
-                            <motion.form
-                                key="phone-step"
-                                initial={{ opacity: 0, x: -20 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                exit={{ opacity: 0, x: -20 }}
-                                transition={{ duration: 0.3 }}
-                                onSubmit={handleSendOTP}
-                                className="space-y-6"
-                            >
-                                <div className="space-y-2">
-                                    <label htmlFor="email-input" className="dx-label">Email Address</label>
-                                    <div className="flex gap-2">
-                                        {/* Email Input */}
-                                        <div className="relative flex-1 min-w-0">
-                                            <Mail className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${isEmailValid ? 'text-success' : 'text-muted'}`} size={20} />
-                                            <input
-                                                id="email-input"
-                                                type="email"
-                                                autoComplete="email"
-                                                aria-describedby="email-hint"
-                                                aria-invalid={email.length > 0 && !isEmailValid}
-                                                className={`w-full pl-12 pr-4 py-4 bg-white/5 border rounded-2xl outline-none transition-all font-bold text-white placeholder:text-muted text-base sm:text-lg tracking-normal sm:tracking-wider min-h-[56px] ${isEmailValid ? 'border-success/50 focus:border-success' : 'border-white/10 focus:border-gold'}`}
-                                                placeholder="alex@example.com"
-                                                value={email}
-                                                onChange={handleEmailChange}
-                                                autoFocus
-                                            />
-                                        </div>
-                                    </div>
-                                    <p id="email-hint" className="text-xs text-muted font-medium ml-1 mt-1">
-                                        {email.length > 0 && !isEmailValid
-                                            ? <span role="alert" className="text-error">Enter a valid email address, e.g. alex@example.com</span>
-                                            : 'Enter your email address to receive a verification code'}
-                                    </p>
-                                </div>
-
-                                <button
-                                    type="submit"
-                                    disabled={!isEmailValid || loading}
-                                    className={`w-full py-4 rounded-2xl font-bold text-lg transition-all flex items-center justify-center gap-3 shadow-xl ${(!isEmailValid || loading) ? 'bg-white/5 text-muted cursor-not-allowed border border-white/10' : 'bg-gold hover:opacity-90 text-charcoal hover:shadow-[0_0_20px_rgba(212,175,55,0.4)] active:scale-[0.98]'}`}
-                                >
-                                    {loading ? 'Sending code...' : 'Send OTP'}
-                                    <ArrowRight size={20} aria-hidden="true" />
-                                </button>
-                            </motion.form>
-                        )}
-
-                        {/* ======== STEP 2: OTP VERIFICATION ======== */}
-                        {step === 'otp' && (
-                            <motion.form
-                                key="otp-step"
-                                initial={{ opacity: 0, x: 20 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                exit={{ opacity: 0, x: 20 }}
-                                transition={{ duration: 0.3 }}
-                                onSubmit={handleVerifyOTP}
-                                className="space-y-6"
-                            >
-                                {/* Back button */}
-                                <button
-                                    type="button"
-                                    onClick={() => setStep('phone')}
-                                    className="flex items-center gap-2 min-h-[44px] px-2 -ml-2 text-muted hover:text-gold transition-colors text-sm font-bold"
-                                >
-                                    <ChevronLeft size={16} />
-                                    Change Email
-                                </button>
-
-                                {/* OTP Input Grid */}
-                                <div className="space-y-2">
-                                    <span id="otp-label" className="dx-label">Enter 6-Digit Code</span>
-                                    <div role="group" aria-labelledby="otp-label" className="flex gap-1.5 sm:gap-2 justify-center max-w-full">
-                                        {otpDigits.map((digit, idx) => (
-                                            <input
-                                                key={idx}
-                                                ref={el => otpRefs.current[idx] = el}
-                                                type="text"
-                                                aria-label={`Digit ${idx + 1} of 6`}
-                                                autoComplete={idx === 0 ? 'one-time-code' : 'off'}
-                                                inputMode="numeric"
-                                                maxLength={1}
-                                                value={digit}
-                                                onChange={(e) => handleOtpChange(idx, e.target.value)}
-                                                onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                                                onPaste={idx === 0 ? handleOtpPaste : undefined}
-                                                className={`flex-1 min-w-0 max-w-12 h-14 sm:w-14 sm:h-16 sm:flex-none text-center text-xl sm:text-2xl font-black bg-white/5 border rounded-2xl outline-none transition-all text-white focus:border-gold focus:shadow-[0_0_15px_rgba(212,175,55,0.2)] ${digit ? 'border-gold/50' : 'border-white/10'}`}
-                                            />
-                                        ))}
-                                    </div>
-                                </div>
-
-                                {/* Resend Timer */}
-                                <div className="text-center">
-                                    {resendTimer > 0 ? (
-                                        <p className="text-xs text-muted font-bold">
-                                            Resend OTP in <span className="text-gold">{resendTimer}s</span>
-                                        </p>
-                                    ) : (
-                                        <button
-                                            type="button"
-                                            onClick={handleResend}
-                                            disabled={loading}
-                                            className="flex items-center gap-2 min-h-[44px] px-3 text-gold hover:text-gold transition-colors text-xs font-bold uppercase tracking-widest mx-auto"
-                                        >
-                                            <RefreshCw size={12} />
-                                            Resend Code
-                                        </button>
-                                    )}
-                                </div>
-
-                                {/* Verify Button */}
-                                <button
-                                    type="submit"
-                                    disabled={otpDigits.some(d => !d) || loading}
-                                    className={`w-full py-4 rounded-2xl font-bold text-lg transition-all flex items-center justify-center gap-3 shadow-xl ${(otpDigits.some(d => !d) || loading) ? 'bg-white/5 text-muted cursor-not-allowed border border-white/10' : 'bg-gold hover:opacity-90 text-charcoal hover:shadow-[0_0_20px_rgba(212,175,55,0.4)] active:scale-[0.98]'}`}
-                                >
-                                    {loading ? 'Verifying...' : 'Verify & Continue'}
-                                    <Shield size={20} aria-hidden="true" />
-                                </button>
-
-                                <p className="text-[10px] text-center text-muted uppercase tracking-widest px-4 leading-relaxed">
-                                    Check your email for the 6-digit verification code.
-                                    {import.meta.env.DEV && ' (Dev: Check server console)'}
-                                </p>
-                            </motion.form>
-                        )}
-                    </AnimatePresence>
-                </div>
-
-                {/* Footer */}
-                <div className="bg-white/5 py-4 border-t border-white/10 flex flex-wrap justify-between items-center gap-x-4 gap-y-2 text-[10px] font-black uppercase tracking-wide sm:tracking-widest text-muted px-5 sm:px-8">
-                    <span className="flex items-center gap-2 text-success">
-                        <span className="w-1.5 h-1.5 bg-success rounded-full animate-pulse shadow-[0_0_5px_currentColor]"></span>
-                        Secure Connection
-                    </span>
-                    <span>DineXis</span>
-                </div>
-            </motion.div>
+        <div className="w-full max-w-[470px] mx-auto px-5 pb-8 md:pb-16">
+            {step === 'email' ? (
+                <form key="email" onSubmit={handleSendOTP} noValidate className="dx-rise pt-8 md:pt-2">
+                    <img src={burger} alt="" className="w-[250px] md:w-[280px] mx-auto mb-7" />
+                    <Logo />
+                    <h1 className="dx-title mt-3">Sign in or join</h1>
+                    <p className="dx-help mt-2 mb-6">We email you a six-digit code. No password to remember.</p>
+                    <label htmlFor="email-input" className="dx-label">Email</label>
+                    <input
+                        id="email-input" type="email" autoComplete="email" inputMode="email" className="dx-input" placeholder="name@example.com"
+                        aria-invalid={email.length > 0 && !isEmailValid} aria-describedby="email-hint" value={email} onChange={handleEmailChange}
+                    />
+                    <p id="email-hint" aria-live="polite" className="text-sm text-danger min-h-[1.25rem] mt-1.5">{email.length > 5 && !isEmailValid ? 'Enter the whole address, for example name@example.com.' : ''}</p>
+                    <button type="submit" disabled={!isEmailValid || loading} className="dx-btn-primary w-full mt-2">{loading ? 'Sending the code…' : 'Send code'}</button>
+                    <p className="text-center mt-3"><Link to="/menu" className="dx-link px-4">Browse without signing in</Link></p>
+                </form>
+            ) : (
+                <form key="otp" onSubmit={handleVerifyOTP} noValidate className="dx-rise pt-4 md:pt-8">
+                    <button type="button" onClick={() => setStep('email')} aria-label="Back, use another email" className="dx-touch -ml-3 inline-flex items-center justify-center rounded-full hover:bg-tint"><ChevronLeft className="w-6 h-6" aria-hidden="true" /></button>
+                    <h1 className="dx-title mt-4">Check your email</h1>
+                    <p className="dx-help mt-3 mb-5 dx-break">Code sent to {email}{import.meta.env.DEV && ' (in development: see the server log)'}</p>
+                    <div role="group" aria-label="Six-digit code" className="flex gap-2.5">
+                        {otpDigits.map((digit, idx) => (
+                            <input
+                                key={idx} ref={(el) => { otpRefs.current[idx] = el; }} type="text" inputMode="numeric" maxLength={1}
+                                aria-label={`Digit ${idx + 1} of 6`} autoComplete={idx === 0 ? 'one-time-code' : 'off'} value={digit}
+                                onChange={(e) => handleOtpChange(idx, e.target.value)} onKeyDown={(e) => handleOtpKeyDown(idx, e)} onPaste={idx === 0 ? handleOtpPaste : undefined}
+                                className="dx-input flex-1 px-0 h-[62px] text-center !text-2xl font-bold"
+                            />
+                        ))}
+                    </div>
+                    <div className="min-h-[44px] mt-3 flex items-center">
+                        {resendTimer > 0 ? <p className="text-sm text-soft">Send a new code in 0:{String(resendTimer).padStart(2, '0')}</p> : <button type="button" onClick={handleResend} disabled={loading} className="dx-link">Send a new code</button>}
+                    </div>
+                    <ActionBar className="md:mt-6"><button type="submit" disabled={otpDigits.some((d) => !d) || loading} className="dx-btn-primary w-full">{loading ? 'Checking…' : 'Verify'}</button></ActionBar>
+                </form>
+            )}
         </div>
     );
 };

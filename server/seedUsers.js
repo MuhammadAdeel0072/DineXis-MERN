@@ -1,8 +1,10 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
+import requireLocalDatabase from './scripts/requireLocalDatabase.js';
 import User from './models/User.js';  // adjust path if needed
 
 dotenv.config({ path: '../.env' });  // adjust if your .env is elsewhere
+requireLocalDatabase();
 
 const users = [
   {

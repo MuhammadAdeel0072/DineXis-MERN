@@ -7,7 +7,7 @@ export const money = (amount) => {
 
 export const differenceText = (n) => (n === 0 ? 'Matches' : `${money(Math.abs(n))} ${n > 0 ? 'too much' : 'missing'}`);
 
-const ACCOUNTS = { cash: 'Cash', drawer: 'My cash drawer', other_cash: 'Cash not from a drawer', other: 'Not recorded', Bank: 'Bank transfer' };
+const ACCOUNTS = { cash: 'Cash', drawer: 'My cash drawer', other_cash: 'Cash not from a drawer', other: 'Not recorded', Bank: 'Bank transfer', Online: 'Online payment', online: 'Online payment', cod: 'Cash', card: 'Card' };
 export const accountName = (account) => ACCOUNTS[account] || account || 'Not recorded';
 
 export const toPaisa = (amount) => Math.round(Number(amount || 0) * 100) / 100;

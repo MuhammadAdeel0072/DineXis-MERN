@@ -1,128 +1,57 @@
-import { useState, useEffect } from 'react';
-import api from '../services/api';
-import { Mail, Shield, ShieldCheck, Star, AlertCircle } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Search } from 'lucide-react';
+import PageTitle from '../components/PageTitle';
+import Pager from '../components/Pager';
+import PointsDialog from '../components/PointsDialog';
+import { Notice, Rows } from '../components/ui';
+import { LoadError, Loading } from '../components/stock/parts';
+import { useLoad } from '../hooks/useLoad';
 
+const LEVEL = { Silver: '', Gold: 'dx-badge-gold', Platinum: 'dx-badge-info' };
+const ROLE = { admin: 'Owner', manager: 'Manager', cashier: 'Cashier', chef: 'Chef', rider: 'Rider', waiter: 'Waiter' };
+
+/** Everyone with an account, and their points. */
 const UserManagement = () => {
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
+  const [params, setParams] = useSearchParams();
+  const search = params.get('search') || '';
+  const [typed, setTyped] = useState(search);
+  const [before, setBefore] = useState(search);
+  const [page, setPage] = useState(1);
+  const [points, setPoints] = useState(null); // whose points are open
+  // The search at the top of the office leads here too.
+  if (before !== search) { setBefore(search); setPage(1); if (typed.trim() !== search) setTyped(search); }
   useEffect(() => {
-    fetchUsers();
-  }, []);
-
-  const fetchUsers = async () => {
-    try {
-      const { data } = await api.get('/users');
-      setUsers(Array.isArray(data) ? data : []);
-      setError('');
-    } catch (err) {
-      console.error('Failed to fetch users', err);
-      setError(err.response?.data?.message || 'Could not load users.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
+    if (typed.trim() === search) return undefined;
+    const timer = setTimeout(() => setParams(typed.trim() ? { search: typed.trim() } : {}, { replace: true }), 300);
+    return () => clearTimeout(timer);
+  }, [typed, search, setParams]);
+  const { data, error, load } = useLoad(`/users?${new URLSearchParams({ page, limit: 25, ...(search && { search }) })}`, 'The customers could not be loaded.');
   return (
-    <motion.div 
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="space-y-6 md:space-y-10"
-    >
-      <header>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">User <span className="text-gold">Directory</span></h1>
-        <p className="text-muted mt-2 text-sm">Registered customers and their loyalty points.</p>
-      </header>
-
-      {error && (
-        <div className="dx-alert-error" role="alert">
-          <AlertCircle className="w-5 h-5 shrink-0 text-error" aria-hidden="true" />
-          <p className="flex-1 min-w-0">{error}</p>
-          <button type="button" onClick={() => { setLoading(true); fetchUsers(); }} className="dx-btn-ghost shrink-0">Retry</button>
-        </div>
+    <div className="space-y-[22px]">
+      <PageTitle title="Customers">{data ? `${data.total.toLocaleString()} ${search ? `found for “${search}”` : 'registered'}` : 'Everyone with an account, and their points.'}</PageTitle>
+      <div className="relative md:max-w-md"><Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-soft" aria-hidden="true" />
+        <input type="search" aria-label="Search customers" placeholder="Name, email or phone" value={typed} onChange={(e) => setTyped(e.target.value)} className="dx-input !pl-12" /></div>
+      <LoadError error={error} load={load} />
+      {!data ? !error && <Loading /> : (
+        <Rows label="Customers" cols="1.2fr 1.6fr 9rem 6rem 8rem 6.5rem" head={['Name', 'Email', 'Joined', 'Points>', 'Level', '']}
+          empty={search ? 'Nobody was found. Check the spelling, or search for a part of the name.' : 'Nobody has signed up yet. Customers appear here when they do.'}
+          items={data.users.map((u) => {
+            const name = [u.firstName, u.lastName].filter(Boolean).join(' ') || 'No name';
+            return {
+              key: u._id, label: name,
+              cells: [<span key="n" className="font-semibold">{name}{ROLE[u.role] && <span className="dx-badge ml-2">{ROLE[u.role]}</span>}</span>, <span key="e" className="text-soft">{u.email}</span>,
+                new Date(u.createdAt).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), (u.loyaltyPoints || 0).toLocaleString(),
+                <span key="l" className={`dx-badge ${LEVEL[u.loyaltyTier] || ''}`}>{u.loyaltyTier || 'Bronze'}</span>,
+                <button key="p" type="button" onClick={() => setPoints(u)} aria-label={`Points of ${name}, ${u.email}`} className="dx-btn-ghost dx-small">Points</button>],
+            };
+          })}>
+          <Pager page={data.page} pages={data.pages} total={data.total} onPage={setPage} />
+        </Rows>
       )}
-
-      <div className="glass rounded-[32px] border border-white/5 overflow-hidden shadow-2xl">
-        <div className="dx-table-wrap">
-          <table className="w-full text-left border-collapse">
-            <caption className="sr-only">Registered users with role, loyalty points and join date</caption>
-            <thead>
-              <tr className="bg-white/5 border-b border-white/10">
-                <th scope="col" className="text-left py-6 px-4 sm:px-6 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Customer Name</th>
-                <th scope="col" className="text-center py-6 px-4 sm:px-6 text-[13px] font-black uppercase tracking-[0.15em] text-gold">User Role</th>
-                <th scope="col" className="text-center py-6 px-4 sm:px-6 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Loyalty</th>
-                <th scope="col" className="text-left py-6 px-4 sm:px-6 text-[13px] font-black uppercase tracking-[0.15em] text-gold">Joined Date</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {loading ? (
-                <tr><td colSpan="4" className="px-8 py-10"><div role="status" aria-label="Loading users" className="space-y-3"><div className="dx-skeleton h-14" /><div className="dx-skeleton h-14" /><span className="sr-only">Loading users…</span></div></td></tr>
-              ) : users.length === 0 ? (
-                <tr><td colSpan="4" className="dx-empty">{error ? 'Users could not be loaded.' : 'No users registered yet. Customers who sign up will appear here.'}</td></tr>
-              ) : (
-                <AnimatePresence>
-                  {users.map((user) => (
-                    <motion.tr 
-                      layout
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      key={user._id} 
-                      className="hover:bg-white/[0.02] transition-colors group"
-                    >
-                      <td className="px-4 sm:px-8 py-6 sm:py-8">
-                        <div className="flex items-center gap-3 sm:gap-5">
-                          <div className="w-10 h-10 sm:w-14 sm:h-14 shrink-0 rounded-xl sm:rounded-2xl bg-gold/10 flex items-center justify-center border border-gold/20 text-gold font-serif font-bold text-base sm:text-xl group-hover:bg-gold group-hover:text-charcoal transition-all duration-500">
-                            {user.firstName ? user.firstName[0] : 'U'}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="font-bold text-soft-white text-base sm:text-lg tracking-tight break-words">{user.firstName} {user.lastName}</p>
-                            <p className="text-soft-white/40 text-xs mt-1 flex items-center gap-2 break-all">
-                              <Mail className="w-3 h-3 shrink-0 text-gold/40" />
-                              {user.email}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 sm:px-8 py-6 sm:py-8 text-center">
-                        <span className={`dx-badge ${user.role === 'admin' ? 'dx-badge-gold' : ''}`}>
-                          {user.role === 'admin' ? (
-                            <>
-                              <ShieldCheck className="w-3 h-3 sm:w-4 sm:h-4 text-gold" />
-                              <span className="text-xs font-bold text-gold uppercase tracking-widest">Admin</span>
-                            </>
-                          ) : (
-                            <>
-                              <Shield className="w-3 h-3 sm:w-4 sm:h-4 text-soft-white/30" />
-                              <span className="text-xs font-bold text-muted uppercase tracking-widest">User</span>
-                            </>
-                          )}
-                        </span>
-                      </td>
-                      <td className="px-4 sm:px-8 py-6 sm:py-8 text-center">
-                        <div className="flex flex-col items-center">
-                          <div className="flex items-center gap-1 sm:gap-1.5 text-gold mb-1">
-                            <Star className="w-3 h-3 sm:w-4 sm:h-4 fill-gold/20" />
-                            <span className="font-bold text-base sm:text-lg">{user.loyaltyPoints || 0}</span>
-                          </div>
-                          <span className="text-[10px] font-bold text-muted uppercase tracking-[0.15em]">
-                            {user.loyaltyTier || 'Novice'} Tier
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-4 sm:px-8 py-6 sm:py-8 text-soft-white/40 font-mono text-xs whitespace-nowrap">
-                        {new Date(user.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
-                      </td>
-                    </motion.tr>
-                  ))}
-                </AnimatePresence>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </motion.div>
+      <Notice title="How points work">The levels, what earns points and what they buy are set under Loyalty.</Notice>
+      {points && <PointsDialog user={points} onClose={() => setPoints(null)} onChanged={load} />}
+    </div>
   );
 };
 

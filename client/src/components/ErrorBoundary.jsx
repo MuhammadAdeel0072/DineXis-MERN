@@ -17,9 +17,9 @@ class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-dvh bg-charcoal flex flex-col items-center justify-center text-white p-4 sm:p-6 text-center">
-          <div role="alert" className="dx-card p-6 sm:p-8 max-w-md w-full dx-modal-panel space-y-5 border-error/30">
-            <h1 className="text-3xl font-serif font-black text-gold">Something went wrong</h1>
+        <div className="min-h-dvh flex items-center justify-center p-5 text-center">
+          <div role="alert" className="dx-card p-7 max-w-md w-full space-y-5">
+            <h1 className="text-3xl">Something went wrong</h1>
             <p className="dx-help">
               This page hit an unexpected problem. Reloading usually fixes it.
               If it keeps happening, go back to the home page and try again.

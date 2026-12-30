@@ -25,9 +25,13 @@ test('past reservations move to an archive that staff can still read', async ({ 
   await admin.getByRole('button', { name: 'Archive past reservations' }).click();
   await expect(admin.getByText('No reservations yet')).toBeVisible();
   await admin.getByRole('button', { name: 'Archive', exact: true }).click();
+  await admin.getByRole('button', { name: /^More about/ }).click();
   await expect(admin.getByText('Window table')).toBeVisible();
   await expect(admin.getByText(/ADV-77/)).toBeVisible();
-  await expect(admin.getByRole('button', { name: /confirm|cancel/i })).toHaveCount(0);
+  // Only the filter names the states: nothing here changes a booking.
+  await expect(admin.getByRole('dialog').getByRole('button', { name: /confirm|cancel|table|finish|received/i })).toHaveCount(0);
+  await admin.keyboard.press('Escape');
+  await expect(admin.getByRole('listitem').getByRole('button', { name: /confirm|cancel|finish/i })).toHaveCount(0);
   expect(await place.db('Reservation').countDocuments()).toBe(1);
 });
 
@@ -55,18 +59,53 @@ for (const [role, paths] of Object.entries(PAGES)) {
       await page.goto(`/${role}/${path}`);
       await expect(page.getByRole('heading').first(), path).toBeVisible();
       await page.waitForLoadState('networkidle');
-      await expect(page.locator('.dx-alert-error'), path).toHaveCount(0);
+      await expect(page.locator('.dx-alert-error, [data-kind=error]'), path).toHaveCount(0);
       await expect(page.locator('.dx-skeleton'), path).toHaveCount(0);
     }
   });
 }
+// The pages clip what is too wide, so the page's own width says nothing: look for
+// parts beyond the edge, except inside something that scrolls sideways.
+const beyondTheEdge = () => [...document.querySelectorAll('body *')].filter((element) => {
+  const box = element.getBoundingClientRect();
+  if (!box.width || !element.checkVisibility() || element.closest('.sr-only, .leaflet-container, svg') || (box.right <= innerWidth + 1 && box.left >= -1)) return false;
+  for (let around = element.parentElement; around !== document.body; around = around.parentElement) if (/auto|scroll|hidden/.test(getComputedStyle(around).overflowX)) return false;
+  return true;
+}).map((element) => element.textContent.trim().slice(0, 40));
+test('every kitchen page fits a small phone and a wall screen', async ({ place }) => {
+  await place.buy(await place.customer());
+  const page = await place.signIn('chef', { viewport: { width: 360, height: 740 } });
+  for (const [width, height] of [[360, 740], [1024, 768], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    for (const path of [...PAGES.chef, 'orders?view=wall']) {
+      await page.goto(`/chef/${path}`);
+      await expect(page.getByRole('heading').first(), path).toBeVisible();
+      expect(await page.evaluate(beyondTheEdge), `${path} fits ${width}`).toEqual([]);
+    }
+  }
+});
+test('every rider page fits a small phone, in English and in Urdu', async ({ place }) => {
+  const order = await place.cooked(await place.customer());
+  const token = await place.token('rider');
+  for (const step of ['claim', 'accept', 'pickup']) await place.api(token, 'POST', `/api/rider/${step}/${order._id}`);
+  const page = await place.signIn('rider', { viewport: { width: 340, height: 700 } });
+  for (const language of ['en', 'ur']) {
+    await page.evaluate((chosen) => localStorage.setItem('i18nextLng', chosen), language);
+    for (const path of [...PAGES.rider, 'orders?tab=active', 'route', `orders/${order._id}`]) {
+      await page.goto(`/rider/${path}`);
+      await expect(page.getByRole('heading').first(), path).toBeVisible();
+      await expect(page.locator('.dx-skeleton'), path).toHaveCount(0);
+      expect(await page.evaluate(beyondTheEdge), `${path} fits in ${language}`).toEqual([]);
+    }
+  }
+});
 test('every customer page opens, also on a phone', async ({ place }) => {
   const page = await place.customer('customer', { viewport: { width: 375, height: 740 } });
   for (const path of ['', 'menu', `menu/${place.karahi._id}`, 'cart', 'orders', 'order-history', 'help', 'reservation', 'profile', 'plans', 'plans/new', 'subscriptions', 'settings', 'notifications', 'profile?tab=address', 'profile?tab=notifications']) {
     await page.goto(`/${path}`);
     await expect(page.getByRole('heading').first(), path).toBeVisible();
     await page.waitForLoadState('networkidle');
-    await expect(page.locator('.dx-alert-error'), path).toHaveCount(0);
+    await expect(page.locator('.dx-alert-error, [data-kind=error]'), path).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${path} fits the screen`).toBeLessThanOrEqual(0);
   }
 });
@@ -92,10 +131,32 @@ test.describe('Without live updates, as on Vercel today', () => {
   test('screens recover when the connection drops and returns', async ({ place }) => {
     const chef = await place.signIn('chef');
     await chef.goto('/chef/orders');
-    await expect(chef.getByText('No Active Orders')).toBeVisible();
+    await expect(chef.getByText('All caught up')).toBeVisible();
     await chef.context().setOffline(true);
     const order = await place.buy(await place.customer());
+    await expect(chef.getByText(/No connection since/)).toBeVisible({ timeout: 25_000 });
     await chef.context().setOffline(false);
     await expect(chef.getByRole('heading', { name: order.orderNumber })).toBeVisible({ timeout: 25_000 });
+    await expect(chef.getByText(/No connection since/)).toHaveCount(0);
   });
+});
+
+test('the admin app starts small, and a page not opened before still opens without internet', async ({ place }) => {
+  const admin = await place.visit();
+  const scripts = new Map();
+  admin.on('response', async (res) => { if (/\/admin\/assets\/.*\.js$/.test(res.url())) scripts.set(res.url(), Number((await res.body().catch(() => '')).length)); });
+  await admin.goto('/admin/login');
+  await admin.waitForLoadState('networkidle');
+  const first = [...scripts.values()].reduce((sum, size) => sum + size, 0);
+  expect(first, `${Math.round(first / 1024)} KB of scripts for the first screen`).toBeLessThan(700 * 1024);
+
+  const cashier = await place.signIn('cashier');
+  await cashier.goto('/admin/counter');
+  await expect(cashier.getByRole('heading').first()).toBeVisible();
+  // The other pages come by themselves, a moment after the first one.
+  await expect.poll(() => cashier.evaluate(() => performance.getEntriesByType('resource').filter((r) => /\/assets\/(Tables|Takeaway|CashShifts|Insights)-.*\.js$/.test(r.name)).length)).toBe(4);
+  await cashier.context().setOffline(true);
+  await cashier.getByRole('link', { name: 'Takeaway' }).click();
+  await expect(cashier.getByRole('heading', { name: /Takeaway/ }).first()).toBeVisible();
+  await expect(cashier.getByText('Something went wrong')).toHaveCount(0);
 });

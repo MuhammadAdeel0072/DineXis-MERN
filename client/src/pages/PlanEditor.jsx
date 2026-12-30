@@ -1,10 +1,12 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useNavigate, useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Plus, Minus, Check, Loader2, Package, ShoppingCart, Edit3, X, CalendarDays } from 'lucide-react';
-import apiClient from '../services/apiClient';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Plus, X } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { motion, AnimatePresence } from 'framer-motion';
+import { ActionBar, Loading, Notice, PageHead, Sheet, Stepper } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
+import apiClient from '../services/apiClient';
+import { dayValue } from '../utils/dates';
+import { hour, money } from '../utils/money';
 
 const PlanEditor = () => {
   const { user } = useAuth();
@@ -21,12 +23,10 @@ const PlanEditor = () => {
   const [restaurantSchedule, setRestaurantSchedule] = useState([]);
   const [loadError, setLoadError] = useState('');
   const [formError, setFormError] = useState('');
-  const menuCloseRef = useRef(null);
-  const paymentCloseRef = useRef(null);
 
   // Subscription Logic States
   const [duration, setDuration] = useState('1W'); // '1W', '2W', '1M', '2M'
-  const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
+  const [startDate, setStartDate] = useState(() => dayValue());
   
   // Form State
   const [selectedDays, setSelectedDays] = useState([]);
@@ -34,10 +34,10 @@ const PlanEditor = () => {
 
   const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const durationOptions = useMemo(() => [
-    { label: '1 Week', value: '1W', weeks: 1 },
-    { label: '2 Weeks', value: '2W', weeks: 2 },
-    { label: '1 Month', value: '1M', weeks: 4 },
-    { label: '2 Months', value: '2M', weeks: 8 },
+    { label: '1 Week', short: '1 wk', value: '1W', weeks: 1 },
+    { label: '2 Weeks', short: '2 wk', value: '2W', weeks: 2 },
+    { label: '1 Month', short: '1 mo', value: '1M', weeks: 4 },
+    { label: '2 Months', short: '2 mo', value: '2M', weeks: 8 },
   ], []);
 
   const getAvailableTimes = (day) => {
@@ -130,20 +130,6 @@ const PlanEditor = () => {
     if (id) fetchPlan();
   }, [id, fetchProducts, fetchRestaurantSchedule, fetchPlan]);
 
-  // Modal keyboard support: focus the close button, Escape closes.
-  useEffect(() => {
-    if (showMenuModal) menuCloseRef.current?.focus();
-    if (showPaymentModal) paymentCloseRef.current?.focus();
-    if (!showMenuModal && !showPaymentModal) return undefined;
-    const onKey = (e) => {
-      if (e.key !== 'Escape') return;
-      if (showPaymentModal && !isActivating) { setShowPaymentModal(false); navigate('/plans'); }
-      else if (showMenuModal) setShowMenuModal(false);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [showMenuModal, showPaymentModal, isActivating, navigate]);
-
   const endDate = useMemo(() => {
     if (!startDate) return null;
     const start = new Date(startDate);
@@ -157,7 +143,7 @@ const PlanEditor = () => {
     setFormError('');
     const dayConfig = restaurantSchedule.find(d => d.day === day);
     if (dayConfig && !dayConfig.isOpen) {
-        setFormError(`DineXis is closed on ${day}, so deliveries are not available that day.`);
+        setFormError(`The restaurant is closed on ${day}.`);
         return;
     }
 
@@ -255,14 +241,6 @@ const PlanEditor = () => {
     return weekly * weeks;
   };
 
-  const totalMeals = () => {
-    const dailyMeals = Object.values(schedule).reduce((acc, dayData) => {
-      return acc + dayData.items.reduce((dayAcc, item) => dayAcc + item.qty, 0);
-    }, 0);
-    const weeks = durationOptions.find(o => o.value === duration).weeks;
-    return dailyMeals * weeks;
-  };
-
   const handleSave = async () => {
     if (isSubmitting) return;
     if (!startDate) {
@@ -356,447 +334,94 @@ const PlanEditor = () => {
       navigate('/plans');
     } catch (err) {
       toast.error(err.response?.data?.message || 'We could not confirm payment. Your plan is saved as unpaid — you can pay from the meal plans page.');
+      navigate('/plans'); // it is saved: staying here could save it twice
     } finally {
       setIsActivating(false);
       setShowPaymentModal(false);
     }
   };
 
-  if (loading) return (
-    <div role="status" aria-label="Loading meal plan" className="container mx-auto px-4 sm:px-6 py-16 max-w-7xl space-y-4">
-        <div className="dx-skeleton h-12 w-56 sm:w-72 max-w-full" />
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="dx-skeleton h-80" />
-            <div className="dx-skeleton h-80 lg:col-span-2" />
-        </div>
-        <p className="dx-help">Loading your meal plan…</p>
-    </div>
-  );
+  if (loading) return <div className="dx-narrow py-8"><Loading label="Loading your meal plan" /></div>;
+
+  const chosenDays = days.filter((d) => selectedDays.includes(d));
+  const emptyDays = chosenDays.filter((d) => !schedule[d]?.items.length);
+  const length = durationOptions.find((o) => o.value === duration);
+  const open = products.filter((p) => p.isAvailable);
+  const later = () => { if (!isActivating) { setShowPaymentModal(false); navigate('/plans'); } };
 
   return (
-    <div className="container mx-auto px-4 md:px-6 py-8 md:py-12 max-w-7xl">
-      {/* Header */}
-      <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center mb-8 sm:mb-12 gap-6 xl:gap-8">
+    <div className="dx-narrow pb-8">
+      <PageHead title={id ? 'Edit meal plan' : 'New meal plan'} backTo="/plans" />
+      {loadError && <Notice kind="error" className="mb-5" title={loadError} action={<button type="button" onClick={() => { setLoadError(''); fetchProducts(); fetchRestaurantSchedule(); }} className="dx-btn-ghost dx-small">Try again</button>} />}
+      <div className="space-y-5">
+        <div role="group" aria-labelledby="plan-length">
+          <p id="plan-length" className="dx-label">How long?</p>
+          <div className="flex flex-wrap gap-2">{durationOptions.map((o) => <button key={o.value} type="button" aria-label={o.label} aria-pressed={duration === o.value} onClick={() => setDuration(o.value)} className="dx-chip">{o.short}</button>)}</div>
+        </div>
         <div>
-          <Link to="/plans" className="inline-flex items-center gap-2 min-h-[44px] text-muted hover:text-gold text-sm font-bold mb-2 group">
-            <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" /> Back to meal plans
-          </Link>
-          <h1 className="text-3xl md:text-4xl font-serif font-bold text-white mb-2">
-            {id ? 'Edit' : 'Start'} Food Plan
-          </h1>
-          <p className="dx-help mt-2">Choose how long the plan runs, your delivery days and times, and the dishes for each day.</p>
+          <label htmlFor="plan-start-date" className="dx-label">Start date</label>
+          <input id="plan-start-date" type="date" min={dayValue()} value={startDate} onChange={(e) => setStartDate(e.target.value)} className="dx-input" />
+          {endDate && <p className="dx-hint">Ends on {new Date(`${endDate}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}</p>}
         </div>
-
-        <div className="flex flex-wrap items-center gap-4 sm:gap-6 bg-white/[0.02] border border-white/5 p-5 sm:p-6 md:p-8 rounded-[1.75rem] sm:rounded-[2.5rem] backdrop-blur-3xl shadow-2xl w-full xl:w-auto">
-            <div className="grid grid-cols-2 gap-4 sm:gap-8 w-full sm:w-auto sm:pr-8 sm:border-r border-white/5 min-w-0">
-                <div>
-                   <p className="text-[10px] font-black uppercase tracking-widest text-gold mb-1">Total Meals</p>
-                   <p className="text-xl sm:text-2xl font-black text-white dx-break">{totalMeals()} <span className="text-sm text-muted">meals</span></p>
-                </div>
-                <div>
-                   <p className="text-[10px] font-black uppercase tracking-widest text-gold mb-1">Total Price</p>
-                   <p className="text-xl sm:text-2xl font-black text-white dx-break">Rs. {calculateFullTotal()}</p>
-                </div>
+        <div role="group" aria-labelledby="plan-days">
+          <p id="plan-days" className="dx-label">Delivery days</p>
+          <div className="flex gap-1 min-[390px]:gap-1.5 md:gap-2">
+            {days.map((d) => { const closed = restaurantSchedule.find((x) => x.day === d)?.isOpen === false; return <button key={d} type="button" aria-label={closed ? `${d}, closed` : d} title={closed ? `Closed on ${d}` : d} aria-pressed={selectedDays.includes(d)} disabled={closed} onClick={() => toggleDay(d)} className="dx-chip w-11 min-w-0 shrink px-0">{d[0]}</button>; })}
+          </div>
+        </div>
+        {chosenDays.map((d) => (
+          <section key={d} aria-label={d} className="dx-rise dx-card p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="dx-h3">{d}</h2>
+              <div className="flex items-center gap-2"><label htmlFor={`plan-time-${d}`} className="text-sm text-soft">at</label><select id={`plan-time-${d}`} aria-label={`Delivery time on ${d}`} value={schedule[d].time} onChange={(e) => handleTimeChange(d, e.target.value)} className="dx-input w-auto min-h-[44px] py-1.5">{(getAvailableTimes(d).length ? getAvailableTimes(d) : [{ value: schedule[d].time, label: hour(schedule[d].time) }]).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></div>
             </div>
-            <button
-              onClick={handleSave}
-              disabled={isSubmitting || selectedDays.length === 0}
-              className="dx-btn-primary px-8 py-4 min-h-[52px] w-full sm:w-auto uppercase tracking-widest"
-            >
-              {isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <Check className="w-5 h-5" aria-hidden="true" />}
-              {isSubmitting ? 'Saving…' : id ? 'Save changes' : 'Start plan'}
-            </button>
-        </div>
+            <ul className="divide-y divide-line my-2">
+              {schedule[d].items.map((item) => (
+                <li key={item.itemKey} className="flex flex-wrap items-center gap-3 py-3">
+                  <img src={item.image} alt="" className="dx-picture w-14 h-14 rounded-2xl" />
+                  <p className="flex-1 min-w-[7rem]"><span className="block font-semibold dx-break">{item.name}</span><span className="block text-sm text-soft">{item.size} · {money(item.price * item.qty)}</span></p>
+                  <div className="flex items-center ml-auto"><Stepper qty={item.qty} name={`${item.name} on ${d}`} onChange={(qty) => updateQtyForDay(d, item.itemKey, qty - item.qty)} /><button type="button" aria-label={`Remove ${item.name} from ${d}`} onClick={() => removeItemFromDay(d, item.itemKey)} className="dx-touch inline-flex items-center justify-center rounded-full text-soft hover:text-danger"><X className="w-5 h-5" aria-hidden="true" /></button></div>
+                </li>
+              ))}
+            </ul>
+            <button type="button" onClick={() => openMenuForDay(d)} aria-label={`Choose dishes for ${d}`} className="dx-btn-ghost dx-small"><Plus className="w-4 h-4" aria-hidden="true" />Choose dishes</button>
+          </section>
+        ))}
+        {emptyDays.length > 0 && <Notice kind="warning" title={`No dishes for ${emptyDays.join(' and ')}`}>Choose dishes to continue.</Notice>}
       </div>
+      <ActionBar className="md:mt-7">
+        {formError && <Notice kind="error" className="mb-3">{formError}</Notice>}
+        <p className="flex items-baseline justify-between mb-3"><span className="text-soft">{length.label}</span><strong className="text-xl">{money(calculateFullTotal())}</strong></p>
+        <button type="button" onClick={handleSave} disabled={isSubmitting} className="dx-btn-primary w-full">{isSubmitting ? 'Saving…' : id ? 'Save changes' : 'Save and pay'}</button>
+      </ActionBar>
 
-      {loadError && (
-        <div role="alert" className="dx-alert-error mb-6">
-          <p className="flex-1">{loadError}</p>
-          <button type="button" className="dx-btn-ghost shrink-0" onClick={() => { setLoadError(''); fetchProducts(); fetchRestaurantSchedule(); }}>
-            Retry
-          </button>
-        </div>
-      )}
-      {formError && (
-        <div role="alert" className="dx-alert-error mb-6"><p>{formError}</p></div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-12">
-        {/* LEFT COLUMN: CONFIG */}
-        <div className="lg:col-span-1 space-y-6 sm:space-y-8 min-w-0">
-            {/* Step 1: Duration & Dates */}
-            <section className="bg-white/[0.02] border border-white/5 p-5 sm:p-8 rounded-[1.75rem] sm:rounded-[2.5rem] backdrop-blur-xl relative overflow-hidden group">
-              <div className="absolute top-0 left-0 w-1 h-full bg-gold/20 group-hover:bg-gold transition-colors"></div>
-              <div className="flex items-center gap-4 mb-6 sm:mb-8">
-                <h2 className="text-xl font-serif font-black text-white uppercase tracking-tight">How long?</h2>
-              </div>
-              
-              <div className="grid grid-cols-2 gap-3 mb-8 sm:mb-10">
-                {durationOptions.map(opt => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={duration === opt.value}
-                    onClick={() => setDuration(opt.value)}
-                    className={`min-h-[44px] px-4 py-3 rounded-xl border text-sm font-bold transition-all ${
-                      duration === opt.value ? 'bg-gold text-charcoal border-gold' : 'bg-white/5 border-white/10 text-muted hover:border-gold/40 hover:text-white'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="space-y-6">
-                  <div className="space-y-3">
-                      <label htmlFor="plan-start-date" className="dx-label">Start date *</label>
-                      <input
-                        id="plan-start-date"
-                        type="date"
-                        min={new Date().toISOString().split('T')[0]}
-                        value={startDate}
-                        onChange={(e) => setStartDate(e.target.value)}
-                        className="dx-input [color-scheme:dark]"
-                      />
+      <Sheet wide open={showMenuModal} title={`Dishes for ${activeEditingDay}`} onClose={() => setShowMenuModal(false)}>
+        <p className="dx-help mb-3">Press a size to add it or take it away.</p>
+        {open.length === 0 ? <Notice kind="warning" action={<button type="button" onClick={fetchProducts} className="dx-btn-ghost dx-small">Try again</button>}>There are no dishes to choose from right now.</Notice> : (
+          <ul className="divide-y divide-line">
+            {open.map((product) => (
+              <li key={product._id} className="flex items-center gap-4 py-3">
+                <img src={product.image} alt="" loading="lazy" className="dx-picture w-16 h-16" />
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold dx-break mb-1.5">{product.name}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(product.variants?.length ? product.variants : [{ name: 'Regular', price: product.price }]).map((v) => {
+                      const has = schedule[activeEditingDay]?.items.some((i) => i.itemKey === `${product._id}-${v.name}`);
+                      return <button key={v.name} type="button" aria-pressed={Boolean(has)} aria-label={`${product.name}, ${v.name}, ${money(v.price)}`} onClick={() => toggleItemForDay(product, v.name, v.price)} className="dx-chip text-sm px-3.5">{v.name} · {money(v.price)}</button>;
+                    })}
                   </div>
-                  <div className="space-y-3">
-                      <span className="dx-label" id="plan-end-date-label">Ends on</span>
-                      <div className="w-full bg-white/5 border border-white/5 rounded-2xl p-4 sm:p-5 text-muted font-bold flex items-center justify-between gap-3 min-h-[52px]">
-                        <span className="text-sm" aria-labelledby="plan-end-date-label">{endDate || 'Choose a start date'}</span>
-                        <CalendarDays className="w-4 h-4 text-white/10" />
-                      </div>
-                  </div>
-              </div>
-            </section>
-
-            {/* Step 2: Day Selection */}
-            <section className="bg-white/[0.02] border border-white/5 p-5 sm:p-8 rounded-[1.75rem] sm:rounded-[2.5rem] backdrop-blur-xl relative overflow-hidden group">
-               <div className="flex items-center gap-4 mb-6 sm:mb-8">
-                  <h2 className="text-xl font-serif font-black text-white uppercase tracking-tight">Days</h2>
-               </div>
-              
-              <div className="flex flex-wrap gap-2">
-                {days.map(d => {
-                  const dayConfig = restaurantSchedule.find(sch => sch.day === d);
-                  const isClosed = dayConfig && !dayConfig.isOpen;
-                  return (
-                    <button
-                      key={d}
-                      type="button"
-                      aria-pressed={selectedDays.includes(d)}
-                      aria-label={isClosed ? `${d} (restaurant closed)` : d}
-                      onClick={() => toggleDay(d)}
-                      disabled={isClosed}
-                      className={`min-h-[44px] px-4 py-2.5 rounded-xl border text-sm font-bold transition-all relative ${
-                        selectedDays.includes(d) 
-                          ? 'bg-gold/10 text-gold border-gold' 
-                          : isClosed
-                            ? 'bg-white/[0.01] border-white/5 text-muted/50 cursor-not-allowed line-through'
-                            : 'bg-white/5 border-white/10 text-muted hover:border-gold/40 hover:text-white'
-                      }`}
-                    >
-                      {d}
-                      {isClosed && (
-                        <div className="absolute -top-1 -right-1">
-                          <X className="w-3 h-3 text-red-500/40" />
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-              {selectedDays.length === 0 && (
-                  <p className="text-sm text-muted mt-4">Select at least one delivery day to continue.</p>
-              )}
-            </section>
-          </div>
-
-        {/* RIGHT COLUMN: PER-DAY CONFIG */}
-        <div className="lg:col-span-2 min-w-0">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <AnimatePresence>
-                    {selectedDays.length === 0 ? (
-                        <motion.div 
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            className="col-span-full py-16 sm:py-32 px-4 text-center bg-white/[0.01] border border-dashed border-white/5 rounded-[2rem] sm:rounded-[3rem] flex flex-col items-center justify-center"
-                        >
-                            <Package className="w-14 h-14 text-gold/50 mb-5" aria-hidden="true" />
-                            <h3 className="text-xl font-serif font-black text-white">Select delivery days to begin</h3><p className="dx-help mt-2 px-6">Then choose a time and dishes for each day.</p>
-                        </motion.div>
-                    ) : (
-                        selectedDays.map(day => (
-                        <motion.div
-                            key={day}
-                            initial={{ opacity: 0, y: 20 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.95 }}
-                            className="bg-white/[0.02] border border-white/5 rounded-[1.75rem] sm:rounded-[2.5rem] overflow-hidden backdrop-blur-xl flex flex-col min-w-0 hover:border-gold/30 transition-all group h-full shadow-lg"
-                        >
-                            <div className="p-5 sm:p-8 border-b border-white/5 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white/[0.01]">
-                                <div>
-                                    <h3 className="text-2xl font-serif font-black text-white">{day}</h3>
-                                    {restaurantSchedule.find(d => d.day === day) && (
-                                        <p className="text-sm text-muted mt-1">
-                                            Open: {restaurantSchedule.find(d => d.day === day).openTime} - {restaurantSchedule.find(d => d.day === day).closeTime}
-                                        </p>
-                                    )}
-                                </div>
-                                <div className="flex flex-wrap items-center gap-3">
-                                    <label htmlFor={`plan-time-${day}`} className="text-sm font-bold text-muted">Delivery time</label>
-                                    <select
-                                        id={`plan-time-${day}`}
-                                        value={schedule[day]?.time}
-                                        onChange={(e) => handleTimeChange(day, e.target.value)}
-                                        className="dx-input w-full sm:w-auto flex-1 sm:flex-none min-h-[48px] text-gold font-bold cursor-pointer"
-                                    >
-                                        {getAvailableTimes(day).map(opt => (
-                                            <option key={opt.value} value={opt.value} className="bg-charcoal text-white">{opt.label}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div className="p-5 sm:p-8 flex-grow flex flex-col min-w-0">
-                            <div className="space-y-4 mb-8 flex-grow">
-                                {schedule[day]?.items.length === 0 ? (
-                                <div className="py-10 sm:py-12 px-4 text-center border-2 border-dashed border-white/5 rounded-[1.5rem] sm:rounded-[2rem] flex flex-col items-center justify-center h-full">
-                                    <Plus className="w-8 h-8 text-gold/50 mb-3" aria-hidden="true" />
-                                    <p className="text-sm text-muted">No dishes chosen for {day} yet</p>
-                                </div>
-                                ) : (
-                                schedule[day]?.items.map(item => (
-                                    <div key={item.itemKey} className="flex flex-wrap justify-between items-center gap-3 bg-black/20 p-3 sm:p-4 rounded-2xl border border-white/5 group/item hover:border-gold/20 transition-all">
-                                    <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-[10rem]">
-                                        <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden shrink-0 border border-white/10 shadow-lg">
-                                        <img src={item.image} alt="" className="w-full h-full object-cover" />
-                                        </div>
-                                        <div>
-                                        <p className="text-white font-black text-sm leading-tight uppercase tracking-tight dx-break">{item.name}</p>
-                                        <p className="text-sm text-muted mt-0.5">{item.size} · Rs. {item.price}</p>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-center gap-2 sm:gap-4 ml-auto">
-                                        <div className="flex items-center gap-1 sm:gap-3 bg-black/40 rounded-xl p-1.5 border border-white/5">
-                                        <button type="button" aria-label={`Decrease quantity of ${item.name} on ${day}`} disabled={item.qty <= 1} onClick={() => updateQtyForDay(day, item.itemKey, -1)} className="dx-touch flex items-center justify-center rounded-lg text-white hover:bg-white/10 disabled:opacity-40"><Minus className="w-4 h-4" aria-hidden="true" /></button>
-                                        <span aria-live="polite" className="text-sm font-black w-6 text-center text-white">{item.qty}</span>
-                                        <button type="button" aria-label={`Increase quantity of ${item.name} on ${day}`} onClick={() => updateQtyForDay(day, item.itemKey, 1)} className="dx-touch flex items-center justify-center rounded-lg text-white hover:bg-white/10"><Plus className="w-4 h-4" aria-hidden="true" /></button>
-                                        </div>
-                                        <button type="button" aria-label={`Remove ${item.name} from ${day}`} onClick={() => removeItemFromDay(day, item.itemKey)} className="dx-touch flex items-center justify-center rounded-lg border border-error/30 text-error hover:bg-error/10">
-                                        <X className="w-4 h-4" aria-hidden="true" />
-                                        </button>
-                                    </div>
-                                    </div>
-                                ))
-                                )}
-                            </div>
-
-                            <button
-                                type="button"
-                                onClick={() => openMenuForDay(day)}
-                                aria-label={`${schedule[day]?.items.length > 0 ? 'Edit' : 'Choose'} dishes for ${day}`}
-                                className="dx-btn-ghost w-full py-4 uppercase tracking-widest"
-                            >
-                                <Edit3 className="w-4 h-4" aria-hidden="true" /> {schedule[day]?.items.length > 0 ? 'Edit dishes' : 'Choose dishes'}
-                            </button>
-                            </div>
-                        </motion.div>
-                        ))
-                    )}
-                </AnimatePresence>
-            </div>
-        </div>
-      </div>
-
-      {/* Menu Selection Modal */}
-      <AnimatePresence>
-        {showMenuModal && (
-          <div className="dx-modal-backdrop z-[200] md:p-6 bg-black/90" onClick={() => setShowMenuModal(false)}>
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="plan-menu-title"
-              onClick={(e) => e.stopPropagation()}
-              initial={{ opacity: 0, scale: 0.95, y: 30 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 30 }}
-              className="dx-card overflow-hidden max-w-6xl w-full h-[calc(100dvh-2rem)] sm:h-[90dvh] flex flex-col relative"
-            >
-              <div className="p-5 sm:p-10 md:p-14 border-b border-white/5 flex justify-between items-start sm:items-center gap-4 sticky top-0 bg-charcoal/80 backdrop-blur-md z-10">
-                <div>
-                  <h2 id="plan-menu-title" className="text-2xl sm:text-4xl font-serif font-black text-white mb-2 dx-break">Choose dishes for <span className="text-gold">{activeEditingDay}</span></h2>
-                  <p className="dx-help">Delivery at {schedule[activeEditingDay]?.time}. Tap a size to add or remove that dish.</p>
                 </div>
-                <button
-                  ref={menuCloseRef}
-                  type="button"
-                  onClick={() => setShowMenuModal(false)}
-                  aria-label="Close dish selection"
-                  className="dx-touch shrink-0 flex items-center justify-center bg-white/5 hover:bg-gold text-white hover:text-charcoal rounded-2xl transition-all border border-white/10"
-                >
-                  <X className="w-6 h-6" aria-hidden="true" />
-                </button>
-              </div>
-
-              <div className="flex-grow overflow-y-auto overscroll-contain p-4 sm:p-10 md:p-14 custom-scrollbar min-w-0">
-                {products.filter(p => p.isAvailable).length === 0 ? (
-                  <div className="dx-empty">
-                    <h3 className="text-xl font-serif font-bold text-white mb-2">No dishes available</h3>
-                    <p className="mb-5">{loadError || 'The menu is empty right now. Please try again later.'}</p>
-                    <button type="button" className="dx-btn-primary" onClick={() => { setLoadError(''); fetchProducts(); }}>Retry</button>
-                  </div>
-                ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-                  {products.filter(p => p.isAvailable).map(product => (
-                    <div key={product._id} className="bg-white/[0.01] border border-white/5 rounded-[1.75rem] sm:rounded-[2.5rem] overflow-hidden flex flex-col group/prod min-w-0 hover:border-gold/20 transition-all">
-                      <div className="h-44 sm:h-56 overflow-hidden relative">
-                        <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
-                        <div className="absolute inset-0 bg-gradient-to-t from-charcoal via-transparent to-transparent" />
-                        <h4 className="absolute bottom-5 left-5 right-5 sm:bottom-6 sm:left-8 sm:right-8 text-white font-serif font-black text-xl sm:text-2xl leading-tight dx-break">{product.name}</h4>
-                      </div>
-                      
-                      <div className="p-5 sm:p-8 space-y-6">
-                        <div className="space-y-4">
-                          <p className="dx-label">Sizes</p>
-                          <div className="flex flex-col gap-2">
-                            {(product.variants && product.variants.length > 0 ? product.variants : [{ name: 'Regular', price: product.price }]).map(v => {
-                              const itemKey = `${product._id}-${v.name}`;
-                              const isSelected = schedule[activeEditingDay]?.items.find(i => i.itemKey === itemKey);
-                              return (
-                                <button
-                                  key={v.name}
-                                  type="button"
-                                  aria-pressed={Boolean(isSelected)}
-                                  aria-label={`${isSelected ? 'Remove' : 'Add'} ${product.name} (${v.name}) ${isSelected ? 'from' : 'to'} ${activeEditingDay}`}
-                                  onClick={() => toggleItemForDay(product, v.name, v.price)}
-                                  className={`min-h-[48px] px-4 sm:px-5 py-3 rounded-xl border text-sm font-bold transition-all flex items-center justify-between gap-3 text-left ${
-                                    isSelected ? 'bg-gold text-charcoal border-gold' : 'bg-black/20 border-white/10 text-muted hover:border-gold/40 hover:text-white'
-                                  }`}
-                                >
-                                  <div className="flex items-center gap-3">
-                                      <div className={`w-2 h-2 rounded-full ${isSelected ? 'bg-charcoal' : 'bg-gold'}`} />
-                                      <span>{v.name}</span>
-                                  </div>
-                                  <div className="flex items-center gap-4">
-                                      <span>Rs. {v.price}</span>
-                                      {isSelected ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4 opacity-20 group-hover/v:opacity-100 transition-opacity" />}
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                )}
-              </div>
-
-              <div className="p-4 sm:p-8 border-t border-white/5 bg-white/[0.01] flex flex-col sm:flex-row justify-between items-center gap-4 sm:gap-6 dx-safe-bottom">
-                 <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6">
-                     <div className="text-center">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-gold mb-1">Selected</p>
-                        <p className="text-2xl font-black text-white">{schedule[activeEditingDay]?.items.length} <span className="text-sm text-muted">dishes</span></p>
-                     </div>
-                     <div className="w-px h-10 bg-white/5"></div>
-                     <div className="text-center">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-gold mb-1">Daily Subtotal</p>
-                        <p className="text-xl sm:text-2xl font-black text-white dx-break">Rs. {schedule[activeEditingDay]?.items.reduce((acc, i) => acc + (i.price * i.qty), 0)}</p>
-                     </div>
-                 </div>
-                 <button
-                   type="button"
-                   onClick={() => setShowMenuModal(false)}
-                   className="dx-btn-primary w-full sm:w-auto px-10 py-4 min-h-[52px] uppercase tracking-widest"
-                 >
-                   Done choosing dishes
-                 </button>
-              </div>
-            </motion.div>
-          </div>
+              </li>
+            ))}
+          </ul>
         )}
-      </AnimatePresence>
+        <div className="sticky bottom-0 bg-card pt-3 -mb-1"><button type="button" onClick={() => setShowMenuModal(false)} className="dx-btn-primary w-full">Done · {money((schedule[activeEditingDay]?.items || []).reduce((sum, i) => sum + i.price * i.qty, 0))} for the day</button></div>
+      </Sheet>
 
-      {/* Payment Confirmation Modal */}
-      <AnimatePresence>
-        {showPaymentModal && (
-          <div className="dx-modal-backdrop z-[300] md:p-6 bg-black/95">
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="plan-payment-title"
-              initial={{ opacity: 0, scale: 0.9, y: 50 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 50 }}
-              className="dx-card dx-modal-panel border-gold/20 overflow-hidden max-w-lg w-full relative overflow-y-auto"
-            >
-              <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-gold to-transparent opacity-50"></div>
-              
-              <div className="p-6 sm:p-10 text-center">
-                <div className="w-20 h-20 sm:w-24 sm:h-24 bg-gold/10 rounded-full flex items-center justify-center mx-auto mb-6 sm:mb-8 border border-gold/20 shadow-[0_0_40px_rgba(212,175,55,0.1)]">
-                   <ShoppingCart className="w-10 h-10 text-gold" />
-                </div>
-                
-                <h2 id="plan-payment-title" className="text-3xl font-serif font-black text-white mb-4">Confirm payment</h2>
-                <p className="dx-help mb-8">
-                  Your meal plan is saved. Confirm payment of{' '}
-                  <span className="text-gold font-black">Rs. {calculateFullTotal().toLocaleString()}</span>{' '}
-                  to start your deliveries, or pay later from the meal plans page.
-                </p>
-
-                <div className="bg-white/[0.03] border border-white/5 rounded-2xl p-5 sm:p-6 mb-8 sm:mb-10 space-y-4 text-left">
-                   <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 text-sm">
-                      <span className="text-muted">Plan length</span>
-                      <span className="text-white">{durationOptions.find(o => o.value === duration).label}</span>
-                   </div>
-                   <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 text-[11px] font-black uppercase tracking-wide">
-                      <span className="text-muted">Start date</span>
-                      <span className="text-white">{startDate}</span>
-                   </div>
-                   <div className="h-px bg-white/5 w-full"></div>
-                   <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1">
-                      <span className="text-sm font-bold text-white">Total due</span>
-                      <span className="text-xl font-black text-gold">Rs. {calculateFullTotal()}</span>
-                   </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-4">
-                  <button
-                    ref={paymentCloseRef}
-                    type="button"
-                    onClick={handlePaymentSuccess}
-                    disabled={isActivating}
-                    className="dx-btn-primary w-full py-4 uppercase tracking-widest"
-                  >
-                    {isActivating ? (
-                      <><Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> Confirming payment…</>
-                    ) : (
-                      'Confirm and pay now'
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowPaymentModal(false);
-                      navigate('/plans');
-                    }}
-                    disabled={isActivating}
-                    className="dx-btn-ghost w-full py-4 uppercase tracking-widest"
-                  >
-                    Pay later
-                  </button>
-                </div>
-                
-                <p className="dx-help mt-6 flex items-center justify-center gap-2">
-                   <Check className="w-4 h-4 text-success" aria-hidden="true" />
-                   You can pause or stop this plan at any time.
-                </p>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      <Sheet open={showPaymentModal} title="Confirm your payment" onClose={later}>
+        <p className="dx-help mb-5">Your meal plan is saved. Confirm the payment of <strong className="text-ink">{money(calculateFullTotal())}</strong> for {length.label.toLowerCase()} to start it, or pay later from your meal plans. You can pause or stop at any time.</p>
+        <div className="space-y-3"><button type="button" onClick={handlePaymentSuccess} disabled={isActivating} className="dx-btn-primary w-full">{isActivating ? 'Confirming…' : 'Confirm payment'}</button><button type="button" onClick={later} disabled={isActivating} className="dx-btn-ghost w-full">Pay later</button></div>
+      </Sheet>
     </div>
   );
 };

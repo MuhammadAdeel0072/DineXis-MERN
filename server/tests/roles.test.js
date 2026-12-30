@@ -1,7 +1,7 @@
 // Slice E on a real MongoDB: manager and cashier access, invitations, audit.
 const { test, describe, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { real, skipNote, as, open, ok, status, load, cook, person, request, login, mongoose } = require('./helpers/restaurant');
+const { real, skipNote, as, open, ok, status, load, cook, person, request, login, latestCode, mongoose } = require('./helpers/restaurant');
 
 const NEW = { name: 'Sara Khan', email: 'sara@example.test', phone: '03001231234' };
 
@@ -14,7 +14,7 @@ describe('Roles', { skip: real ? false : skipNote }, () => {
   });
   const reach = async (who, list) => Object.fromEntries(await Promise.all(list.map(async (url) => [url, await status(as(who, 'GET', url))])));
   const accept = async (email, password = 'a-new-password') => {
-    const { otp } = await mongoose.connection.collection('otps').findOne({ email });
+    const otp = latestCode(email);
     return ok(request('POST', '/api/auth/staff/setup-password', { body: { email, otp, password } }));
   };
 

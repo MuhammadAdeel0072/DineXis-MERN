@@ -105,8 +105,12 @@ const orderSchema = new mongoose.Schema({
     taxPrice: { type: Number, default: 0.0 },
     // The tax percentages of the day it was ordered. While the bill is open
     // its total is for what was paid plus the rest in the expected way.
-    taxRates: { type: new mongoose.Schema({ cash: Number, EasyPaisa: Number, JazzCash: Number, Bank: Number }, { _id: false }) },
+    taxRates: { type: new mongoose.Schema({ cash: Number, EasyPaisa: Number, JazzCash: Number, Bank: Number, Online: Number }, { _id: false }) },
     shippingPrice: { type: Number, default: 0.0 },
+    // A reward the customer paid for with points. It comes off the dishes, before tax.
+    discount: { type: Number, min: 0 },
+    reward: { type: new mongoose.Schema({ name: String, points: Number }, { _id: false }) },
+    rewardReturned: { type: Boolean }, // its points went back to the customer
     totalPrice: { type: Number, required: true, default: 0.0 },
     isPaid: { type: Boolean, required: true, default: false },
     paidAt: { type: Date },
@@ -150,6 +154,8 @@ const orderSchema = new mongoose.Schema({
     scheduledFor: { type: Date },
     prepStartAt: { type: Date },
     loyaltyPointsEarned: { type: Number, default: 0 },
+    loyaltyBase: { type: Number }, // the rupees those points were given for
+    loyaltyPointsReversed: { type: Number }, // taken back after refunds
     // --- Smart Batching Fields ---
     routeGroupId: { type: String },
     sequenceNumber: { type: Number, default: 0 },
@@ -191,8 +197,12 @@ const orderSchema = new mongoose.Schema({
 // Indexes for performance
 orderSchema.index({ status: 1 });
 orderSchema.index({ user: 1 });
-orderSchema.index({ createdAt: -1 });
-orderSchema.index({ branch: 1, createdAt: -1 });
+orderSchema.index({ rider: 1, status: 1, deliveredAt: -1 }); // a rider's own list and counts
+// Lists are sorted by both, or the database sorts all orders to show twenty.
+orderSchema.index({ createdAt: -1, _id: -1 });
+orderSchema.index({ branch: 1, createdAt: -1, _id: -1 });
+orderSchema.index({ deliveredAt: 1 }, { sparse: true }); // what was cooked and delivered in a period
+orderSchema.index({ readyAt: 1 }, { sparse: true });
 orderSchema.index({ table: 1, status: 1 });
 orderSchema.index({ 'rounds.key': 1 }, { sparse: true });
 orderSchema.index({ isPaid: 1, paymentStatus: 1, paidAt: 1 });

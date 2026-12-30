@@ -42,9 +42,6 @@ const resolveAccess = async (user) => {
   };
 };
 
-// Tokens issued before tokenVersion existed carry no version and count as 0.
-const isTokenCurrent = (decoded, user) => (decoded.tv || 0) === (user.tokenVersion || 0);
-
 // Call before save(): every token issued so far stops working.
 const revokeTokens = (user) => {
   user.tokenVersion = (user.tokenVersion || 0) + 1;
@@ -90,5 +87,5 @@ const changeStaffAccess = async (work, actor) => {
 };
 
 module.exports = {
-  changeStaffAccess, loginRoleFor, findStaffRecord, resolveAccess, isTokenCurrent, revokeTokens, hasAnotherAdmin,
+  changeStaffAccess, loginRoleFor, findStaffRecord, resolveAccess, revokeTokens, hasAnotherAdmin,
 };

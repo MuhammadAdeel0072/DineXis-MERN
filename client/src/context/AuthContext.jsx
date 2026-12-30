@@ -44,7 +44,7 @@ export const AuthProvider = ({ children }) => {
       if (data.message && data.message.includes('failed')) {
         toast.error(data.message, { duration: 4000 });
       } else {
-        toast.success(data.message || 'OTP sent to your email!');
+        toast.success('Code sent');
       }
       return data;
     } catch (error) {
@@ -66,7 +66,7 @@ export const AuthProvider = ({ children }) => {
       
       setUser(data);
       setIsSignedIn(true);
-      toast.success(`Welcome${data.firstName && data.firstName !== 'User' ? `, ${data.firstName}` : ''}! 🎉`);
+      toast.success(`Welcome${data.firstName && data.firstName !== 'User' ? `, ${data.firstName}` : ''}!`);
       return data;
     } catch (error) {
       const message = error.response?.data?.message || 'Verification failed';
@@ -132,7 +132,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('dinexis_user');
     setUser(null);
     setIsSignedIn(false);
-    toast.success('Logged out successfully');
+    toast.success('You are signed out');
   };
 
   const forgotPassword = async (email) => {
@@ -159,12 +159,12 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const updateProfile = async (data) => {
+  const updateProfile = async (data, done = 'Saved') => {
     try {
       const updated = await updateUserProfile(data);
       setUser(updated);
       localStorage.setItem('dinexis_user', JSON.stringify(updated));
-      toast.success('Profile updated successfully');
+      toast.success(done);
       return updated;
     } catch (error) {
       const message = error.response?.data?.message || error.message || 'Failed to update profile';

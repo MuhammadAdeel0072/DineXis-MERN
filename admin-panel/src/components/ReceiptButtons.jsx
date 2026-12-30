@@ -11,8 +11,8 @@ const ReceiptButtons = ({ order, verb = '' }) => {
     .catch((err) => toast.error(errorText(err, 'The receipt could not be opened')));
   return (
     <>
-      <button type="button" onClick={() => open()} className="dx-btn-ghost text-xs">{label}</button>
-      <button type="button" onClick={() => open('80mm')} aria-label={`${label} on a till roll`} className="dx-btn-ghost text-xs">Till roll</button>
+      <button type="button" onClick={() => open()} className="dx-btn-ghost dx-small">{label}</button>
+      <button type="button" onClick={() => open('80mm')} aria-label={`${label} on a till roll`} className="dx-btn-ghost dx-small">Till roll</button>
     </>
   );
 };

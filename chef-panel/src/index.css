@@ -1,243 +1,123 @@
 @import "tailwindcss";
 
+/* ---- The approved kitchen design: large type, readable from two metres ---- */
 @theme {
-  --color-charcoal: #121212;
-  --color-surface: #1a1a1a;
-  --color-surface-2: #222222;
-  --color-gold: #D4AF37;
-  --color-crimson: #dc143c;
-  --color-soft-white: #E0E0E0;
-  --color-off-white: #F9F9F9;
-  --color-muted: #b8b3a7;
-  --color-success: #34d399;
-  --color-warning: #fbbf24;
-  --color-error: #f87171;
-  --color-info: #60a5fa;
-  --font-sans: 'Outfit', sans-serif;
-  --font-serif: 'Playfair Display', serif;
+  --color-page: #fff9f0;
+  --color-card: #ffffff;
+  --color-bar: #ffffff;
+  --color-ink: #2b1b10;
+  --color-soft: #6b5848;
+  --color-brand: #f7941d;
+  --color-on-brand: #2b1b10;
+  --color-gold: #ffc44d;
+  --color-rust: #a84800;
+  --color-tint: #fdf1df;
+  --color-peach: #ffe7c4;
+  --color-sand: #f6e4c8;
+  --color-line: #f3e6d3;
+  --color-edge: #9c836f;
+  --color-ok: #1f7a4d;
+  --color-ok-bg: #dff4e7;
+  --color-warn: #6b4a00;
+  --color-warn-bg: #feefc6;
+  --color-info: #1f6393;
+  --color-info-bg: #ddeef8;
+  --color-danger: #b3261e;
+  --color-danger-bg: #fce3df;
+  --shadow-card: 0 2px 8px rgba(107, 66, 26, 0.06);
+  --shadow-float: 0 24px 60px rgba(107, 66, 26, 0.16);
+  --font-sans: 'Figtree', system-ui, sans-serif;
+  --font-head: 'Gabarito', 'Figtree', system-ui, sans-serif;
+}
+
+/* The design's own dark kitchen screen. Chosen in Settings. */
+[data-theme="dark"] {
+  --color-page: #16110b;
+  --color-card: #261c13;
+  --color-bar: #16110b;
+  --color-ink: #fff3e2;
+  --color-soft: #cdbba8;
+  --color-brand: #ffa537;
+  --color-rust: #ffb45f;
+  --color-tint: #2e251c;
+  --color-peach: #4b331c;
+  --color-sand: #403022;
+  --color-line: #3a2c1f;
+  --color-edge: #9a836d;
+  --color-ok: #72d29f;
+  --color-ok-bg: #173b29;
+  --color-warn: #f6d684;
+  --color-warn-bg: #42340f;
+  --color-info: #a5d2f1;
+  --color-info-bg: #16364c;
+  --color-danger: #ff9c8f;
+  --color-danger-bg: #4a1d18;
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-float: 0 24px 60px rgba(0, 0, 0, 0.5);
 }
 
 @layer base {
-  html { scroll-behavior: smooth; }
-  body {
-    background-color: var(--color-charcoal);
-    color: var(--color-soft-white);
-    font-family: var(--font-sans);
-    margin: 0;
-    overflow-x: clip;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-  }
-  /* Visible keyboard focus everywhere (Nielsen: visibility / WCAG 2.4.7) */
-  :focus-visible {
-    outline: 2px solid var(--color-gold);
-    outline-offset: 2px;
-    border-radius: 4px;
-  }
+  html { overflow-x: clip; }
+  body { min-height: 100dvh; background-color: var(--color-page); color: var(--color-ink); font-family: var(--font-sans); overflow-x: clip; }
+  h1, h2, h3 { text-wrap: balance; }
+  p, h1, h2, h3, h4, li, td, th, span, a, button, label { overflow-wrap: break-word; }
+  fieldset { min-width: 0; }
+  img, video, canvas { max-width: 100%; }
+  input, select, textarea { max-width: 100%; min-width: 0; }
+  button:not(:disabled), select, summary { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-info); outline-offset: 2px; }
+  #main:focus-visible { outline: none; }
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-      scroll-behavior: auto !important;
-    }
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   }
 }
 
 @layer components {
-  /* Skip link: hidden until keyboard focus */
-  .dx-skip-link {
-    position: fixed; top: -100px; left: 1rem; z-index: 100;
-    background: var(--color-gold); color: var(--color-charcoal);
-    padding: 0.75rem 1.25rem; border-radius: 0 0 0.75rem 0.75rem;
-    font-weight: 800; min-height: 44px;
-  }
-  .dx-skip-link:focus { top: 0; }
+  /* Type, by how far away it is read. */
+  .dx-title { @apply font-head font-extrabold text-[2rem] md:text-[2.5rem] leading-[1.1] tracking-[-0.015em]; }
+  .dx-huge { @apply font-head font-extrabold text-[2rem] md:text-[2.75rem] leading-none tracking-[-0.015em]; }
+  .dx-num { @apply font-head font-extrabold text-[1.625rem] md:text-[1.75rem] leading-[1.15] whitespace-nowrap; }
+  .dx-name { @apply font-sans font-bold text-xl md:text-[1.375rem] leading-[1.3]; }
+  .dx-text { @apply font-sans font-semibold text-base md:text-lg leading-[1.4]; }
+  .dx-h3 { @apply font-sans font-bold text-base leading-snug; }
+  .dx-hint { @apply text-sm text-soft mt-2; }
+  .dx-field-error { @apply text-sm text-danger mt-2; }
 
-  /* Buttons: 48px min height for gloved / one-handed mobile use */
-  .dx-btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-    min-height: 48px; min-width: 44px; padding: 0.75rem 1.25rem;
-    border-radius: 0.75rem; font-weight: 700; cursor: pointer;
-    border: 1px solid transparent; transition: background-color .2s, border-color .2s, opacity .2s;
-  }
-  .dx-btn:disabled { opacity: .5; cursor: not-allowed; }
-  .dx-btn-primary { background: var(--color-gold); color: var(--color-charcoal); }
-  .dx-btn-primary:hover:not(:disabled) { background: #e5c558; }
-  .dx-btn-ghost { background: transparent; color: var(--color-soft-white); border-color: rgba(255,255,255,.15); }
-  .dx-btn-ghost:hover:not(:disabled) { border-color: var(--color-gold); color: var(--color-gold); }
-  .dx-btn-danger { background: var(--color-crimson); color: #fff; }
+  .dx-btn-primary, .dx-btn-ghost, .dx-btn-danger { @apply inline-flex items-center justify-center gap-2 min-h-14 px-7 py-2.5 rounded-full font-semibold text-base text-center border border-transparent transition duration-200; }
+  .dx-btn-primary { @apply bg-brand text-on-brand hover:brightness-95 active:scale-[0.98]; }
+  .dx-btn-ghost { @apply bg-card text-ink border-edge hover:bg-tint active:scale-[0.98]; }
+  .dx-btn-danger { @apply bg-danger-bg text-danger hover:brightness-95 active:scale-[0.98]; }
+  :is(.dx-btn-primary, .dx-btn-ghost, .dx-btn-danger):disabled { @apply opacity-50 cursor-not-allowed; }
+  .dx-big { @apply min-h-16 w-full; }
+  .dx-small { @apply min-h-11 px-5 py-1.5 text-[15px]; }
+  .dx-link { @apply inline-flex items-center justify-center gap-2 min-h-11 font-semibold text-rust hover:underline underline-offset-4; }
+  .dx-round { @apply relative inline-flex items-center justify-center w-14 h-14 shrink-0 rounded-full bg-card text-ink border border-line transition duration-200 hover:bg-tint; }
 
-  .dx-label { display: block; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--color-muted); margin-bottom: .375rem; }
-  .dx-input {
-    width: 100%; min-height: 48px; padding: .75rem 1rem;
-    background: var(--color-surface-2); color: var(--color-soft-white);
-    border: 1px solid rgba(255,255,255,.12); border-radius: .75rem;
-  }
-  .dx-input::placeholder { color: rgba(224,224,224,.35); }
-  .dx-input:focus { border-color: var(--color-gold); outline: none; box-shadow: 0 0 0 2px rgba(212,175,55,.35); }
+  .dx-card { @apply bg-card border border-line rounded-3xl; }
+  .dx-tile { @apply inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-[14px] bg-peach text-rust; }
+  .dx-chip { @apply inline-flex items-center justify-center min-h-11 px-3.5 md:px-4 rounded-full border border-line bg-card text-ink font-semibold text-sm whitespace-nowrap transition duration-200 hover:bg-tint; }
+  .dx-chip[aria-pressed="true"] { @apply bg-ink text-page border-ink; }
 
-  .dx-card { background: var(--color-surface); border: 1px solid rgba(255,255,255,.07); border-radius: 1rem; padding: 1.25rem; }
+  .dx-badge { @apply inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[13px] font-semibold leading-snug bg-sand text-soft; }
+  .dx-badge::before { content: ''; @apply w-1.5 h-1.5 shrink-0 rounded-full bg-current; }
+  .dx-badge-brand { @apply bg-peach text-rust; }
+  .dx-badge-success { @apply bg-ok-bg text-ok; }
+  .dx-badge-warning { @apply bg-warn-bg text-warn; }
+  .dx-badge-error { @apply bg-danger-bg text-danger; }
 
-  /* Badges always carry text, never colour alone */
-  .dx-badge { display: inline-flex; align-items: center; gap: .375rem; padding: .25rem .625rem; border-radius: 999px; font-size: .6875rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; border: 1px solid rgba(255,255,255,.15); color: var(--color-soft-white); }
-  .dx-badge-success { color: var(--color-success); border-color: rgba(52,211,153,.4); background: rgba(52,211,153,.08); }
-  .dx-badge-warning { color: var(--color-warning); border-color: rgba(251,191,36,.4); background: rgba(251,191,36,.08); }
-  .dx-badge-error { color: var(--color-error); border-color: rgba(248,113,113,.4); background: rgba(248,113,113,.08); }
-  .dx-badge-info { color: var(--color-info); border-color: rgba(96,165,250,.4); background: rgba(96,165,250,.08); }
-  .dx-badge-gold { color: var(--color-gold); border-color: rgba(212,175,55,.4); background: rgba(212,175,55,.08); }
+  .dx-label { @apply block text-[15px] font-medium text-ink mb-2; }
+  .dx-input { @apply w-full min-h-14 bg-card border border-edge rounded-[18px] px-4 py-3 text-base text-ink outline-none transition duration-200 placeholder:text-soft; }
+  .dx-input:focus { border-color: var(--color-info); box-shadow: 0 0 0 1px var(--color-info); }
+  .dx-input[aria-invalid="true"] { border-color: var(--color-danger); box-shadow: 0 0 0 1px var(--color-danger); }
+  .dx-check { @apply appearance-none m-0 w-7 h-7 shrink-0 rounded-lg border border-edge bg-card bg-center bg-no-repeat; background-size: 18px; }
+  .dx-check:checked { background-color: #1f7a4d; border-color: #1f7a4d; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }
 
-  .dx-empty { text-align: center; padding: 3rem 1.5rem; border: 1px dashed rgba(255,255,255,.12); border-radius: 1rem; color: var(--color-muted); }
-  .dx-skeleton { background: var(--color-surface-2); border-radius: .75rem; min-height: 1rem; animation: dx-pulse 1.6s ease-in-out infinite; }
-  @keyframes dx-pulse { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
-  .dx-alert-error {
-    display: flex; gap: .75rem; align-items: flex-start;
-    background: rgba(248,113,113,.08); border: 1px solid rgba(248,113,113,.4);
-    color: var(--color-soft-white); border-radius: .75rem; padding: 1rem;
-  }
-  .dx-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
-  .dx-table-wrap table { width: 100%; border-collapse: collapse; }
+  .dx-skeleton { @apply bg-sand/60 rounded-3xl animate-pulse; }
+  .dx-break { overflow-wrap: anywhere; min-width: 0; }
 }
 
-.glass {
-  background: rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-}
-.glass-gold {
-  background: rgba(212, 175, 55, 0.05);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(212, 175, 55, 0.1);
-}
-.btn-gold {
-  @apply bg-gold text-charcoal px-6 py-2 rounded-xl font-black transition-all hover:scale-105 active:scale-95 shadow-[0_0_20px_rgba(212,175,55,0.3)] uppercase tracking-widest text-[10px];
-  min-height: 48px;
-}
+.no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
-.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-@keyframes pulse-slow {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.8; transform: scale(0.98); }
-}
-.animate-pulse-slow { animation: pulse-slow 3s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
 
-.glass-crimson {
-  background: rgba(220, 20, 60, 0.05);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(220, 20, 60, 0.1);
-}
-
-/* Round 2: form feedback + invalid state (shared dx-* vocabulary) */
-.dx-alert-success {
-  display: flex; gap: .75rem; align-items: flex-start;
-  background: rgba(52,211,153,.08); border: 1px solid rgba(52,211,153,.4);
-  color: var(--color-soft-white); border-radius: .75rem; padding: 1rem;
-}
-.dx-field-error { color: var(--color-error); font-size: .875rem; font-weight: 600; margin-top: .375rem; }
-.dx-hint { color: var(--color-muted); font-size: .875rem; margin-top: .375rem; }
-.dx-input[aria-invalid="true"] { border-color: var(--color-error); }
-.dx-input::placeholder { color: rgba(224,224,224,.55); }
-.dx-btn-danger:hover:not(:disabled) { background: #b30f32; }
-img { max-width: 100%; }
-
-/* Mobile responsiveness pass: root-cause fixes, not masking.
-   overflow-x:clip (not hidden) avoids creating a scroll container,
-   so position:sticky headers keep working. */
-html, body { overflow-x: clip; max-width: 100%; }
-img, video, canvas { max-width: 100%; }
-.dx-input { font-size: 1rem; }
-.dx-badge { max-width: 100%; white-space: normal; text-align: center; overflow-wrap: anywhere; }
-.dx-btn { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
-dialog.dx-card { max-width: calc(100vw - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; }
-@media (max-width: 767px) {
-  /* Prevent iOS Safari focus zoom on any form control */
-  input, select, textarea { font-size: 16px !important; }
-  .dx-card { padding: 1rem; }
-}
-
-/* Tablet: keep form text at 16px (readability + no iOS focus zoom on iPad) */
-@media (max-width: 1023px) {
-  input, select, textarea { font-size: 16px !important; }
-}
-
-/* ---- Dark/light theme (data-theme on <html>) ----
-   Dark is the Midnight Gourmet brand default. Light remaps the design
-   tokens AND the white/black utility variables: in Tailwind 4 every
-   white/black utility (text-white, bg-white/5, border-white/10,
-   bg-black/20, from-black/60 ...) resolves through --color-white /
-   --color-black, so remapping those two variables themes the hundreds
-   of hardcoded dark-surface utilities across all pages at once.
-   Exceptions below keep white text on solid coloured buttons/badges
-   and fix raw rgba()/hex component styles that bypass the variables. */
-:root { color-scheme: dark; }
-[data-theme="light"] {
-  color-scheme: light;
-  --color-charcoal: #faf6ec;
-  --color-surface: #ffffff;
-  --color-surface-2: #f1e9d8;
-  --color-off-white: #241c0e;
-  --color-soft-white: #2b2110;
-  --color-muted: #5a5040;
-  --color-gold: #7c5e10;
-  --color-crimson: #b30f32;
-  --color-success: #047857;
-  --color-warning: #92400e;
-  --color-error: #b91c1c;
-  --color-info: #1d4ed8;
-  --color-white: #2b2110;
-  --color-black: #f7f1e3;
-  --color-neutral-900: #ffffff;
-  --color-gray-300: #4a4030;
-  --color-gray-400: #5a5040;
-  --color-blue-400: #1d4ed8;
-  --color-emerald-400: #047857;
-  --color-green-400: #15803d;
-  --color-red-300: #b91c1c;
-  --color-red-400: #b91c1c;
-  --color-amber-400: #92400e;
-  --color-yellow-400: #854d0e;
-  --color-orange-400: #c2410c;
-  --shadow-dx-card: 0 16px 36px rgba(90, 70, 20, 0.14);
-  --shadow-dx-pop: 0 30px 80px rgba(90, 70, 20, 0.25);
-  --shadow-dx-sm: 0 1px 2px rgba(90, 70, 20, 0.12);
-  --shadow-dx-md: 0 8px 24px rgba(90, 70, 20, 0.14);
-  --shadow-dx-lg: 0 24px 56px rgba(90, 70, 20, 0.18);
-  --shadow-dx-gold: 0 0 15px rgba(124, 94, 16, 0.25);
-}
-[data-theme="light"] body {
-  background-color: var(--color-charcoal);
-  color: var(--color-soft-white);
-}
-/* White text stays white on solid coloured surfaces */
-[data-theme="light"] :is(.bg-crimson, .bg-error, .bg-success, .bg-info, .bg-red-500, .bg-emerald-500, .bg-green-500, .bg-green-600, .bg-orange-500, .bg-orange-600, .bg-blue-400).text-white,
-[data-theme="light"] :is(.bg-crimson, .bg-error, .bg-success, .bg-red-500, .bg-emerald-500) .text-white {
-  color: #ffffff;
-}
-/* Arbitrary dark hex surfaces -> light surfaces */
-[data-theme="light"] :is(.bg-\[\#1a1a1a\], .bg-\[\#1A1A1A\], .bg-\[\#121418\], .bg-\[\#1a1d23\]) { background-color: #ffffff; }
-[data-theme="light"] :is(.bg-\[\#121212\], .bg-\[\#0f1115\]) { background-color: var(--color-charcoal); }
-[data-theme="light"] .bg-\[\#1a1a1a\]\/95 { background-color: rgba(255, 255, 255, 0.95); }
-[data-theme="light"] :is(.border-\[\#0f1115\], .border-\[\#121418\]) { border-color: rgba(43, 33, 16, 0.15); }
-[data-theme="light"] .text-\[\#0f1115\] { color: #faf6ec; }
-/* Raw rgba component styles that bypass the variables */
-[data-theme="light"] .glass { background: rgba(255, 255, 255, 0.65); border-color: rgba(43, 33, 16, 0.08); }
-[data-theme="light"] .glass-gold { background: rgba(124, 94, 16, 0.07); border-color: rgba(124, 94, 16, 0.18); }
-[data-theme="light"] .glass-overlay { background: rgba(255, 255, 255, 0.96) !important; border-color: rgba(43, 33, 16, 0.1) !important; box-shadow: 0 40px 100px rgba(90, 70, 20, 0.25) !important; }
-[data-theme="light"] .card-premium { background: rgba(255, 255, 255, 0.75); border-color: rgba(43, 33, 16, 0.08); }
-[data-theme="light"] .card-premium:hover { background: #ffffff; border-color: rgba(124, 94, 16, 0.35); }
-[data-theme="light"] .dx-card { border-color: rgba(43, 33, 16, 0.08); }
-[data-theme="light"] .dx-input { border-color: rgba(43, 33, 16, 0.18); }
-[data-theme="light"] .dx-input::placeholder { color: rgba(43, 33, 16, 0.5); }
-[data-theme="light"] .dx-btn-ghost { border-color: rgba(43, 33, 16, 0.18); }
-[data-theme="light"] .dx-badge { border-color: rgba(43, 33, 16, 0.18); }
-[data-theme="light"] .dx-empty { border-color: rgba(43, 33, 16, 0.15); }
-[data-theme="light"] .dx-btn-primary:hover:not(:disabled) { background: #684f0c; }
-[data-theme="light"] .dx-table-wrap td:first-child:not([colspan]) { background-color: #ffffff; }
-[data-theme="light"] .dx-table-wrap th:first-child { background-color: #f7f1e3; }
-/* Native controls + maps */
-[data-theme="light"] select option { background-color: #ffffff; color: #2b2110; }
-[data-theme="light"] .leaflet-container { background: #e9e2d0; }
-[data-theme="light"] .leaflet-popup-content-wrapper, [data-theme="light"] .leaflet-popup-tip { background: #ffffff; color: #2b2110; }
-
-[data-theme="light"] .\[color-scheme\:dark\] { color-scheme: light; }
+@keyframes dx-rise { from { opacity: 0; translate: 0 14px; } }
+.dx-rise { animation: dx-rise 260ms cubic-bezier(0.22, 1, 0.36, 1); }

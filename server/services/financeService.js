@@ -8,7 +8,7 @@ const CashShift = require('../models/CashShift');
 const RiderSettlement = require('../models/RiderSettlement');
 const AccountMatch = require('../models/AccountMatch');
 const DayClose = require('../models/DayClose');
-const { moneyMoved, summarise } = require('./salesService');
+const { moneyMoved, summarise, salesFigures } = require('./salesService');
 const { expenseFigures, isOwner, PRIVATE } = require('./expenseService');
 const { rangeOf, isClosed, openDayAt } = require('./dayService');
 const { businessDate, dayStart, addDays } = require('./businessDay');
@@ -18,10 +18,11 @@ const { recordAudit } = require('./auditService');
 const { moneyTime } = require('./numberService');
 const { HELD } = require('./riderService');
 const { paymentsInQueue, queueTotals } = require('./paymentQueueService');
-const { ORDER_QUEUES, TRANSFERS } = require('./paymentRules');
+const { ORDER_QUEUES, TRANSFERS, ONLINE } = require('./paymentRules');
 const { httpError } = require('./httpError');
 const { round } = require('./money');
 const { isOnePart } = require('./branchService');
+const { planDay } = require('./accountingService');
 
 // Nothing here runs queries in parallel, so all of it can run in a transaction.
 
@@ -30,7 +31,7 @@ const sum = (list, pick) => round(list.reduce((total, item) => total + (pick(ite
 const name = (user) => (user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Unknown' : 'Unknown');
 
 const accountRows = (sales, expenses) => {
-  const order = ['cash', ...TRANSFERS, 'other_cash', 'other'];
+  const order = ['cash', ...TRANSFERS, ONLINE, 'other_cash', 'other'];
   const names = new Set(['cash', ...Object.keys(sales.byAccount), ...Object.keys(expenses.byAccount)]);
   return order.filter((account) => names.has(account)).map((account) => {
     const { payments = 0, received = 0, refunds = 0 } = sales.byAccount[account] || {};
@@ -290,6 +291,7 @@ const closeDay = async (day, { actor, reasons, note }) => {
     await recordAudit(actor, 'day.closed', `Closed ${day}: sales Rs ${figures.sales.net}, cash difference Rs ${figures.cash.difference}`, {
       entity: 'day', entityId: day, details: { leftOpen: leftOpen.map((c) => c.key) },
     });
+    await planDay(saved);
     return saved.toObject();
   });
   return closing;
@@ -313,7 +315,7 @@ const trend = async (days) => {
   const today = businessDate(new Date(), settings);
   return Promise.all(Array.from({ length: days }, async (_, i) => {
     const day = addDays(today, i - days + 1);
-    const { net } = summarise(await moneyMoved(await rangeOf(day, day, settings)));
+    const { net } = await salesFigures(await rangeOf(day, day, settings));
     return { day, net, closed: await isClosed(day) };
   }));
 };

@@ -18,7 +18,7 @@ const ROLE_PERMISSIONS = {
 // What an owner may add for one person. Inviting staff stays with managers.
 // The kitchen and rider apps have no screens for anything more.
 const ADDABLE = {
-  manager: [],
+  manager: ['integrations.view'],
   cashier: ROLE_PERMISSIONS.manager.filter((p) => p !== 'staff.invite'),
   waiter: ['orders.view', 'orders.handover', 'menu.availability', 'payments.view', 'payments.verify', 'pos.use', 'reservations.manage', 'clock.use'],
   chef: [],
@@ -57,6 +57,7 @@ const LABELS = {
   'ordering.pause': 'Stop and start online orders',
   'checklists.use': 'Tick off checklists',
   'audit.view': 'See the activity list',
+  'integrations.view': 'See connections to other services and what was sent',
 };
 
 // What a permission is of no use without.

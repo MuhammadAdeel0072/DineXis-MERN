@@ -5,6 +5,14 @@ const Order = require('../models/Order');
 const Payment = require('../models/Payment');
 const { paymentKind, TRANSFERS } = require('./paymentRules');
 const { round } = require('./money');
+const { httpError } = require('./httpError');
+
+// Payments that may be loaded one by one for a report. More would use up the
+// server's memory and stop it for everyone who is ordering.
+const MOST = 40000;
+const tooMany = async (filter) => {
+  if (await Payment.countDocuments(filter).limit(MOST + 1) > MOST) throw httpError(400, `This period has more than ${MOST.toLocaleString('en-US')} payments. Choose a shorter one.`);
+};
 
 const within = (range) => (range ? { ...(range.start && { $gte: range.start }), ...(range.end && { $lt: range.end }) } : null);
 const isIn = (date, range) => (!range?.start || date >= range.start) && (!range?.end || date < range.end);
@@ -17,17 +25,20 @@ const refundTax = (payment, back) => {
 /** The account a refund was paid from. */
 const refundAccount = (payment, back) => {
   if (back.method === 'cash') return 'cash';
+  if (back.method === 'online') return 'Online';
   return back.account || (TRANSFERS.includes(payment.method) ? payment.method : 'other');
 };
 
 /** What was paid and given back in a period. Queries run one by one, so this
  *  also works inside a transaction. */
-const moneyMoved = async (range) => {
+const moneyMoved = async (range, only) => {
   const when = within(range);
-  const payments = await Payment.find({
-    status: { $in: ['verified', 'refunded'] },
+  const filter = {
+    status: { $in: ['verified', 'refunded'] }, ...only,
     ...(when && { $or: [{ paidAt: when }, { 'refunds.at': when }] }),
-  }).lean();
+  };
+  await tooMany(filter);
+  const payments = await Payment.find(filter).select('order method amount tax paidAt refunds shift settlement collectedBy').lean();
   // Paid before payments were recorded: these have no paymentStatus.
   const oldOrders = await Order.find({
     isPaid: true,
@@ -55,9 +66,9 @@ const summarise = ({ paid, refunds }) => {
   const row = (method) => (byMethod[method] ||= { count: 0, received: 0, tax: 0, refunds: 0, net: 0 });
   const account = (name) => (byAccount[name] ||= { payments: 0, received: 0, refunds: 0 });
   const add = (into, changes) => { for (const [key, value] of Object.entries(changes)) into[key] = round(into[key] + value); };
-  for (const { method, amount, tax } of paid) {
-    add(row(method), { count: 1, received: amount, tax, net: amount - tax });
-    add(account(method), { payments: 1, received: amount });
+  for (const { method, amount, tax, count = 1 } of paid) {
+    add(row(method), { count, received: amount, tax, net: amount - tax });
+    add(account(method), { payments: count, received: amount });
   }
   for (const { method, account: name, amount, tax } of refunds) {
     // The tax in a refund is given back too, so it is not lost twice.
@@ -70,6 +81,17 @@ const summarise = ({ paid, refunds }) => {
   };
 };
 
-const salesFigures = async (range) => summarise(await moneyMoved(range));
+/** The totals of a period, also of all time: payments without a refund are
+ *  added up by the database, not loaded one by one. */
+const salesFigures = async (range) => {
+  const when = within(range);
+  const groups = await Payment.aggregate([
+    { $match: { status: { $in: ['verified', 'refunded'] }, 'refunds.0': { $exists: false }, ...(when && { paidAt: when }) } },
+    { $group: { _id: '$method', count: { $sum: 1 }, amount: { $sum: '$amount' }, tax: { $sum: '$tax' } } },
+    { $sort: { _id: 1 } },
+  ]);
+  const { paid, refunds } = await moneyMoved(range, { 'refunds.0': { $exists: true } });
+  return summarise({ paid: [...groups.map(({ _id, count, amount, tax }) => ({ method: _id, count, amount: round(amount), tax: round(tax) })), ...paid], refunds });
+};
 
 module.exports = { salesFigures, moneyMoved, summarise, refundTax };

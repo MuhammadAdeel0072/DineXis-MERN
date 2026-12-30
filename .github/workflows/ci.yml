@@ -19,6 +19,21 @@ env:
   TEST_MONGO_URI: mongodb://127.0.0.1:27117
 
 jobs:
+  safety:
+    name: Secrets and packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # a secret removed in a later commit is still public
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node scripts/scan-secrets.js --history
+      - run: node --test scripts/scan-secrets.test.js
+      - run: for d in server client admin-panel chef-panel rider-panel; do npm --prefix $d audit --omit=dev --audit-level=high || exit 1; done
+
   backend:
     name: Backend tests
     runs-on: ubuntu-latest

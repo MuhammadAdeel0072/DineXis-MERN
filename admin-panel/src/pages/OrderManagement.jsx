@@ -1,275 +1,161 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Plus, Search } from 'lucide-react';
 import api, { socket } from '../services/api';
-import toast from 'react-hot-toast';
-import { Clock, Truck, PackageCheck, ChefHat, AlertCircle, Search } from 'lucide-react';
-import Dialog from '../components/Dialog';
-import { useAuth } from '../hooks/useAuth';
+import OrderCard, { Column } from '../components/OrderCard';
+import PageTitle from '../components/PageTitle';
 import Pager from '../components/Pager';
-import OrderDetails from '../components/OrderDetails';
-import { RiderDialog, FailureDialog } from '../components/DeliveryDialogs';
-import { statusLabel, statusBadge, orderName, orderType, customerName, rupees, errorText } from '../utils/orderText';
+import { Chips, LoadError } from '../components/ui';
+import { useAuth } from '../hooks/useAuth';
+import { actionLabel, stepsOf, useOrderActions } from '../hooks/useOrderActions';
+import { mayOpen } from '../utils/pageAccess';
+import { spaced } from '../utils/spaced';
+import { customerName, errorText, isLate, orderName, orderPath, orderType, rupees, statusBadge, statusLabel } from '../utils/orderText';
 
-const TABS = [
-  ['', 'All'], ['new', 'New'], ['kitchen', 'Cooking'], ['ready', 'Ready'], ['out', 'Out'], ['failed', 'Not delivered'], ['DELIVERED', 'Delivered'], ['CANCELLED', 'Cancelled'],
+const COLUMNS = [
+  { key: 'new', title: 'New', colour: 'var(--color-info)', statuses: ['PENDING', 'RECEIVED'] },
+  { key: 'kitchen', title: 'Cooking', colour: 'var(--color-brand)', statuses: ['PREPARING', 'COOKED', 'PACKED'] },
+  { key: 'ready', title: 'Ready', colour: 'var(--color-gold)', statuses: ['READY_FOR_DELIVERY', 'DISPATCHED'] },
+  { key: 'out', title: 'On the way', colour: 'var(--color-edge)', statuses: ['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED', 'OUT_FOR_DELIVERY', 'DELIVERY_FAILED'] },
 ];
-const CARDS = [
-  { key: 'new', label: 'New orders', icon: Clock, color: 'text-gold' },
-  { key: 'kitchen', label: 'Cooking', icon: ChefHat, color: 'text-orange-400' },
-  { key: 'ready', label: 'Ready', icon: PackageCheck, color: 'text-green-400' },
-  { key: 'out', label: 'Out for delivery', icon: Truck, color: 'text-blue-400' },
-];
-// Riders record these steps themselves from the rider app.
-// A failed delivery needs a reason, so it has its own dialog.
-const RIDER_STEPS = ['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED'];
-const actionLabel = (order, to) => {
-  if (to === 'RECEIVED') return 'Accept';
-  if (to === 'PREPARING') return 'Start cooking';
-  if (to === 'READY_FOR_DELIVERY') return 'Mark ready';
-  if (to === 'DISPATCHED') return 'Offer to riders';
-  if (to === 'DELIVERED') return orderType(order) === 'Delivery' ? 'Mark delivered' : 'Hand over';
-  return statusLabel(to);
+const TYPES = [['', 'All types'], ['delivery', 'Delivery'], ['pickup', 'Pickup'], ['counter', 'Counter and tables']];
+const STATUSES = [['', 'All'], ['new', 'New'], ['kitchen', 'Cooking'], ['ready', 'Ready'], ['out', 'On the way'], ['failed', 'Not delivered'], ['DELIVERED', 'Delivered'], ['CANCELLED', 'Cancelled']];
+
+/** All that can be done with an order in its row. */
+const RowActions = ({ order, actions }) => (
+  <div className="flex flex-wrap lg:justify-end gap-2">
+    {stepsOf(order).map((to) => <button key={to} type="button" disabled={actions.busy} onClick={() => actions.moveTo(order, to)} className="dx-btn-ghost dx-small">{actionLabel(order, to)}</button>)}
+    {order.mayAssignRider && <button type="button" disabled={actions.busy} onClick={() => actions.chooseRider(order)} className="dx-btn-ghost dx-small">{order.status === 'DELIVERY_FAILED' ? 'Send again' : order.rider ? 'Change rider' : 'Choose rider'}</button>}
+    {order.nextStatuses?.includes('DELIVERY_FAILED') && <button type="button" disabled={actions.busy} onClick={() => actions.reportFailed(order)} className="dx-btn-ghost dx-small">Not delivered</button>}
+    {order.nextStatuses?.includes('CANCELLED') && <button type="button" disabled={actions.busy} onClick={() => actions.cancel(order)} className="dx-btn-danger dx-small">Cancel</button>}
+  </div>
+);
+
+/** On the board: the one next step. Everything else is on the order's page. */
+const NextStep = ({ order, actions }) => {
+  if (order.mayAssignRider && ['READY_FOR_DELIVERY', 'DISPATCHED', 'DELIVERY_FAILED'].includes(order.status)) return <button type="button" disabled={actions.busy} onClick={() => actions.chooseRider(order)} className="dx-btn-ghost w-full">{order.status === 'DELIVERY_FAILED' ? 'Send again' : 'Choose rider'}</button>;
+  if (stepsOf(order).includes('DELIVERED') && orderType(order) !== 'Delivery' && !order.isPaid) return <Link to={order.paymentStatus === 'pending' ? '/payments' : order.table ? `/tables?table=${order.table?._id || order.table}` : '/counter'} className="dx-btn-ghost w-full">{order.paymentStatus === 'pending' ? 'Check payment' : 'Take payment'}</Link>;
+  const steps = stepsOf(order).filter((to) => !(to === 'DELIVERED' && orderType(order) === 'Delivery'));
+  const to = steps.includes('PREPARING') ? 'PREPARING' : steps[0];
+  return to ? <button type="button" disabled={actions.busy} onClick={() => actions.moveTo(order, to)} className="dx-btn-ghost w-full">{actionLabel(order, to)}</button> : null;
 };
 
 const OrderManagement = () => {
   const { can } = useAuth();
-  const [data, setData] = useState({ orders: [], page: 1, pages: 1, total: 0, counts: {} });
-  const [loading, setLoading] = useState(true);
+  const [params, setParams] = useSearchParams();
+  const found = params.get('search') || '';
+  const view = found || params.get('view') === 'list' ? 'list' : 'board';
+  const [data, setData] = useState(null); // { view, orders, page, pages, total, counts }
   const [error, setError] = useState('');
-  const [busyId, setBusyId] = useState(null);
-  const [filters, setFilters] = useState({ status: '', type: '', search: '', from: '', to: '' });
-  const [searchText, setSearchText] = useState('');
+  const [filters, setFilters] = useState({ status: '', type: '', from: '', to: '' });
+  const [searchText, setSearchText] = useState(found);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
-  const [openId, setOpenId] = useState(null);
-  const [cancelling, setCancelling] = useState(null);
-  const [reason, setReason] = useState('');
-  const [delivery, setDelivery] = useState(null); // { kind: 'rider' | 'failed', order }
+  const [column, setColumn] = useState('new'); // phones show one column
   const latest = useRef(0);
 
-  const setFilter = (change) => { setFilters((old) => ({ ...old, ...change })); setPage(1); };
+  // The bar at the top may look for something else while this page is open.
+  const [lastFound, setLastFound] = useState(found);
+  if (found !== lastFound) { setLastFound(found); if (found !== searchText.trim()) setSearchText(found); setPage(1); }
 
-  const fetchOrders = useCallback(async () => {
+  const load = useCallback(() => {
     const request = ++latest.current;
-    try {
-      const params = { page, limit };
-      for (const key of ['status', 'type', 'search']) if (filters[key]) params[key] = filters[key];
-      if (filters.from) params.from = new Date(`${filters.from}T00:00:00`).toISOString();
-      if (filters.to) params.to = new Date(`${filters.to}T23:59:59.999`).toISOString();
-      const res = await api.get('/orders', { params });
-      if (request !== latest.current) return; // a newer request is on its way
-      setData(res.data);
-      if (page > res.data.pages) setPage(res.data.pages);
-      setError('');
-    } catch (err) {
-      if (request === latest.current) setError(errorText(err, 'Could not load orders.'));
-    } finally {
-      if (request === latest.current) setLoading(false);
+    const query = view === 'board' ? { status: 'new,kitchen,ready,out,failed', limit: 100, page: 1 } : { page, limit };
+    if (filters.type) query.type = filters.type;
+    if (view === 'list') {
+      if (filters.status) query.status = filters.status;
+      if (found) query.search = found;
+      if (filters.from) query.from = new Date(`${filters.from}T00:00:00`).toISOString();
+      if (filters.to) query.to = new Date(`${filters.to}T23:59:59.999`).toISOString();
     }
-  }, [page, limit, filters]);
-
-  useEffect(() => { fetchOrders(); }, [fetchOrders]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setFilters((old) => (old.search === searchText.trim() ? old : { ...old, search: searchText.trim() }));
-      setPage(1);
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [searchText]);
+    return api.get('/orders', { params: query }).then((res) => {
+      if (request !== latest.current) return; // a newer request is on its way
+      setData({ ...res.data, view });
+      if (view === 'list' && page > res.data.pages) setPage(res.data.pages);
+      setError('');
+    }).catch((err) => { if (request === latest.current) setError(errorText(err, 'Could not load orders.')); });
+  }, [view, page, limit, filters, found]);
 
   useEffect(() => {
-    let timer;
-    const refresh = () => { clearTimeout(timer); timer = setTimeout(fetchOrders, 300); };
-    const poll = setInterval(fetchOrders, 30000); // when live updates are not available
+    load();
+    const refresh = spaced(load);
+    const poll = setInterval(load, 30000); // when live updates are not available
     socket.on('orderUpdate', refresh);
     socket.on('newOrder', refresh);
-    return () => {
-      clearTimeout(timer);
-      clearInterval(poll);
-      socket.off('orderUpdate', refresh);
-      socket.off('newOrder', refresh);
-    };
-  }, [fetchOrders]);
+    return () => { refresh.stop(); clearInterval(poll); socket.off('orderUpdate', refresh); socket.off('newOrder', refresh); };
+  }, [load]);
 
-  const change = async (order, work, done) => {
-    if (busyId) return false;
-    setBusyId(order._id);
-    try {
-      await work();
-      toast.success(done);
-      return true;
-    } catch (err) {
-      toast.error(errorText(err, 'Could not change this order'));
-      return false;
-    } finally {
-      setBusyId(null);
-      fetchOrders(); // also after a refusal: someone else may have changed it
-    }
-  };
+  useEffect(() => {
+    if (searchText.trim() === found) return undefined;
+    const timer = setTimeout(() => setParams(searchText.trim() ? { view: 'list', search: searchText.trim() } : { view: 'list' }, { replace: true }), 400);
+    return () => clearTimeout(timer);
+  }, [searchText, found, setParams]);
 
-  const moveTo = (order, status) => change(
-    order, () => api.put(`/orders/${order._id}/status`, { status }), `${orderName(order)}: ${statusLabel(status)}`
-  );
-
-  const setPriority = (order, priority) => change(
-    order, () => api.patch(`/orders/${order._id}/priority`, { priority }), `${orderName(order)} is now ${priority}`
-  );
-  const openOrder = data.orders.find((order) => order._id === openId);
-
-  const saveDelivery = async (body) => {
-    const { kind, order } = delivery;
-    const done = kind === 'rider'
-      ? await change(order, () => api.put(`/orders/${order._id}/rider`, body), `${orderName(order)}: rider changed`)
-      : await change(order, () => api.post(`/orders/${order._id}/delivery-failed`, body), `${orderName(order)}: not delivered`);
-    if (done) setDelivery(null);
-  };
-
-  const confirmCancel = async (event) => {
-    event.preventDefault();
-    const order = cancelling;
-    if (await change(order, () => api.post(`/orders/${order._id}/cancel`, { reason }), `${orderName(order)} cancelled`)) setCancelling(null);
-  };
+  const actions = useOrderActions(load);
+  const setFilter = (change) => { setFilters((old) => ({ ...old, ...change })); setPage(1); };
+  const shown = data?.view === view ? data : null;
+  const columns = COLUMNS.map((c) => ({ ...c, orders: (shown?.orders || []).filter((o) => c.statuses.includes(o.status)).sort((a, b) => isLate(b) - isLate(a) || new Date(a.createdAt) - new Date(b.createdAt)) }));
 
   return (
-    <div className="space-y-6 md:space-y-8">
-      <header>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Order <span className="text-gold">Management</span></h1>
-        <p className="text-muted mt-2 text-sm">Follow orders and move each one to its next step.</p>
-      </header>
+    <div className="space-y-[22px]">
+      <PageTitle title="Orders" actions={mayOpen(can, '/counter') && <Link to="/counter" className="dx-btn-primary"><Plus className="w-5 h-5" aria-hidden="true" />New order</Link>}>Follow orders and move each one to its next step.</PageTitle>
+      {error && <LoadError message={error} onRetry={load} />}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Chips label="View" options={[['board', 'Board'], ['list', 'List']]} value={view} onChange={(next) => { setSearchText(''); setPage(1); setParams(next === 'list' ? { view: 'list' } : {}); }} />
+        <Chips label="Order type" options={TYPES} value={filters.type} onChange={(type) => setFilter({ type })} />
+      </div>
 
-      {error && (
-        <div className="dx-alert-error" role="alert">
-          <AlertCircle className="w-5 h-5 shrink-0 text-error" aria-hidden="true" />
-          <p className="flex-1 min-w-0">{error}</p>
-          <button type="button" onClick={fetchOrders} className="dx-btn-ghost shrink-0">Retry</button>
-        </div>
+      {view === 'board' && (
+        <>
+          <Chips label="Column" className="md:hidden" options={columns.map((c) => [c.key, `${c.title} ${c.orders.length}`])} value={column} onChange={setColumn} />
+          {!shown ? (!error && <div role="status" className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">{[0, 1, 2, 3].map((n) => <div key={n} className="dx-skeleton h-72" />)}<span className="sr-only">Loading orders…</span></div>) : (
+            <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
+              {columns.map((c) => <div key={c.key} className={column === c.key ? 'min-w-0' : 'min-w-0 max-md:hidden'}><Column title={c.title} count={c.orders.length} colour={c.colour}>{c.orders.map((order) => <OrderCard key={order._id} order={order}><NextStep order={order} actions={actions} /></OrderCard>)}</Column></div>)}
+            </div>
+          )}
+          {shown && shown.total > shown.orders.length && <p role="status" className="text-sm text-soft">The board shows the newest {shown.orders.length} of {shown.total} open orders. The list has all of them.</p>}
+        </>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-6">
-        {CARDS.map((card) => (
-          <div key={card.key} className="glass p-4 md:p-6 rounded-2xl border border-white/5 flex items-center gap-4 min-w-0">
-            <card.icon className={`w-6 h-6 shrink-0 ${card.color}`} aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="text-muted text-xs font-bold break-words">{card.label}</p>
-              <p className="text-2xl font-bold text-soft-white">{data.counts?.[card.key] ?? 0}</p>
+      {view === 'list' && (
+        <>
+          <Chips label="Filter by status" options={STATUSES.map(([id, text]) => [id, id === 'failed' && shown?.counts?.failed > 0 ? `${text} ${shown.counts.failed}` : text])} value={filters.status} onChange={(status) => setFilter({ status })} />
+          <div className="grid sm:grid-cols-[1fr_auto_auto] gap-3">
+            <div className="relative">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-soft" aria-hidden="true" />
+              <input type="search" aria-label="Search by order number, name or phone" placeholder="Order number, name or phone" value={searchText} onChange={(e) => setSearchText(e.target.value)} className="dx-input !pl-11" />
             </div>
+            <input type="date" aria-label="From date" value={filters.from} max={filters.to || undefined} onChange={(e) => setFilter({ from: e.target.value })} className="dx-input" />
+            <input type="date" aria-label="To date" value={filters.to} min={filters.from || undefined} onChange={(e) => setFilter({ to: e.target.value })} className="dx-input" />
           </div>
-        ))}
-      </div>
-
-      <div className="glass rounded-2xl border border-white/5 p-4 space-y-4">
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
-          {TABS.map(([status, label]) => (
-            <button
-              key={label}
-              type="button"
-              aria-pressed={filters.status === status}
-              onClick={() => setFilter({ status })}
-              className={`min-h-[44px] px-4 rounded-xl text-sm font-bold transition-all ${filters.status === status ? 'bg-gold text-charcoal' : 'text-muted hover:text-soft-white bg-white/5'}`}
-            >
-              {label}{status === 'failed' && data.counts?.failed > 0 ? ` (${data.counts.failed})` : ''}
-            </button>
-          ))}
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" aria-hidden="true" />
-            <input type="search" aria-label="Search by order number, name or phone" placeholder="Order number, name or phone" value={searchText} onChange={(e) => setSearchText(e.target.value)} className="dx-input !pl-10" />
+          <div className="dx-card overflow-hidden">
+            <div className="dx-table-wrap">
+              <table className="w-full text-left">
+                <caption className="sr-only">Orders with their status and next steps</caption>
+                <thead><tr>{['Order', 'Total', 'Status', 'Next step'].map((name, i) => <th key={name} scope="col" className={`py-3 px-4 ${i === 3 ? 'lg:text-right' : ''}`}>{name}</th>)}</tr></thead>
+                <tbody className="divide-y divide-line">
+                  {!shown ? <tr><td colSpan="4" className="p-6">{!error && <div role="status" className="dx-skeleton h-24"><span className="sr-only">Loading orders…</span></div>}</td></tr>
+                    : shown.orders.length === 0 ? <tr><td colSpan="4" className="dx-empty">No orders match.</td></tr>
+                      : shown.orders.map((order) => (
+                        <tr key={order._id}>
+                          <td className="px-4 py-3"><Link to={orderPath(order)} state={{ order }} className="inline-flex items-center min-h-11 font-bold hover:underline underline-offset-4">{orderName(order)}</Link><p className="text-sm text-soft dx-break">{customerName(order)} · {orderType(order)}</p><p className="text-[13px] text-soft">{new Date(order.createdAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })}</p></td>
+                          <td className="px-4 py-3 font-semibold whitespace-nowrap">{rupees(order.totalPrice)}<p className="text-[13px] text-soft font-normal">{order.isPaid ? 'Paid' : order.paidAmount > 0 ? `${rupees(order.paidAmount)} paid` : 'Not paid'}</p></td>
+                          <td className="px-4 py-3"><span className={`dx-badge ${statusBadge(order.status)}`}>{statusLabel(order.status)}</span></td>
+                          <td className="px-4 py-3"><RowActions order={order} actions={actions} /></td>
+                        </tr>
+                      ))}
+                </tbody>
+              </table>
+            </div>
+            {shown && <Pager page={shown.page} pages={shown.pages} total={shown.total} onPage={setPage}>
+              <label className="flex items-center gap-2 text-sm text-soft">Show
+                <select value={limit} onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }} className="dx-input !w-auto">{[10, 20, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}</select>
+              </label>
+            </Pager>}
           </div>
-          <select aria-label="Order type" value={filters.type} onChange={(e) => setFilter({ type: e.target.value })} className="dx-input">
-            <option value="">All types</option>
-            <option value="delivery">Delivery</option>
-            <option value="pickup">Pickup</option>
-            <option value="counter">Counter</option>
-          </select>
-          <input type="date" aria-label="From date" value={filters.from} max={filters.to || undefined} onChange={(e) => setFilter({ from: e.target.value })} className="dx-input" />
-          <input type="date" aria-label="To date" value={filters.to} min={filters.from || undefined} onChange={(e) => setFilter({ to: e.target.value })} className="dx-input" />
-        </div>
-      </div>
-
-      <div className="glass rounded-3xl border border-white/5 overflow-hidden">
-        <div className="dx-table-wrap">
-          <table className="w-full text-left border-collapse">
-            <caption className="sr-only">Orders with their status and next steps</caption>
-            <thead>
-              <tr className="bg-white/5 border-b border-white/10 text-gold text-sm">
-                <th scope="col" className="py-4 px-4 sm:px-6">Order</th>
-                <th scope="col" className="py-4 px-4 sm:px-6">Total</th>
-                <th scope="col" className="py-4 px-4 sm:px-6">Status</th>
-                <th scope="col" className="py-4 px-4 sm:px-6 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {loading ? (
-                <tr><td colSpan="4" className="p-6"><div role="status" className="dx-skeleton h-24"><span className="sr-only">Loading orders…</span></div></td></tr>
-              ) : data.orders.length === 0 ? (
-                <tr><td colSpan="4" className="dx-empty">{error ? 'Orders could not be loaded.' : 'No orders match.'}</td></tr>
-              ) : data.orders.map((order) => {
-                const steps = (order.nextStatuses || []).filter((to) => !['CANCELLED', 'DELIVERY_FAILED'].includes(to) && !RIDER_STEPS.includes(to));
-                return (
-                  <tr key={order._id} className="hover:bg-white/[0.02]">
-                    <td className="px-4 sm:px-6 py-5">
-                      <button type="button" onClick={() => setOpenId(order._id)} className="font-bold text-soft-white hover:text-gold underline decoration-white/20 underline-offset-4 min-h-[44px]">{orderName(order)}</button>
-                      <p className="text-muted text-sm break-words">{customerName(order)} · {orderType(order)}</p>
-                      <p className="text-xs text-muted mt-1">{new Date(order.createdAt).toLocaleString()}</p>
-                    </td>
-                    <td className="px-4 sm:px-6 py-5 text-soft-white font-bold whitespace-nowrap">
-                      {rupees(order.totalPrice)}
-                      <p className="text-xs text-muted font-normal">{order.isPaid ? 'Paid' : order.paidAmount > 0 ? `${rupees(order.paidAmount)} paid` : 'Not paid'}</p>
-                    </td>
-                    <td className="px-4 sm:px-6 py-5"><span className={`dx-badge ${statusBadge(order.status)}`}>{statusLabel(order.status)}</span></td>
-                    <td className="px-4 sm:px-6 py-5">
-                      <div className="flex flex-wrap justify-end gap-2">
-                        {steps.map((to) => (
-                          <button key={to} type="button" disabled={Boolean(busyId)} onClick={() => moveTo(order, to)} className="dx-btn-ghost text-xs disabled:opacity-50">{actionLabel(order, to)}</button>
-                        ))}
-                        {order.mayAssignRider && (
-                          <button type="button" disabled={Boolean(busyId)} onClick={() => setDelivery({ kind: 'rider', order })} className="dx-btn-ghost text-xs disabled:opacity-50">{order.status === 'DELIVERY_FAILED' ? 'Send again' : order.rider ? 'Change rider' : 'Assign rider'}</button>
-                        )}
-                        {order.nextStatuses?.includes('DELIVERY_FAILED') && (
-                          <button type="button" disabled={Boolean(busyId)} onClick={() => setDelivery({ kind: 'failed', order })} className="dx-btn-ghost text-xs disabled:opacity-50">Not delivered</button>
-                        )}
-                        {order.nextStatuses?.includes('CANCELLED') && (
-                          <button type="button" disabled={Boolean(busyId)} onClick={() => { setCancelling(order); setReason(''); }} className="dx-btn-danger text-xs disabled:opacity-50">Cancel</button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <Pager page={data.page} pages={data.pages} total={data.total} onPage={setPage}>
-          <label className="flex items-center gap-2 text-xs text-muted">Show
-            <select value={limit} onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }} className="dx-input !w-auto">
-              {[10, 20, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </label>
-        </Pager>
-      </div>
-
-      {openOrder && <Dialog wide title={`Order ${orderName(openOrder)}`} onClose={() => setOpenId(null)}><OrderDetails order={openOrder} onPriority={can('orders.manage') ? (priority) => setPriority(openOrder, priority) : undefined} /></Dialog>}
-
-      {delivery?.kind === 'rider' && <RiderDialog order={delivery.order} busy={Boolean(busyId)} onSave={saveDelivery} onClose={() => setDelivery(null)} />}
-      {delivery?.kind === 'failed' && <FailureDialog order={delivery.order} busy={Boolean(busyId)} onSave={saveDelivery} onClose={() => setDelivery(null)} />}
-
-      {cancelling && (
-        <Dialog title={`Cancel ${orderName(cancelling)}?`} onClose={() => setCancelling(null)}>
-          <form onSubmit={confirmCancel} className="space-y-4">
-            <p className="text-sm text-muted">The customer sees the reason. This cannot be undone.</p>
-            {(cancelling.isPaid || cancelling.paidAmount > 0) && <p className="dx-alert-error text-sm">{cancelling.isPaid ? 'This order is paid.' : `${rupees(cancelling.paidAmount)} was paid for this order.`} Cancelling does not return the money.</p>}
-            <div>
-              <label htmlFor="cancel-reason" className="dx-label">Reason</label>
-              <textarea id="cancel-reason" data-autofocus required minLength={3} maxLength={300} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} className="dx-input" />
-            </div>
-            <div className="flex gap-3">
-              <button type="button" onClick={() => setCancelling(null)} className="dx-btn-ghost flex-1">Keep order</button>
-              <button type="submit" disabled={Boolean(busyId) || reason.trim().length < 3} className="dx-btn-danger flex-1 disabled:opacity-50">Cancel order</button>
-            </div>
-          </form>
-        </Dialog>
+        </>
       )}
+      {actions.dialogs}
     </div>
   );
 };

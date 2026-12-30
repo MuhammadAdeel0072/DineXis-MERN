@@ -40,11 +40,11 @@ test.describe('Finance', () => {
     await manager.getByLabel('Why are you counting it?').fill('Left without closing');
     await manager.getByRole('button', { name: 'Close this shift' }).click();
     await expect(manager.getByRole('dialog')).toHaveCount(0);
-    await expect(manager.getByRole('button', { name: 'Approve' })).toHaveCount(0); // they counted it
+    await expect(manager.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0); // they counted it
     const owner = await place.signIn('admin');
     await owner.goto('/admin/shifts');
-    await owner.getByRole('button', { name: 'Approve' }).click();
-    await owner.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
+    await owner.getByRole('button', { name: 'Approve', exact: true }).click();
+    await owner.getByRole('dialog').getByRole('button', { name: 'Approve', exact: true }).click();
     await expect(owner.getByRole('dialog')).toHaveCount(0);
 
     // The wallet is compared with its statement.
@@ -138,7 +138,8 @@ test.describe('Finance', () => {
     await picture(owner, 'expenses');
 
     const manager = await place.signIn('manager');
-    await expect(manager.getByRole('link', { name: 'Daily Finance' })).toBeVisible();
+    await manager.getByRole('button', { name: 'Money' }).click();
+    await expect(manager.getByRole('link', { name: 'Daily finance' })).toBeVisible();
     await expect(manager.getByRole('link', { name: 'Profit' })).toHaveCount(0);
     await manager.goto('/admin/profit');
     await expect(manager).not.toHaveURL(/profit/);

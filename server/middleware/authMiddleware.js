@@ -1,7 +1,8 @@
-const jwt = require('jsonwebtoken');
 const asyncHandler = require('express-async-handler');
 const User = require('../models/User');
-const { resolveAccess, isTokenCurrent } = require('../services/accountAccess');
+const { resolveAccess } = require('../services/accountAccess');
+const { readToken, isTokenCurrent } = require('../services/session');
+const { isMissing } = require('../services/twoStep');
 const { can } = require('../services/permissions');
 const { continueIn } = require('../services/branchScope');
 
@@ -20,7 +21,7 @@ const protect = asyncHandler(async (req, res, next) => {
       token = req.headers.authorization.split(' ')[1];
 
       // Decodes token id
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      const decoded = readToken(token);
 
       req.user = await User.findById(decoded.id).select('-password -resetPasswordOTP -resetPasswordExpires -resetPasswordAttempts');
 
@@ -43,6 +44,11 @@ const protect = asyncHandler(async (req, res, next) => {
       }
       req.staffOnLeave = access.onLeave;
 
+      // An owner without the second step can only set it up.
+      if (isMissing(req.user) && !req.originalUrl?.startsWith('/api/auth/')) {
+        return next(Object.assign(new Error('Set up two-step sign-in first'), { status: 403, reason: 'two_step_needed' }));
+      }
+
       // Staff reach their own branch only; an owner chooses one, or all.
       let { branch } = access;
       const chosen = req.user.role === 'admin' && req.headers['x-branch'];
@@ -52,7 +58,6 @@ const protect = asyncHandler(async (req, res, next) => {
       if (branch === undefined) next();
       else continueIn(branch, next);
     } catch (error) {
-      console.error(error);
       res.status(401);
       throw new Error('Not authorized, token failed');
     }

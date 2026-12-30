@@ -1,148 +1,52 @@
 import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import karahi from '../assets/art/karahi.webp';
+import Logo from '../components/Logo';
+import { Field, Notice } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
-import { useNavigate } from 'react-router-dom';
-import toast from 'react-hot-toast';
-import { Coffee, Lock, User, ShieldCheck, XCircle } from 'lucide-react';
-import ThemeToggle from '../components/ThemeToggle';
-import { BrandLogo } from '../components/BrandingUtils';
 
 const Login = () => {
-    const { login } = useAuth();
-    const navigate = useNavigate();
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const [form, setForm] = useState({ email: '', password: '', code: '' });
+  const [needsCode, setNeedsCode] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        if (loading) return; // prevent duplicate submits
-        setLoading(true);
-        setError('');
-        const loadingToast = toast.loading('Logging in...');
-        try {
-            await login(email, password);
-            toast.dismiss(loadingToast);
-            toast.success('Signed in successfully.');
-            navigate('/');
-        } catch (err) {
-            toast.dismiss(loadingToast);
-            const message = err.response?.data?.message || 'Login failed. Check your email and password and try again.';
-            setError(message);
-            toast.error(message);
-        } finally {
-            setLoading(false);
-        }
-    };
+  const submit = async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await login(form.email, form.password, needsCode ? form.code : undefined);
+      navigate('/');
+    } catch (err) {
+      if (err.response?.data?.reason === 'two_step' && !needsCode) { setNeedsCode(true); return; }
+      setForm((old) => ({ ...old, code: '' }));
+      setError(err.response?.data?.message || 'Sign in did not work. Check your connection and try again.');
+    } finally { setBusy(false); }
+  };
 
-    return (
-        <main className="relative min-h-dvh bg-charcoal flex items-center justify-center px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] font-sans">
-            <div className="absolute top-[max(1rem,env(safe-area-inset-top))] right-4 z-10"><ThemeToggle /></div>
-            <div className="w-full max-w-[calc(100vw-2rem)] sm:max-w-md min-w-0 bg-surface border border-white/5 rounded-[2rem] p-5 sm:p-10 shadow-2xl relative overflow-hidden group">
-                {/* Visual Background Elements */}
-                <div className="absolute -top-24 -right-24 w-48 h-48 bg-gold/10 rounded-full blur-[80px]"></div>
-                <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-crimson/10 rounded-full blur-[80px]"></div>
-
-                <div className="text-center mb-10 relative">
-                    <div className="w-16 h-16 bg-gold/10 rounded-2xl flex items-center justify-center mx-auto mb-6 border border-gold/20 rotate-3 group-hover:rotate-6 transition-transform">
-                        <Coffee className="text-gold" size={32} />
-                    </div>
-                    <BrandLogo size="md" className="mb-2" />
-                    <h1 className="text-xs font-medium text-muted uppercase tracking-[0.3em]">Restaurant Sign In</h1>
-                </div>
-
-                <form onSubmit={handleSubmit} className="space-y-6 relative" aria-describedby={error ? 'login-error' : undefined}>
-                    {error && (
-                        <p id="login-error" role="alert" className="dx-alert-error !py-3 text-sm">{error}</p>
-                    )}
-                    <div className="space-y-2">
-                        <label htmlFor="login-email" className="dx-label !mb-0 ml-1">Email address <span className="text-error normal-case tracking-normal">*<span className="sr-only"> (required)</span></span></label>
-                        <div className="relative group/input">
-                            <User className="absolute left-4 top-1/2 -translate-y-1/2 text-muted group-focus-within/input:text-gold transition-colors" size={20} />
-                            <input
-                                id="login-email"
-                                name="email"
-                                type="email"
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                required
-                                autoComplete="email"
-                                className="w-full bg-white/[0.03] border border-white/10 rounded-2xl py-4 pl-12 pr-12 text-white font-medium placeholder:text-muted/60 focus:border-gold/50 focus:bg-white/[0.05] outline-none transition-all"
-                                placeholder="you@example.com"
-                            />
-                            {email && (
-                                <button
-                                    type="button"
-                                    aria-label="Clear email"
-                                    onClick={() => setEmail('')}
-                                    className="absolute right-1 top-1/2 -translate-y-1/2 dx-touch inline-flex items-center justify-center text-muted/60 hover:text-crimson transition-colors"
-                                >
-                                    <XCircle size={18} />
-                                </button>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="space-y-2">
-                        <label htmlFor="login-password" className="dx-label !mb-0 ml-1">Password <span className="text-error normal-case tracking-normal">*<span className="sr-only"> (required)</span></span></label>
-                        <div className="relative group/input">
-                            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-muted group-focus-within/input:text-gold transition-colors" size={20} />
-                            <input
-                                id="login-password"
-                                name="password"
-                                type="password"
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                required
-                                autoComplete="current-password"
-                                className="w-full bg-white/[0.03] border border-white/10 rounded-2xl py-4 pl-12 pr-12 text-white font-medium placeholder:text-muted/60 focus:border-gold/50 focus:bg-white/[0.05] outline-none transition-all"
-                                placeholder="••••••••"
-                            />
-                            {password && (
-                                <button
-                                    type="button"
-                                    aria-label="Clear password"
-                                    onClick={() => setPassword('')}
-                                    className="absolute right-1 top-1/2 -translate-y-1/2 dx-touch inline-flex items-center justify-center text-muted/60 hover:text-crimson transition-colors"
-                                >
-                                    <XCircle size={18} />
-                                </button>
-                            )}
-                        </div>
-                    </div>
-
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="dx-btn-primary w-full !py-4 !rounded-full uppercase tracking-widest text-sm"
-                    >
-                        {loading ? <><div className="w-5 h-5 border-2 border-charcoal/30 border-t-charcoal rounded-full animate-spin" aria-hidden="true"></div><span>Logging in…</span></> : (
-                            <>
-                                <ShieldCheck size={20} />
-                                Login
-                            </>
-                        )}
-                    </button>
-
-                    <div className="flex justify-center pt-2">
-                        <button 
-                            type="button"
-                            onClick={() => navigate('/setup-account')}
-                            className="min-h-[44px] max-w-full px-3 text-[11px] font-bold text-muted hover:text-gold uppercase tracking-[0.14em] sm:tracking-[0.2em] transition-colors break-words"
-                        >
-                            First time here? <span className="text-gold/60 underline decoration-gold/20 underline-offset-4">Sign-up</span>
-                        </button>
-                    </div>
-                </form>
-
-                <div className="mt-10 pt-6 border-t border-white/5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-center text-xs font-bold text-muted uppercase tracking-widest">
-                    <span>Secure sign-in</span>
-                    <span className="w-1 h-1 bg-white/10 rounded-full"></span>
-                    <span>Admin Panel</span>
-                </div>
-            </div>
-        </main>
-    );
+  return (
+    <main className="min-h-dvh grid lg:grid-cols-[minmax(0,640px)_1fr]">
+      <form onSubmit={submit} className="w-full max-w-[640px] mx-auto flex flex-col justify-between gap-10 px-5 py-8 md:px-24 md:py-12">
+        <Logo className="text-2xl" />
+        <div className="space-y-5">
+          <div><h1 className="dx-display">Restaurant sign in</h1><p className="text-lg text-soft mt-3">For owners, managers, cashiers and waiters.</p></div>
+          <Field label="Email" type="email" required autoComplete="username" value={form.email} onChange={set('email')} />
+          <Field label="Password" type="password" required autoComplete="current-password" value={form.password} onChange={set('password')} />
+          {needsCode && <Field label="Code from your authenticator app" hint="Lost your phone? Enter one of your recovery codes." maxLength={24} required autoFocus autoComplete="one-time-code" value={form.code} onChange={set('code')} />}
+          {error && <Notice kind="error">{error}</Notice>}
+          <button type="submit" disabled={busy} aria-busy={busy} className="dx-btn-primary dx-big">{busy ? 'Signing in…' : 'Sign in'}</button>
+          <Link to="/setup-account" className="dx-link">First time here? Set up your account</Link>
+        </div>
+        <p className="text-sm text-soft">Forgot your password? Ask the owner to invite you again.</p>
+      </form>
+      <div aria-hidden="true" className="hidden lg:flex items-center justify-center bg-peach overflow-hidden"><img src={karahi} alt="" width="700" height="700" className="w-[700px] h-auto" /></div>
+    </main>
+  );
 };
 
 export default Login;

@@ -1,7 +1,7 @@
 // Roster, time clock, hours, leave, permissions and checklists on a real MongoDB.
 const { test, describe, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { real, skipNote, as, employ, open, ok, status, person, request, login, tally, mongoose } = require('./helpers/restaurant');
+const { real, skipNote, as, employ, open, ok, status, person, request, login, latestCode, tally, mongoose } = require('./helpers/restaurant');
 const { addDays } = require('../services/businessDay');
 
 describe('Workforce', { skip: real ? false : skipNote }, () => {
@@ -210,8 +210,8 @@ describe('Workforce', { skip: real ? false : skipNote }, () => {
 
   test('a waiter signs in, takes orders at tables, and handles no money', async () => {
     const { staff } = await ok(as(manager, 'POST', '/api/staff', { name: 'Omar', email: 'omar@example.test', phone: '03001112223', role: 'Waiter' }));
-    const { otp } = await mongoose.connection.collection('otps').findOne({ email: staff.email });
-    const waiter = await ok(request('POST', '/api/auth/staff/setup-password', { body: { email: staff.email, otp, password: 'a-password' } }));
+    const otp = latestCode(staff.email);
+    const waiter = await ok(request('POST', '/api/auth/staff/setup-password', { body: { email: staff.email, otp, password: 'a-long-password' } }));
     assert.equal(waiter.role, 'waiter');
     const table = await ok(as(manager, 'POST', '/api/tables', { number: '1', seats: 2 }));
     const { order } = await ok(as(waiter, 'POST', `/api/tables/${table._id}/orders`, { orderItems: [{ product: String(place.dish._id), qty: 1 }] }));

@@ -238,8 +238,20 @@ const stockReport = async (range) => {
   const when = range ? { createdAt: { ...(range.start && { $gte: range.start }), ...(range.end && { $lt: range.end }) } } : {};
   const rows = new Map(); const byCause = {};
   let unpriced = 0;
-  for await (const m of IngredientMovement.find(when).lean().cursor()) {
-    const id = String(m.ingredient);
+  // Added up by the database: a month can hold a hundred thousand movements.
+  const groups = await IngredientMovement.aggregate([
+    { $match: when },
+    { $group: {
+      _id: { ingredient: '$ingredient', type: '$type', cause: '$cause', still: { $eq: [{ $ifNull: ['$change', 0] }, 0] } },
+      last: { $max: '$_id' }, name: { $last: '$name' }, unit: { $last: '$unit' }, quantity: { $sum: '$quantity' }, change: { $sum: '$change' }, value: { $sum: '$value' },
+      signed: { $sum: { $multiply: [{ $cond: [{ $gt: ['$change', 0] }, 1, { $cond: [{ $lt: ['$change', 0] }, -1, 0] }] }, { $ifNull: ['$value', 0] }] } },
+      noValue: { $sum: { $cond: [{ $eq: ['$value', null] }, 1, 0] } },
+    } },
+    { $sort: { last: 1 } },
+  ]);
+  for (const { _id: { ingredient, type, cause, still }, ...sums } of groups) {
+    const m = { ...sums, type, cause };
+    const id = String(ingredient);
     if (!rows.has(id)) rows.set(id, { name: m.name, unit: m.unit, received: 0, used: 0, wasted: 0, wasteValue: 0, difference: 0, differenceValue: 0 });
     const row = rows.get(id);
     row.name = m.name;
@@ -248,16 +260,16 @@ const stockReport = async (range) => {
     if (m.type === 'used') row.used += m.quantity;
     if (m.type === 'returned') row.used -= m.quantity;
     if (m.type === 'waste') {
-      if (!m.change) row.used -= m.quantity; // cooked for a cancelled order: count it once, as waste
+      if (still) row.used -= m.quantity; // cooked for a cancelled order: count it once, as waste
       row.wasted += m.quantity;
-      if (m.value === null) unpriced += 1;
-      row.wasteValue += m.value || 0;
-      byCause[m.cause] = round((byCause[m.cause] || 0) + (m.value || 0));
+      unpriced += m.noValue;
+      row.wasteValue += m.value;
+      byCause[m.cause] = round((byCause[m.cause] || 0) + m.value);
     }
     if (m.type === 'count') {
       row.difference += m.change;
-      if (m.value === null && m.change) unpriced += 1;
-      row.differenceValue += Math.sign(m.change) * (m.value || 0);
+      if (!still) unpriced += m.noValue;
+      row.differenceValue += m.signed;
     }
   }
   const list = [...rows.values()].map((r) => ({

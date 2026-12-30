@@ -1,8 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ArrowLeft } from 'lucide-react';
+import { ChevronLeft, Plus } from 'lucide-react';
 import api, { socket } from '../services/api';
+import { spaced } from '../utils/spaced';
+import PageTitle from '../components/PageTitle';
+import { Chips, Notice } from '../components/ui';
 import Dialog from '../components/Dialog';
 import DishPicker from '../components/DishPicker';
 import CartLines from '../components/CartLines';
@@ -11,14 +14,18 @@ import SaleDone from '../components/SaleDone';
 import { useAuth } from '../hooks/useAuth';
 import { useQuote } from '../hooks/useQuote';
 import { newId, toItems, addLine, changeLine } from '../utils/cartLines';
-import { errorText, orderName, rupees } from '../utils/orderText';
+import { errorText, isLate, orderName, rupees, waitOf } from '../utils/orderText';
 
 // Said in words as well as in colour.
-const STATE = {
-  free: ['Free', 'border-success/40'],
-  occupied: ['Occupied', 'border-gold bg-gold/10'],
-  reserved: ['Booked soon', 'border-info/50'],
-  out_of_use: ['Not in use', 'border-white/10 opacity-60'],
+const LOOKS = {
+  free: ['Free', 'bg-card border border-line'], eating: ['Eating', 'bg-peach'], paid: ['Paid', 'bg-ok-bg'],
+  booked: ['Booked', 'bg-info-bg'], late: ['Waiting too long', 'bg-danger-bg'], out_of_use: ['Not in use', 'bg-card border border-dashed border-edge opacity-70'],
+};
+const lookOf = (table) => {
+  if (table.state === 'free' || table.state === 'out_of_use') return table.state;
+  if (table.state === 'reserved') return 'booked';
+  if (table.bills.length && table.bills.every((bill) => bill.isPaid)) return 'paid';
+  return table.bills.some(isLate) ? 'late' : 'eating';
 };
 
 const minutesOpen = (bills) => Math.floor((Date.now() - Math.min(...bills.map((b) => new Date(b.openedAt).getTime()))) / 60000);
@@ -36,8 +43,8 @@ const TableForm = ({ table, busy, onSave, onRemove }) => {
       <div><label htmlFor="table-area" className="dx-label">Area (optional)</label>
         <input id="table-area" maxLength={60} placeholder="Garden, first floor" value={form.area} onChange={(e) => set({ area: e.target.value })} className="dx-input" /></div>
       {table && (
-        <label className="flex items-center gap-3 min-h-[44px] text-soft-white">
-          <input type="checkbox" checked={form.inUse} onChange={(e) => set({ inUse: e.target.checked })} className="w-5 h-5 accent-[#d4af37]" />
+        <label className="flex items-center gap-3 min-h-[44px] text-ink">
+          <input type="checkbox" checked={form.inUse} onChange={(e) => set({ inUse: e.target.checked })} className="w-5 h-5" />
           Guests can be seated here
         </label>
       )}
@@ -84,19 +91,15 @@ const TableView = ({ table, tables, products, busy, act, onBack, onPaid }) => {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-center gap-4">
-        <button type="button" onClick={onBack} className="dx-btn-ghost"><ArrowLeft className="w-4 h-4" aria-hidden="true" /> All tables</button>
-        <h1 className="text-2xl sm:text-3xl font-serif font-black text-soft-white tracking-tighter">Table {table.number}</h1>
-        <p className="text-muted">{table.seats} seats{table.area ? `, ${table.area}` : ''}</p>
-      </header>
-      {table.reservation && <p role="status" className="px-5 py-4 rounded-2xl border border-gold/30 bg-gold/10 text-sm text-soft-white">{table.reservation.status === 'Seated' ? 'Seated' : 'Booked'}: {table.reservation.name}, {table.reservation.guests} guests, {table.reservation.time}</p>}
+      <PageTitle title={`Table ${table.number}`} actions={<button type="button" onClick={onBack} className="dx-btn-ghost"><ChevronLeft className="w-4 h-4" aria-hidden="true" />All tables</button>}>{[`${table.seats} seats`, table.area, table.bills.length > 0 && stayText(minutesOpen(table.bills))].filter(Boolean).join(' · ')}</PageTitle>
+      {table.reservation && <Notice kind="info">{table.reservation.status === 'Seated' ? 'Seated' : 'Booked'}: {table.reservation.name}, {table.reservation.guests} guests, {table.reservation.time}</Notice>}
       {error && <p role="alert" className="dx-alert-error">{error}</p>}
-      <div className="grid lg:grid-cols-[1fr_26rem] gap-6 items-start">
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(340px,400px)] gap-6 items-start">
         {table.inUse ? <DishPicker products={products} onAdd={(line) => setLines((old) => addLine(old, line))} /> : <p className="dx-empty">This table is not in use.</p>}
         <div className="space-y-4 min-w-0">
           {cart.length > 0 && (
-            <section aria-label="New dishes" className="glass rounded-3xl border border-gold/40 p-5 space-y-4">
-              <h2 className="font-bold text-soft-white">New dishes</h2>
+            <section aria-label="New dishes" className="dx-card p-5 space-y-4">
+              <h2 className="text-sm font-semibold text-rust">New dishes</h2>
               <CartLines cart={cart} quote={quote} onChange={(key, fields) => setLines((old) => changeLine(old, key, fields))} />
               {unpaid.length > 1 && (
                 <div><label htmlFor="round-bill" className="dx-label">Which bill?</label>
@@ -107,13 +110,13 @@ const TableView = ({ table, tables, products, busy, act, onBack, onPaid }) => {
               )}
               {unpaid.length === 0 && <div><label htmlFor="round-guests" className="dx-label">Guests (optional)</label><input id="round-guests" type="number" min="1" max="100" step="1" value={guests} onChange={(e) => setGuests(e.target.value)} className="dx-input" /></div>}
               <input aria-label="Note for the kitchen" placeholder="Note for the kitchen (optional)" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} className="dx-input" />
-              {quoteError && <p role="alert" className="text-sm text-error">{quoteError}</p>}
-              <p className="flex justify-between font-bold text-soft-white"><span>New dishes with tax</span><span className="text-gold">{quote ? rupees(quote.totalPrice) : '…'}</span></p>
-              <button type="button" disabled={busy || !quote || !bills || (unpaid.length > 1 && !chosen)} onClick={send} className="dx-btn-primary w-full disabled:opacity-40">Send to kitchen</button>
+              {quoteError && <p role="alert" className="text-sm text-danger">{quoteError}</p>}
+              <p className="flex justify-between font-bold text-ink"><span>New dishes with tax</span><span className="text-rust">{quote ? rupees(quote.totalPrice) : '…'}</span></p>
+              <button type="button" disabled={busy || !quote || !bills || (unpaid.length > 1 && !chosen)} onClick={send} className="dx-btn-primary dx-big">Send to kitchen</button>
             </section>
           )}
           {!bills ? (!error && <div role="status" className="dx-skeleton h-40"><span className="sr-only">Loading bills…</span></div>)
-            : bills.length === 0 ? (cart.length === 0 && <p className="dx-empty glass rounded-3xl border border-white/5">No open bill. Tap a dish to start one.</p>)
+            : bills.length === 0 ? (cart.length === 0 && <p className="dx-empty dx-card">No open bill. Tap a dish to start one.</p>)
               : bills.map((bill) => <TableBill key={bill._id} bill={bill} table={table} tables={tables} busy={busy} act={act} api={api} onPaid={onPaid} />)}
         </div>
       </div>
@@ -128,6 +131,7 @@ const Tables = () => {
   const [products, setProducts] = useState(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
+  const [area, setArea] = useState(null); // null: all of them
   const [form, setForm] = useState(null); // {} for a new table, or a table
   const [done, setDone] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -139,9 +143,10 @@ const Tables = () => {
     load();
     const onAction = ({ type } = {}) => { if (['tablesUpdate', 'reservationUpdate', 'menuUpdate'].includes(type)) load(); };
     const timer = setInterval(load, 30000);
-    socket.on('orderUpdate', load);
+    const live = spaced(load);
+    socket.on('orderUpdate', live);
     socket.on('adminAction', onAction);
-    return () => { clearInterval(timer); socket.off('orderUpdate', load); socket.off('adminAction', onAction); };
+    return () => { clearInterval(timer); live.stop(); socket.off('orderUpdate', live); socket.off('adminAction', onAction); };
   }, [load]);
 
   const act = async (work, message) => {
@@ -178,44 +183,44 @@ const Tables = () => {
   const count = (state) => tables.filter((t) => t.state === state).length;
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-serif font-black text-soft-white tracking-tighter">Tables</h1>
-          {tables?.length > 0 && <p className="text-muted text-sm mt-1">{count('free')} free, {count('occupied')} occupied{count('reserved') ? `, ${count('reserved')} booked soon` : ''}</p>}
-        </div>
-        {can('tables.manage') && (
-          <div className="flex gap-3">
-            {tables?.length > 0 && <button type="button" aria-pressed={editing} onClick={() => setEditing(!editing)} className="dx-btn-ghost">{editing ? 'Stop editing' : 'Edit tables'}</button>}
-            <button type="button" onClick={() => setForm({})} className="dx-btn-primary">Add table</button>
-          </div>
-        )}
-      </header>
+      <PageTitle title="Tables" actions={can('tables.manage') && <>{tables?.length > 0 && <button type="button" aria-pressed={editing} onClick={() => setEditing(!editing)} className="dx-btn-ghost">{editing ? 'Stop editing' : 'Edit tables'}</button>}<button type="button" onClick={() => setForm({})} className="dx-btn-ghost"><Plus className="w-5 h-5" aria-hidden="true" />Add table</button></>}>{tables?.length > 0 && [`${tables.length} tables`, `${count('occupied')} in use`, `${count('free')} free`, count('reserved') && `${count('reserved')} booked soon`].filter(Boolean).join(' · ')}</PageTitle>
       {error && <div className="dx-alert-error" role="alert"><p className="flex-1">{error}</p><button type="button" onClick={load} className="dx-btn-ghost shrink-0">Retry</button></div>}
-      {editing && <p role="status" className="text-sm text-gold">Tap a table to change its number, seats or area.</p>}
+      {editing && <p role="status" className="text-sm text-rust">Tap a table to change its number, seats or area.</p>}
       {!tables ? (!error && <div role="status" className="dx-skeleton h-64"><span className="sr-only">Loading tables…</span></div>)
-        : tables.length === 0 ? <p className="dx-empty glass rounded-3xl border border-white/5">No tables yet. {can('tables.manage') ? 'Add your first table to take dine-in orders on it.' : 'Ask a manager to add them.'}</p>
-          : areas.map((area) => (
-            <section key={area} aria-label={area || 'Tables'} className="space-y-3">
-              {(area || areas.length > 1) && <h2 className="text-lg font-bold text-soft-white">{area || 'No area'}</h2>}
-              <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-3">
-                {tables.filter((t) => t.area === area).map((t) => {
-                  const [label, look] = STATE[t.state];
-                  const ready = t.bills.reduce((sum, bill) => sum + bill.ready, 0);
-                  return (
-                    <li key={t._id}>
-                      <button type="button" onClick={() => (editing ? setForm(t) : setParams({ table: t._id }))} className={`w-full min-h-[132px] h-full rounded-2xl border-2 p-4 text-left flex flex-col gap-1 hover:border-gold ${look}`}>
-                        <span className="flex justify-between gap-2"><span className="text-2xl font-black text-soft-white break-words min-w-0">{t.number}</span><span className="text-sm text-muted shrink-0">{t.seats} seats</span></span>
-                        <span className="text-sm font-bold text-soft-white">{label}{t.bills.length > 0 && `, ${stayText(minutesOpen(t.bills))}`}</span>
-                        {t.bills.length > 0 && <span className="text-gold font-bold">{rupees(t.bills.reduce((sum, bill) => sum + bill.totalPrice, 0))}{t.bills.every((bill) => bill.isPaid) ? ', paid' : ''}</span>}
-                        {ready > 0 && <span className="text-sm text-success font-bold">{ready} ready to serve</span>}
-                        {t.reservation && <span className="text-sm text-muted break-words">{t.reservation.time} {t.reservation.name}</span>}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
+        : tables.length === 0 ? <p className="dx-empty dx-card">No tables yet. {can('tables.manage') ? 'Add your first table to take dine-in orders on it.' : 'Ask a manager to add them.'}</p>
+          : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                {areas.length > 1 ? <Chips label="Area" options={[[null, 'All areas'], ...areas.map((a) => [a, a || 'No area'])]} value={area} onChange={setArea} /> : <span />}
+                <ul aria-label="Colours" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">{['free', 'eating', 'paid', 'booked', 'late'].map((key) => <li key={key} className="flex items-center gap-2"><span aria-hidden="true" className={`w-4 h-4 rounded-[5px] !border !border-solid !border-edge ${LOOKS[key][1]}`} />{LOOKS[key][0]}</li>)}</ul>
+              </div>
+              <div className="bg-tint rounded-[32px] p-5 md:p-8 space-y-6">
+                {areas.filter((a) => area === null || a === area).map((name) => (
+                  <section key={name} aria-label={name || 'Tables'} className="space-y-4">
+                    {(name || areas.length > 1) && <h2 className="dx-h2">{name || 'No area'}</h2>}
+                    <ul className="flex flex-wrap gap-4 md:gap-6">
+                      {tables.filter((t) => t.area === name).map((t) => {
+                        const key = lookOf(t);
+                        const ready = t.bills.reduce((sum, bill) => sum + bill.ready, 0);
+                        const total = rupees(t.bills.reduce((sum, bill) => sum + bill.totalPrice, 0));
+                        const line = { free: 'Free', eating: t.bills.length ? `${total} · ${stayText(minutesOpen(t.bills))}` : 'Guests are here', paid: 'Paid', late: `Food late, ${Math.max(0, ...t.bills.filter(isLate).map(waitOf))} min`, booked: t.reservation ? `${t.reservation.time}, ${t.reservation.name}` : 'Booked soon', out_of_use: 'Not in use' }[key];
+                        return (
+                          <li key={t._id} className="max-sm:w-[calc(50%-0.5rem)]">
+                            <button type="button" aria-label={`${t.number}, ${t.seats} seats, ${line}`} onClick={() => (editing ? setForm(t) : setParams({ table: t._id }))} className={`w-full min-h-32 px-4 py-3 text-center flex flex-col items-center justify-center gap-0.5 transition duration-200 hover:brightness-95 active:scale-[0.98] ${t.seats > 2 ? 'sm:min-w-[200px] rounded-3xl' : 'sm:min-w-[150px] rounded-[40px]'} ${LOOKS[key][1]}`}>
+                              <span className="font-bold text-lg dx-break">{/^\d+$/.test(t.number) ? `Table ${t.number}` : t.number}</span>
+                              <span className="text-sm text-soft">{t.seats} seats</span>
+                              <span className="text-sm font-semibold dx-break">{line}</span>
+                              {ready > 0 && <span className="text-sm font-semibold text-ok">{ready} ready to serve</span>}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            </>
+          )}
       {form && <Dialog title={form._id ? `Table ${form.number}` : 'Add a table'} onClose={() => setForm(null)}><TableForm table={form._id ? form : null} busy={busy} onSave={save} onRemove={remove} /></Dialog>}
     </div>
   );

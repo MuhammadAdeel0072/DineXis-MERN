@@ -1,0 +1,317 @@
+GET /api/admin/analytics/dashboard                         admin
+GET /api/admin/stats                                       admin
+GET /api/admin/subscriptions                               admin
+PUT /api/admin/subscriptions/:id/status                    admin
+GET /api/admin/users                                       admin
+PUT /api/admin/users/:id/role                              admin
+GET /api/analytics/bills                                   manager admin
+GET /api/analytics/branches                                admin
+GET /api/analytics/costs                                   admin
+GET /api/analytics/dashboard                               admin
+GET /api/analytics/dishes/:product                         manager admin
+GET /api/analytics/guests                                  manager admin
+GET /api/analytics/menu                                    manager admin
+GET /api/analytics/overview                                manager admin
+GET /api/analytics/sales                                   manager admin
+GET /api/analytics/service                                 manager admin
+GET /api/assistant                                         manager admin
+POST /api/assistant                                        manager admin
+PUT /api/assistant/:id/suggestions/:suggestion             manager admin
+GET /api/audit                                             manager admin
+GET /api/auth/addresses                                    customer rider chef waiter cashier manager admin
+POST /api/auth/addresses                                   customer rider chef waiter cashier manager admin
+DELETE /api/auth/addresses/:id                             customer rider chef waiter cashier manager admin
+PUT /api/auth/addresses/:id                                customer rider chef waiter cashier manager admin
+POST /api/auth/change-password                             customer rider chef waiter cashier manager admin
+DELETE /api/auth/delete                                    the person themselves
+POST /api/auth/forgot-password                             everyone
+POST /api/auth/login                                       everyone
+GET /api/auth/loyalty                                      customer rider chef waiter cashier manager admin
+GET /api/auth/profile                                      customer rider chef waiter cashier manager admin
+PUT /api/auth/profile                                      customer rider chef waiter cashier manager admin
+POST /api/auth/register                                    everyone
+POST /api/auth/reset-password                              everyone
+POST /api/auth/send-otp                                    everyone
+POST /api/auth/staff/setup-password                        everyone
+POST /api/auth/staff/verify-otp                            everyone
+GET /api/auth/two-step                                     customer rider chef waiter cashier manager admin
+POST /api/auth/two-step/confirm                            customer rider chef waiter cashier manager admin
+POST /api/auth/two-step/start                              nobody
+POST /api/auth/two-step/stop                               customer rider chef waiter cashier manager admin
+POST /api/auth/verify-otp                                  everyone
+GET /api/branches                                          everyone
+POST /api/branches                                         admin
+PUT /api/branches/:id                                      admin
+POST /api/branches/:id/ordering                            manager admin
+GET /api/branches/all                                      admin
+GET /api/branches/compare                                  admin
+GET /api/branches/mine                                     manager admin
+DELETE /api/cart                                           customer rider chef waiter cashier manager admin
+GET /api/cart                                              customer rider chef waiter cashier manager admin
+POST /api/cart                                             customer rider chef waiter cashier manager admin
+GET /api/categories                                        everyone
+POST /api/categories                                       manager admin
+GET /api/categories/:categoryName/products                 everyone
+DELETE /api/categories/:name                               manager admin
+PUT /api/categories/:name                                  manager admin
+GET /api/checklists                                        rider chef waiter cashier manager admin
+POST /api/checklists                                       admin
+DELETE /api/checklists/:id                                 admin
+PUT /api/checklists/:id                                    admin
+POST /api/checklists/:id/items/:itemId/tick                rider chef waiter cashier manager admin
+PATCH /api/chef/order/item-status                          chef admin
+PATCH /api/chef/order/status                               chef admin
+GET /api/chef/orders                                       chef admin
+GET /api/chef/orders/:id                                   chef admin
+GET /api/chef/ready-orders                                 chef admin
+GET /api/chef/stats                                        chef admin
+GET /api/deals                                             everyone
+POST /api/deals                                            admin
+DELETE /api/deals/:id                                      admin
+GET /api/deals/:id                                         everyone
+PUT /api/deals/:id                                         admin
+GET /api/delivery/riders                                   cashier manager admin
+GET /api/delivery/riders/:id/cash                          cashier manager admin
+POST /api/delivery/riders/:id/settle                       cashier manager admin
+GET /api/delivery/settlements                              cashier manager admin
+POST /api/delivery/settlements/:id/approve                 manager admin
+GET /api/expenses                                          cashier manager admin
+POST /api/expenses                                         cashier manager admin
+POST /api/expenses/:id/void                                manager admin
+GET /api/finance/closings                                  manager admin
+POST /api/finance/closings                                 manager admin
+GET /api/finance/closings/:day/export/:format              manager admin
+GET /api/finance/days/:day                                 manager admin
+GET /api/finance/dish-costs                                admin
+PUT /api/finance/dish-costs/:productId                     admin
+GET /api/finance/profit                                    admin
+POST /api/finance/reconciliations                          manager admin
+POST /api/finance/reconciliations/:id/approve              manager admin
+GET /api/finance/trend                                     manager admin
+GET /api/integrations                                      admin
+GET /api/integrations/accounting                           admin
+POST /api/integrations/accounting/:id/compare              admin
+POST /api/integrations/accounting/send-missing             admin
+PUT /api/integrations/connections                          admin
+GET /api/integrations/connections/:id/accounts             admin
+PUT /api/integrations/connections/:id/accounts             admin
+DELETE /api/integrations/connections/:id/credentials       admin
+PUT /api/integrations/connections/:id/enabled              admin
+POST /api/integrations/connections/:id/sign-in             admin
+POST /api/integrations/connections/:id/test                admin
+POST /api/integrations/connections/:id/test-payment        admin
+GET /api/integrations/fiscal                               admin
+GET /api/integrations/jobs                                 admin
+POST /api/integrations/jobs/:id/decide                     admin
+POST /api/integrations/jobs/:id/drop                       admin
+POST /api/integrations/jobs/:id/retry                      admin
+GET /api/integrations/payments                             admin
+POST /api/integrations/payments/:id/check                  admin
+POST /api/integrations/payments/:id/return                 admin
+GET /api/integrations/return                               everyone
+GET /api/integrations/webhooks                             admin
+GET /api/inventory                                         manager admin
+POST /api/inventory/:id/adjustments                        manager admin
+PUT /api/inventory/:id/tracking                            manager admin
+GET /api/inventory/movements                               manager admin
+GET /api/loyalty/customers/:id                             admin
+POST /api/loyalty/customers/:id/adjust                     admin
+POST /api/loyalty/join                                     customer rider chef waiter cashier manager admin
+GET /api/loyalty/me                                        customer rider chef waiter cashier manager admin
+GET /api/loyalty/program                                   admin
+PUT /api/loyalty/program                                   admin
+GET /api/menus                                             manager admin
+POST /api/menus                                            manager admin
+DELETE /api/menus/:id                                      manager admin
+PUT /api/menus/:id                                         manager admin
+GET /api/notifications                                     customer rider chef waiter cashier manager admin
+POST /api/notifications/read                               customer rider chef waiter cashier manager admin
+GET /api/online                                            everyone
+GET /api/online/orders/:orderId                            customer rider chef waiter cashier manager admin
+POST /api/online/orders/:orderId                           customer rider chef waiter cashier manager admin
+GET /api/orders                                            cashier manager admin
+POST /api/orders                                           customer rider chef waiter cashier manager admin
+GET /api/orders/:id                                        customer rider chef waiter cashier manager admin
+POST /api/orders/:id/cancel                                customer rider chef waiter cashier manager admin
+POST /api/orders/:id/delivery-failed                       manager admin
+PUT /api/orders/:id/dispatch                               chef admin
+PUT /api/orders/:id/pay                                    admin
+PATCH /api/orders/:id/priority                             manager admin
+PUT /api/orders/:id/ready                                  chef admin
+GET /api/orders/:id/receipt                                customer rider chef waiter cashier manager admin
+PUT /api/orders/:id/rider                                  manager admin
+PUT /api/orders/:id/start                                  chef admin
+PUT /api/orders/:id/status                                 cashier manager admin
+GET /api/orders/myorders                                   customer rider chef waiter cashier manager admin
+POST /api/orders/quote                                     customer rider chef waiter cashier manager admin
+POST /api/orders/reorder                                   customer rider chef waiter cashier manager admin
+GET /api/orders/user-history                               customer rider chef waiter cashier manager admin
+GET /api/payments                                          cashier manager admin
+GET /api/payments/config                                   everyone
+PUT /api/payments/config                                   admin
+GET /api/payments/orders/:orderId                          cashier manager admin
+PUT /api/payments/orders/:orderId/reference                customer rider chef waiter cashier manager admin
+POST /api/payments/orders/:orderId/refund                  manager admin
+POST /api/payments/orders/:orderId/reject                  cashier manager admin
+POST /api/payments/orders/:orderId/switch-to-cash          cashier manager admin
+POST /api/payments/orders/:orderId/verify                  cashier manager admin
+GET /api/payroll                                           admin
+PUT /api/payroll/:staffId/:month                           admin
+POST /api/payroll/:staffId/:month/approve                  admin
+GET /api/payroll/:staffId/:month/pdf                       admin
+POST /api/payroll/:staffId/:month/reopen                   admin
+POST /api/payroll/:staffId/pay                             admin
+GET /api/payroll/:staffId/term                             admin
+PUT /api/payroll/:staffId/term                             admin
+GET /api/payroll/export/:month/:format                     admin
+POST /api/pos/orders                                       cashier manager admin
+POST /api/pos/orders/:id/pay                               cashier manager admin
+POST /api/pos/quote                                        cashier manager admin
+GET /api/products                                          everyone
+POST /api/products                                         manager admin
+DELETE /api/products/:id                                   manager admin
+GET /api/products/:id                                      everyone
+PUT /api/products/:id                                      manager admin
+PATCH /api/products/:id/availability                       chef cashier manager admin
+GET /api/products/mood/:mood                               everyone
+GET /api/purchases                                         manager admin
+POST /api/purchases                                        manager admin
+POST /api/purchases/:id/cancel                             manager admin
+GET /api/purchases/orders                                  manager admin
+POST /api/purchases/orders                                 manager admin
+POST /api/purchases/orders/:id/end                         manager admin
+GET /api/recommendations                                   everyone
+GET /api/reports/daily-closing                             admin
+GET /api/reports/export/:type/:format                      admin
+GET /api/reports/finance                                   admin
+GET /api/reports/inventory                                 manager admin
+GET /api/reports/sales                                     manager admin
+GET /api/reports/staff                                     admin
+GET /api/reservations                                      cashier manager admin
+POST /api/reservations                                     customer rider chef waiter cashier manager admin
+POST /api/reservations/:id/cancel                          customer rider chef waiter cashier manager admin
+PUT /api/reservations/:id/status                           cashier manager admin
+PUT /api/reservations/:id/table                            cashier manager admin
+POST /api/reservations/archive-past                        admin
+GET /api/reservations/availability                         customer rider chef waiter cashier manager admin
+POST /api/reservations/desk                                cashier manager admin
+GET /api/reservations/my                                   customer rider chef waiter cashier manager admin
+DELETE /api/reservations/outdated                          admin
+GET /api/reviews                                           everyone
+POST /api/reviews                                          customer rider chef waiter cashier manager admin
+PUT /api/reviews/:id                                       manager admin
+GET /api/reviews/all                                       manager admin
+POST /api/rider/accept/:orderId                            rider admin
+POST /api/rider/add-to-route/:orderId                      rider admin
+POST /api/rider/arrived/:orderId                           rider admin
+GET /api/rider/available                                   rider admin
+GET /api/rider/cash                                        rider admin
+POST /api/rider/claim/:orderId                             rider admin
+POST /api/rider/collect-cash/:orderId                      rider admin
+POST /api/rider/delivered/:orderId                         rider admin
+POST /api/rider/failed/:orderId                            rider admin
+POST /api/rider/location                                   rider admin
+GET /api/rider/my-orders                                   rider admin
+GET /api/rider/nearby-orders                               rider admin
+POST /api/rider/pickup/:orderId                            rider admin
+GET /api/rider/stats                                       rider admin
+GET /api/schedule                                          everyone
+PUT /api/schedule                                          admin
+PUT /api/schedule/:id                                      admin
+GET /api/settings                                          everyone
+PUT /api/settings                                          admin
+GET /api/settings/taxes                                    admin
+POST /api/settings/taxes                                   admin
+DELETE /api/settings/taxes/:id                             admin
+GET /api/settings/unconfirmed                              admin
+GET /api/shifts                                            cashier manager admin
+POST /api/shifts                                           cashier manager admin
+GET /api/shifts/:id                                        cashier manager admin
+POST /api/shifts/:id/approve                               manager admin
+POST /api/shifts/:id/close                                 manager admin
+POST /api/shifts/:id/reason                                cashier manager admin
+GET /api/shifts/current                                    cashier manager admin
+POST /api/shifts/current/close                             cashier manager admin
+POST /api/shifts/current/movements                         cashier manager admin
+GET /api/staff                                             manager admin
+POST /api/staff                                            manager admin
+DELETE /api/staff/:id                                      admin
+GET /api/staff/:id                                         admin
+PUT /api/staff/:id                                         admin
+GET /api/staff/:id/attendance                              admin
+POST /api/staff/:id/attendance                             admin
+POST /api/staff/:id/invite                                 manager admin
+PUT /api/staff/:id/performance                             admin
+GET /api/staff/:id/permissions                             admin
+PUT /api/staff/:id/permissions                             admin
+PUT /api/staff/:id/salary                                  admin
+PUT /api/staff/:id/shifts                                  admin
+POST /api/staff/:id/signout                                admin
+POST /api/staff/attendance/bulk                            admin
+GET /api/staff/dashboard/stats                             admin
+GET /api/stock/counts                                      manager admin
+POST /api/stock/counts                                     chef manager admin
+GET /api/stock/ingredients                                 chef manager admin
+POST /api/stock/ingredients                                manager admin
+GET /api/stock/ingredients/:id                             manager admin
+PUT /api/stock/ingredients/:id                             manager admin
+GET /api/stock/movements                                   manager admin
+GET /api/stock/recipes                                     manager admin
+PUT /api/stock/recipes/:productId                          manager admin
+GET /api/stock/report                                      manager admin
+POST /api/stock/waste                                      chef manager admin
+GET /api/subscriptions                                     customer rider chef waiter cashier manager admin
+POST /api/subscriptions                                    customer rider chef waiter cashier manager admin
+GET /api/subscriptions/:id                                 customer rider chef waiter cashier manager admin
+PUT /api/subscriptions/:id                                 customer rider chef waiter cashier manager admin
+POST /api/subscriptions/:id/activate                       customer rider chef waiter cashier manager admin
+PUT /api/subscriptions/:id/cancel                          customer rider chef waiter cashier manager admin
+PUT /api/subscriptions/:id/pause                           customer rider chef waiter cashier manager admin
+PUT /api/subscriptions/:id/resume                          customer rider chef waiter cashier manager admin
+PUT /api/subscriptions/admin/:id                           admin
+GET /api/subscriptions/admin/all                           admin
+POST /api/subscriptions/wallet/topup                       nobody
+GET /api/suppliers                                         manager admin
+POST /api/suppliers                                        manager admin
+GET /api/suppliers/:id                                     manager admin
+PUT /api/suppliers/:id                                     manager admin
+POST /api/suppliers/:id/payments                           manager admin
+GET /api/tables                                            waiter cashier manager admin
+POST /api/tables                                           manager admin
+DELETE /api/tables/:id                                     manager admin
+GET /api/tables/:id                                        waiter cashier manager admin
+PUT /api/tables/:id                                        manager admin
+POST /api/tables/:id/orders                                waiter cashier manager admin
+POST /api/tables/bills/:orderId/join                       waiter cashier manager admin
+POST /api/tables/bills/:orderId/move                       waiter cashier manager admin
+POST /api/tables/bills/:orderId/remove                     manager admin
+POST /api/tables/bills/:orderId/served                     waiter cashier manager admin
+POST /api/tables/bills/:orderId/split                      waiter cashier manager admin
+GET /api/users                                             admin
+POST /api/webhooks/:provider                               everyone
+GET /api/work/clock                                        cashier manager admin
+POST /api/work/clock                                       cashier manager admin
+GET /api/work/hours                                        manager admin
+POST /api/work/hours                                       manager admin
+PUT /api/work/hours/:id                                    manager admin
+POST /api/work/hours/:id/remove                            manager admin
+GET /api/work/leave                                        manager admin
+POST /api/work/leave/:id/decide                            manager admin
+GET /api/work/me                                           rider chef waiter cashier manager admin
+POST /api/work/me/leave                                    rider chef waiter cashier manager admin
+POST /api/work/me/leave/:id/cancel                         rider chef waiter cashier manager admin
+PUT /api/work/me/pin                                       rider chef waiter cashier manager admin
+GET /api/work/me/slips/:month/pdf                          rider chef waiter cashier manager admin
+PUT /api/work/pins/:staffId                                manager admin
+GET /api/work/roster                                       manager admin
+POST /api/work/roster                                      manager admin
+DELETE /api/work/roster/:id                                manager admin
+PUT /api/work/roster/:id                                   manager admin
+POST /api/work/roster/copy                                 manager admin
+POST /api/work/roster/publish                              manager admin
+GET /api/zones                                             everyone
+POST /api/zones                                            admin
+DELETE /api/zones/:id                                      admin
+PUT /api/zones/:id                                         admin
+PATCH /api/zones/:id/active                                manager admin
+GET /api/zones/all                                         manager admin

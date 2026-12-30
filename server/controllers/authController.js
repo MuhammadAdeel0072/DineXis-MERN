@@ -5,12 +5,12 @@ const crypto = require('crypto');
 // Cryptographically secure 6-digit OTP (Math.random is predictable).
 const generateOTP = () => crypto.randomInt(100000, 1000000).toString();
 const isNonEmptyString = (v) => typeof v === 'string' && v.length > 0;
-const jwt = require('jsonwebtoken');
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcrypt');
 const User = require('../models/User');
 const OTP = require('../models/OTP');
 const Cart = require('../models/Cart');
 const LoyaltyTransaction = require('../models/Loyalty');
+const { statusFor } = require('../services/LoyaltyService');
 const Staff = require('../models/Staff');
 const {
   changeStaffAccess, loginRoleFor, resolveAccess, revokeTokens, hasAnotherAdmin,
@@ -19,13 +19,15 @@ const { sendOTPEmail } = require('../services/emailService');
 const { readProfile, addAddress, changeAddress, removeAddress } = require('../services/profileService');
 const { forgetCustomer } = require('../services/forgetService');
 const { runInTransaction } = require('../services/transaction');
+const { signToken: generateToken } = require('../services/session');
+const { checkPassword } = require('../services/passwordRules');
+const { hashCode, isCode } = require('../services/codes');
+const { useCode } = require('./twoStepController');
+const twoStep = require('../services/twoStep');
 
-// Generate JWT
-const generateToken = (user) => {
-  return jwt.sign({ id: user._id, tv: user.tokenVersion || 0 }, process.env.JWT_SECRET, {
-    expiresIn: '30d',
-  });
-};
+// Compared when there is no account, so that the time taken does not tell.
+const NOBODY = bcrypt.genSalt(10).then((salt) => bcrypt.hash(crypto.randomUUID(), salt));
+const isStaff = (user) => user.role !== 'customer';
 
 // ============================
 // 📱 PHONE OTP AUTHENTICATION
@@ -67,10 +69,10 @@ const sendOTP = asyncHandler(async (req, res) => {
   // Generate 6-digit OTP
   const otpCode = generateOTP();
 
-  // Store in DB with 5-minute TTL (Plain text for 6-digit OTP reliability)
+  // Kept for 5 minutes, as a keyed hash
   await OTP.create({
     email: email.toLowerCase(),
-    otp: otpCode,
+    otp: hashCode(email, otpCode),
     attempts: 0
   });
 
@@ -134,8 +136,7 @@ const verifyOTP = asyncHandler(async (req, res) => {
     throw new Error('Too many failed attempts. Please request a new OTP.');
   }
 
-  // Compare OTP (Direct string match)
-  const isMatch = (otp === otpRecord.otp);
+  const isMatch = isCode(otpRecord.otp, cleanEmail, otp);
 
   if (!isMatch) {
     // Increment attempt counter
@@ -161,11 +162,21 @@ const verifyOTP = asyncHandler(async (req, res) => {
       lastName: '',
       role: 'customer'
     });
-    console.log(`✅ New user auto-registered via OTP: ${cleanEmail}`);
   } else if (!(await resolveAccess(user)).allowed) {
     // Same gate as password login: pending, inactive and removed staff.
     res.status(401);
     throw new Error('Your account is not fully setup or is inactive. Please complete onboarding or contact admin.');
+  } else if (user.twoStepOn) {
+    // A mailbox alone must not open an account that needs two steps.
+    res.status(403);
+    throw new Error('This account uses two-step sign-in. Sign in to the staff app with your password.');
+  } else if (user.emailUnproven) {
+    // Someone registered this address without proving it was theirs. Whoever
+    // reads the mailbox is the owner, so the earlier password and sessions end.
+    user.password = undefined;
+    user.emailUnproven = undefined;
+    revokeTokens(user);
+    await user.save();
   }
 
   const token = generateToken(user);
@@ -207,7 +218,6 @@ const registerUser = asyncHandler(async (req, res, next) => {
 
   // Validate required fields
   if (!isNonEmptyString(email) || !isNonEmptyString(password)) {
-    console.error('❌ Registration Error: Missing required fields', { email: !!email, password: !!password });
     res.status(400);
     throw new Error('Email and password are required');
   }
@@ -215,38 +225,29 @@ const registerUser = asyncHandler(async (req, res, next) => {
   // Validate email format
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   if (!emailRegex.test(email)) {
-    console.error(`❌ Registration Error: Invalid email format: ${email}`);
     res.status(400);
     throw new Error('Invalid email format');
   }
 
-  // Validate password length
-  if (password.length < 6) {
-    console.error('❌ Registration Error: Password too short');
-    res.status(400);
-    throw new Error('Password must be at least 6 characters long');
-  }
+  checkPassword(password, { email });
 
   const cleanEmail = email.toLowerCase();
   const userExists = await User.findOne({ email: cleanEmail });
 
   if (userExists) {
-    console.error(`❌ Registration Error: User already exists: ${email}`);
     res.status(400);
     throw new Error('User already exists');
   }
 
   try {
-    console.log(`📝 Creating new user: ${email}`);
     const user = await User.create({
       firstName: firstName || 'User',
       lastName: lastName || '',
       email: cleanEmail,
       password,
       role: 'customer',
+      emailUnproven: true,
     });
-
-    console.log(`✅ User created successfully: ${email}`);
 
     if (user) {
       const token = generateToken(user);
@@ -266,7 +267,6 @@ const registerUser = asyncHandler(async (req, res, next) => {
         token: token,
       });
     } else {
-      console.error('❌ Registration Error: Failed to create user');
       res.status(400);
       throw new Error('Invalid user data');
     }
@@ -280,74 +280,51 @@ const registerUser = asyncHandler(async (req, res, next) => {
 // @route   POST /api/auth/login
 // @access  Public
 const authUser = asyncHandler(async (req, res, next) => {
-  const { email, password } = req.body;
+  const { email, password, code } = req.body;
 
   // Validate input
   if (!isNonEmptyString(email) || !isNonEmptyString(password)) {
-    console.error('❌ Login Error: Missing email or password', { email: !!email, password: !!password });
     res.status(400);
     throw new Error('Email and password are required');
   }
 
-  // Find user
-  const user = await User.findOne({ email: email.toLowerCase() });
-  console.log(`🔍 User lookup for ${email}:`, user ? 'Found' : 'Not found');
-
-  // Check if user exists
-  if (!user) {
-    console.error(`❌ Login Error: User not found for email: ${email}`);
+  const user = await User.findOne({ email: email.toLowerCase() }).select('+twoStep');
+  // The same answer for an unknown address, an account without a password
+  // (customers who use emailed codes) and a wrong password.
+  if (!(await bcrypt.compare(password, user?.password || (await NOBODY))) || !user?.password) {
     res.status(401);
     throw new Error('Invalid email or password');
   }
 
-  // Check if account is active and onboarded (for staff)
+  // Only someone who knows the password learns this.
   if (!(await resolveAccess(user)).allowed) {
     res.status(401);
     throw new Error('Your account is not fully setup or is inactive. Please complete onboarding or contact admin.');
   }
 
-  // Verify password field exists and is valid
-  if (!user.password || typeof user.password !== 'string') {
-    console.error(`❌ Login Error: User found but password field is corrupted for ${email}`);
-    res.status(500);
-    throw new Error('Server error: User account data is corrupted. Please contact support.');
-  }
-
-  // Compare passwords safely
-  let isPasswordValid = false;
-  try {
-isPasswordValid = await bcrypt.compare(password, user.password);
-  } catch (bcryptError) {
-    console.error(`❌ Bcrypt Error during password comparison for ${email}:`, bcryptError.message);
-    res.status(500);
-    throw new Error('Server error: Password verification failed. Account data might be inconsistent.');
-  }
-
-  if (isPasswordValid) {
-    const token = generateToken(user);
-    console.log(`✅ Login successful for ${email}`);
-    res.json({
-      _id: user._id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-      phone: user.phone,
-      phoneNumber: user.phoneNumber,
-      role: user.role,
-
-      permissions: permissionsOf(user),
-      avatar: user.avatar,
-      favorites: user.favorites,
-      addresses: user.addresses,
-      loyaltyPoints: user.loyaltyPoints,
-      loyaltyTier: user.loyaltyTier,
-      token: token,
-    });
-  } else {
-    console.error(`❌ Login Error: Invalid password for ${email}`);
+  if (user.twoStepOn && !(isNonEmptyString(code) && await useCode(user, code))) {
     res.status(401);
-    throw new Error('Invalid email or password');
+    throw Object.assign(new Error(code ? 'This code is not right or was already used' : 'Enter the code from your authenticator app'), { reason: 'two_step' });
   }
+
+  res.json({
+    _id: user._id,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    email: user.email,
+    phone: user.phone,
+    phoneNumber: user.phoneNumber,
+    role: user.role,
+
+    permissions: permissionsOf(user),
+    twoStepNeeded: twoStep.isMissing(user) || undefined,
+    avatar: user.avatar,
+    favorites: user.favorites,
+    addresses: user.addresses,
+    loyaltyPoints: user.loyaltyPoints,
+    loyaltyTier: user.loyaltyTier,
+    token: generateToken(user),
+  });
 });
 
 // @desc    Get user profile (Self)
@@ -357,7 +334,7 @@ const getUserProfile = asyncHandler(async (req, res, next) => {
   const user = await User.findById(req.user._id).select('-password -resetPasswordOTP -resetPasswordExpires -resetPasswordAttempts').lean();
 
   if (user) {
-    res.json({ ...user, permissions: permissionsOf(user) });
+    res.json({ ...user, permissions: permissionsOf(user), twoStepNeeded: twoStep.isMissing(user) || undefined });
   } else {
     res.status(404);
     throw new Error('User not found');
@@ -379,10 +356,7 @@ const updateUserProfile = asyncHandler(async (req, res, next) => {
   Object.assign(user, readProfile(req.body));
 
   if (password) {
-    if (!isNonEmptyString(password) || password.length < 6) {
-      res.status(400);
-      throw new Error('Password must be at least 6 characters long');
-    }
+    checkPassword(password, { staff: isStaff(user), email: user.email });
     // Changing an existing password through the profile endpoint requires
     // the current one (same rule as /change-password), so a stolen session
     // alone cannot lock the owner out. OTP-only accounts setting their
@@ -472,9 +446,7 @@ const clearCart = asyncHandler(async (req, res, next) => {
 // @desc    Get loyalty status
 // @route   GET /api/auth/loyalty
 const getLoyaltyStatus = asyncHandler(async (req, res, next) => {
-  const user = await User.findById(req.user._id).select('loyaltyPoints loyaltyTier').lean();
-  const transactions = await LoyaltyTransaction.find({ user: req.user._id }).sort({ createdAt: -1 }).lean();
-  res.json({ ...user, transactions });
+  res.json(await statusFor(req.user._id));
 });
 
 // @desc    Delete user account
@@ -534,7 +506,7 @@ const forgotPassword = asyncHandler(async (req, res) => {
 
   if (user) {
     const otp = generateOTP();
-    user.resetPasswordOTP = otp;
+    user.resetPasswordOTP = hashCode(user.email, otp);
     user.resetPasswordExpires = Date.now() + 10 * 60 * 1000;
     user.resetPasswordAttempts = 0;
     await user.save();
@@ -561,11 +533,6 @@ const resetPassword = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error('Please provide email, OTP, and new password');
   }
-  if (newPassword.length < 6) {
-    res.status(400);
-    throw new Error('Password must be at least 6 characters long');
-  }
-
   // One transaction, so a code sent twice at the same moment works once.
   const done = await runInTransaction(async () => {
     // Look up by email only and compare in code: putting a client-supplied
@@ -575,12 +542,14 @@ const resetPassword = asyncHandler(async (req, res) => {
         || !user.resetPasswordExpires || user.resetPasswordExpires.getTime() <= Date.now()) {
       return false;
     }
-    if (user.resetPasswordOTP !== otp) {
+    if (!isCode(user.resetPasswordOTP, user.email, otp)) {
       await User.updateOne({ _id: user._id }, { $inc: { resetPasswordAttempts: 1 } });
       return false;
     }
 
+    checkPassword(newPassword, { staff: isStaff(user), email: user.email });
     user.password = newPassword;
+    user.emailUnproven = undefined; // the code came from their mailbox
     user.resetPasswordOTP = undefined;
     user.resetPasswordExpires = undefined;
     user.resetPasswordAttempts = 0;
@@ -609,11 +578,6 @@ const changePassword = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error('Please provide current and new password');
   }
-  if (newPassword.length < 6) {
-    res.status(400);
-    throw new Error('Password must be at least 6 characters long');
-  }
-
   const user = await User.findById(req.user._id);
 
   if (!user) {
@@ -628,6 +592,7 @@ const changePassword = asyncHandler(async (req, res) => {
     throw new Error('Incorrect current password');
   }
 
+  checkPassword(newPassword, { staff: isStaff(user), email: user.email });
   // Set new password (will be hashed by pre-save hook)
   user.password = newPassword;
   revokeTokens(user);
@@ -662,7 +627,7 @@ const verifyStaffOTP = asyncHandler(async (req, res) => {
 
   // Lookup by email only, compare in code (injection-safe), count attempts.
   const otpRecord = await OTP.findOne({ email: email.toLowerCase() });
-  if (!otpRecord || otpRecord.otp !== otp) {
+  if (!otpRecord || !isCode(otpRecord.otp, email, otp)) {
     if (otpRecord && (await countWrongCode(otpRecord)) >= 5) await OTP.deleteOne({ _id: otpRecord._id });
     res.status(401);
     throw new Error('Invalid or expired OTP');
@@ -699,13 +664,10 @@ const setupStaffPassword = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error('All fields are required');
   }
-  if (password.length < 6) {
-    res.status(400);
-    throw new Error('Password must be at least 6 characters long');
-  }
+  checkPassword(password, { staff: true, email });
 
   const otpRecord = await OTP.findOne({ email: email.toLowerCase() });
-  if (!otpRecord || otpRecord.otp !== otp) {
+  if (!otpRecord || !isCode(otpRecord.otp, email, otp)) {
     if (otpRecord && (await countWrongCode(otpRecord)) >= 5) await OTP.deleteOne({ _id: otpRecord._id });
     res.status(401);
     throw new Error('Verification failed. Please try again.');
@@ -742,6 +704,10 @@ const setupStaffPassword = asyncHandler(async (req, res) => {
     user.password = password;
     user.role = invitedRole;
     user.staffInvitePending = false;
+    user.emailUnproven = undefined;
+    // A second step from an earlier employment is set up again.
+    user.twoStepOn = false;
+    user.twoStep = undefined;
     revokeTokens(user);
     user.isOnboarded = true;
     user.isActive = true;

@@ -23,7 +23,7 @@ The consumer-facing portal for ordering and discovery, engineered for aesthetics
 - **Dynamic Catalog**: Real-time filtering, categorical sorting, and fuzzy search for delicacies.
 - **Gourmet Cart**: Seamless addition, modification, and quantity management with dynamic state updates.
 - **Enterprise-Grade Authentication**: Secure user login and profile management via a custom JWT-based identity system.
-- **Stripe Payments**: Integrated checkout for secure, seamless digital transactions.
+- **Integrations (optional, off by default)**: Safepay online payments, PRA e-IMS invoices, Xero accounting and explanations by Claude; see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
 
 ### 2. 👨‍🍳 Professional Chef Panel
 A production-grade, industry-standard real-time kitchen management system designed for high-octane environments.
@@ -67,7 +67,7 @@ The unseen, high-performance engine powering the entire ecosystem.
 | **Real-Time Comm.** | Socket.IO 4 |
 | **Database** | MongoDB (Mongoose 9) |
 | **Authentication** | Custom JWT (Email + Password), Clerk |
-| **Payment Gateway** | Stripe |
+| **Payment Gateway** | Safepay (optional), cash and checked transfers |
 | **Localization (i18n)** | react-i18next (English / Urdu RTL) |
 | **Deployment** | Vercel; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for live updates |
 

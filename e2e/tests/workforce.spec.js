@@ -52,13 +52,13 @@ test('clocking in with a PIN, and correcting the hours with a reason', async ({ 
   await cashier.goto('/admin/clock');
   const enter = async (pin, button) => {
     await cashier.getByRole('button', { name: /^chef/ }).click();
-    await cashier.getByLabel('PIN').fill(pin);
+    await cashier.getByRole('textbox', { name: 'PIN' }).fill(pin);
     await cashier.getByRole('dialog').getByRole('button', { name: button }).click();
   };
   await enter('0000', 'Clock in');
-  await expect(cashier.getByLabel('PIN')).toHaveValue('');
+  await expect(cashier.getByRole('textbox', { name: 'PIN' })).toHaveValue('');
   expect(await place.db('Attendance').countDocuments({ outAt: null, inAt: { $ne: null } })).toBe(0);
-  await cashier.getByLabel('PIN').fill('4821');
+  await cashier.getByRole('textbox', { name: 'PIN' }).fill('4821');
   await save(cashier, 'Clock in');
   await expect(cashier.getByText(/Here since/)).toBeVisible();
   await fits(cashier, 'time clock');
@@ -83,6 +83,7 @@ test('leave is asked for on a phone and answered in the office', async ({ place 
   const day = addDays(await today(place), 10);
   const rider = await place.signIn('rider', PHONE);
   await rider.goto('/rider/my-work');
+  await rider.getByRole('button', { name: 'Ask for leave' }).click();
   await rider.getByLabel('First day').fill(day);
   await rider.getByLabel('Reason (optional)').fill('Wedding');
   await rider.getByRole('button', { name: 'Ask for leave' }).click();
@@ -91,7 +92,6 @@ test('leave is asked for on a phone and answered in the office', async ({ place 
 
   const manager = await place.signIn('manager');
   await manager.goto('/admin/roster');
-  await manager.getByRole('tab', { name: 'Leave' }).click();
   await manager.getByRole('button', { name: 'Decide' }).click();
   await expect(manager.getByRole('button', { name: 'Approve' })).toBeDisabled(); // paid or not is a decision
   await manager.getByRole('radio', { name: 'Not paid' }).check();
@@ -116,7 +116,7 @@ test('a month of pay: agreed, adjusted, approved, paid, and seen by the person',
   await admin.getByLabel('Line 1: amount').fill('2000');
   await expect(admin.getByText('To receive:')).toContainText('32,000');
   await save(admin, 'Save');
-  await expect(chefRow.getByText('Approve Rs. 32,000')).toBeVisible(); // the new figure is what is approved
+  await expect(chefRow.getByText('Rs. 32,000').filter({ visible: true }).first()).toBeVisible(); // the new figure is what is approved
   await chefRow.getByRole('button', { name: 'Approve the pay of chef' }).click();
   await chefRow.getByRole('button', { name: 'Pay chef', exact: true }).click();
   await admin.getByLabel('Amount (Rs)').fill('12000');
@@ -147,24 +147,22 @@ test('one person gets an extra permission, and is signed out from afar', async (
   await expect(cashier).toHaveURL(/\/admin\/orders/);
   const admin = await place.signIn('admin');
   await admin.goto('/admin/staff');
-  await expect(admin.getByText('Total Staff')).toBeVisible();
-  await admin.getByRole('tab', { name: 'Add Staff' }).click();
-  await expect(admin.getByLabel('Full Name')).toBeVisible();
-  await admin.getByRole('tab', { name: 'Staff List' }).click();
+  await admin.getByRole('button', { name: 'Add staff' }).click();
+  await expect(admin.getByRole('dialog').getByLabel('Full name')).toBeVisible();
+  await admin.keyboard.press('Escape');
   await admin.getByRole('button', { name: 'View profile of cashier' }).click();
   await expect(admin.getByText('Sign-in', { exact: true }).last()).toBeVisible();
   await admin.goto('/admin/staff');
-  await admin.getByRole('tab', { name: 'Staff List' }).click();
-  const open = async () => { await admin.getByRole('button', { name: 'Access of cashier' }).click(); await expect(admin.getByRole('dialog').getByRole('checkbox').first()).toBeVisible(); };
+  const open = async () => { await admin.getByRole('button', { name: 'Access of cashier' }).click(); await expect(admin.getByRole('dialog').getByRole('switch').first()).toBeVisible(); };
   await open();
   await admin.getByRole('dialog').getByLabel(/Plan shifts/).check();
-  await expect(admin.getByText('Extra for this person')).toBeVisible();
+  await expect(admin.getByText('Added', { exact: true })).toBeVisible();
   await shot(admin, 'p6-access');
-  await save(admin, 'Save permissions');
+  await save(admin, 'Save');
   await cashier.goto('/admin/roster');
   await expect(cashier.getByRole('heading', { name: 'Roster' })).toBeVisible();
   await open();
-  await save(admin, 'Sign out on every device');
+  await save(admin, 'Sign out everywhere');
   await cashier.goto('/admin/orders');
   await expect(cashier).toHaveURL(/login/);
 });
@@ -206,16 +204,16 @@ test('a second branch: customers choose it, and its staff see only its orders', 
     await customer.goto(`/menu/${place.karahi._id}`);
     await customer.getByRole('button', { name: /Add to cart/ }).click();
     await customer.goto('/checkout');
-    await customer.getByRole('button', { name: 'Pickup' }).click();
+    await customer.getByRole('radio', { name: /^Pickup/ }).check();
     await customer.getByLabel('Phone Number').fill('03001112222');
     await customer.getByRole('button', { name: 'Continue to Payment' }).click();
     await expect(customer.getByText('Please choose where you will collect your order.')).toBeVisible();
     await customer.getByLabel('Where will you collect it?').selectOption({ label: branch });
     await fits(customer, 'checkout');
     await customer.getByRole('button', { name: 'Continue to Payment' }).click();
-    await customer.getByRole('button', { name: /^Cash/ }).click();
+    await customer.getByRole('radio', { name: /^Cash/ }).check();
     await customer.getByRole('button', { name: /Review/ }).click();
-    await customer.getByRole('button', { name: 'Confirm Order' }).click();
+    await customer.getByRole('button', { name: /^Place order/ }).click();
     await expect(customer).toHaveURL(/\/order-success\?id=/);
     return place.lastOrder();
   };
@@ -240,11 +238,13 @@ test('a second branch: customers choose it, and its staff see only its orders', 
   await admin.goto('/admin/closing');
   await expect(admin.getByText(/The day is closed for all branches together/)).toBeVisible();
   await admin.goto('/admin/branches');
-  await expect(admin.getByRole('row', { name: /Gulberg/ })).toBeVisible();
+  await expect(admin.getByRole('listitem', { name: 'Gulberg' })).toBeVisible();
   await shot(admin, 'p6-branches');
   await admin.setViewportSize(PHONE.viewport);
-  await admin.getByLabel('Branch', { exact: true }).click({ trial: true });
   await fits(admin, 'branches');
+  await admin.getByRole('button', { name: 'Open the menu' }).click();
+  await admin.getByRole('dialog').getByLabel('Branch', { exact: true }).click({ trial: true });
+  await admin.keyboard.press('Escape');
   await shot(admin, 'p6-branches-phone');
 
   // The kitchen is full: the customer reads why.
@@ -257,7 +257,7 @@ test('a second branch: customers choose it, and its staff see only its orders', 
   await customer.goto(`/menu/${place.karahi._id}`);
   await customer.getByRole('button', { name: /Add to cart/ }).click();
   await customer.goto('/checkout');
-  await customer.getByRole('button', { name: 'Pickup' }).click();
+  await customer.getByRole('radio', { name: /^Pickup/ }).check();
   await customer.getByLabel('Where will you collect it?').selectOption('main');
   await expect(customer.getByText(/The kitchen is full/)).toBeVisible();
 });

@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { Search } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Plus } from 'lucide-react';
 import api from '../../services/api';
 import Dialog from '../Dialog';
 import Pager from '../Pager';
 import { useLoad } from '../../hooks/useLoad';
 import { useSave } from '../../hooks/useSave';
 import { money, personName } from '../../utils/moneyText';
-import { AddIngredient, AmountInput, Field, LoadError, Loading } from './parts';
+import { Chips, Rows } from '../ui';
+import { AddIngredient, AmountInput, Field, LoadError, Loading, SearchBox, StockHead } from './parts';
 import { amountText, CAUSES, emptyAmount, fromAmount, newKey, priceOf, priceUnit, toAmount, UNIT_KINDS } from '../../utils/stockText';
 
 const TYPES = { opening: 'First amount', received: 'Delivered', undone: 'Delivery cancelled', used: 'Used in dishes', returned: 'Order cancelled', waste: 'Wasted', count: 'Counted' };
@@ -48,7 +50,7 @@ const EditIngredient = ({ item, busy, onSave }) => {
   );
 };
 
-const Waste = ({ ingredients, first, busy, onSave }) => {
+export const Waste = ({ ingredients, first, busy, onSave }) => {
   const usable = ingredients.filter((i) => i.inUse);
   const [form, setForm] = useState({ ingredient: first || '', quantity: emptyAmount(), cause: '', note: '' });
   const [requestId] = useState(newKey);
@@ -67,19 +69,19 @@ const Waste = ({ ingredients, first, busy, onSave }) => {
 };
 
 /** Count some shelves. What should be there is not shown until it is saved. */
-const Count = ({ ingredients, busy, onSave }) => {
-  const [lines, setLines] = useState([]);
+const Count = ({ ingredients, first, busy, onSave }) => {
+  const [lines, setLines] = useState(first ? [{ item: first, quantity: emptyAmount() }] : []);
   const [note, setNote] = useState('');
   const [requestId] = useState(newKey);
   const change = (id, quantity) => setLines(lines.map((l) => (l.item._id === id ? { ...l, quantity } : l)));
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSave({ lines: lines.map((l) => ({ ingredient: l.item._id, quantity: fromAmount(l.quantity, l.item.unit) })), note, requestId }); }} className="space-y-4">
-      <p className="text-sm text-muted">Count the costly ones often. You see what should have been there after you save.</p>
+      <p className="text-sm text-soft">Count the costly ones often. You see what should have been there after you save.</p>
       <ul className="space-y-3">
         {lines.map(({ item, quantity }) => (
           <li key={item._id}>
             <div className="flex justify-between gap-3"><label htmlFor={`count-${item._id}`} className="dx-label">{item.name}</label>
-              <button type="button" onClick={() => setLines(lines.filter((l) => l.item !== item))} aria-label={`Do not count ${item.name}`} className="text-xs text-muted underline min-h-[24px]">Remove</button></div>
+              <button type="button" onClick={() => setLines(lines.filter((l) => l.item !== item))} aria-label={`Do not count ${item.name}`} className="dx-link">Remove</button></div>
             <AmountInput id={`count-${item._id}`} label={item.name} unit={item.unit} value={quantity} onChange={(q) => change(item._id, q)} required zero />
           </li>
         ))}
@@ -92,12 +94,12 @@ const Count = ({ ingredients, busy, onSave }) => {
 };
 
 export const CountResult = ({ count }) => (
-  <ul className="divide-y divide-white/5">
+  <ul className="divide-y divide-line">
     {count.lines.map((l) => (
       <li key={l.ingredient} className="py-3 flex justify-between gap-4 text-sm">
-        <div className="min-w-0"><p className="text-soft-white font-semibold break-words">{l.name}</p><p className="text-muted">Should be {amountText(l.expected, l.unit)}, counted {amountText(l.counted, l.unit)}</p></div>
-        <div className="text-right shrink-0"><p className={`font-bold ${l.difference < 0 ? 'text-error' : l.difference > 0 ? 'text-gold' : 'text-success'}`}>{l.difference === 0 ? 'Matches' : `${amountText(Math.abs(l.difference), l.unit)} ${l.difference < 0 ? 'missing' : 'extra'}`}</p>
-          {l.difference !== 0 && <p className="text-muted">{l.value === null ? 'Price not known' : money(Math.abs(l.value))}</p>}</div>
+        <div className="min-w-0"><p className="text-ink font-semibold break-words">{l.name}</p><p className="text-soft">Should be {amountText(l.expected, l.unit)}, counted {amountText(l.counted, l.unit)}</p></div>
+        <div className="text-right shrink-0"><p className={`font-bold ${l.difference < 0 ? 'text-danger' : l.difference > 0 ? 'text-rust' : 'text-ok'}`}>{l.difference === 0 ? 'Matches' : `${amountText(Math.abs(l.difference), l.unit)} ${l.difference < 0 ? 'missing' : 'extra'}`}</p>
+          {l.difference !== 0 && <p className="text-soft">{l.value === null ? 'Price not known' : money(Math.abs(l.value))}</p>}</div>
       </li>
     ))}
   </ul>
@@ -112,16 +114,16 @@ const History = ({ item }) => {
       <LoadError error={moves.error || bought.error} load={() => { moves.load(); bought.load(); }} />
       {bought.data?.prices.length > 0 && (
         <section><h3 className="dx-label">What it cost</h3>
-          <ul className="divide-y divide-white/5">{bought.data.prices.map((p, i) => <li key={i} className="py-2 flex justify-between gap-4 text-sm"><span className="text-muted min-w-0 break-words">{new Date(p.at).toLocaleDateString()}, {p.supplier}, {amountText(p.quantity, item.unit)}</span><span className="text-soft-white font-semibold whitespace-nowrap">{money(priceOf(p.price, item.unit))} {priceUnit(item.unit)}</span></li>)}</ul></section>
+          <ul className="divide-y divide-line">{bought.data.prices.map((p, i) => <li key={i} className="py-2 flex justify-between gap-4 text-sm"><span className="text-soft min-w-0 break-words">{new Date(p.at).toLocaleDateString()}, {p.supplier}, {amountText(p.quantity, item.unit)}</span><span className="text-ink font-semibold whitespace-nowrap">{money(priceOf(p.price, item.unit))} {priceUnit(item.unit)}</span></li>)}</ul></section>
       )}
       <section><h3 className="dx-label">What changed</h3>
         {!moves.data ? !moves.error && <Loading /> : moves.data.movements.length === 0 ? <p className="dx-empty">Nothing recorded yet.</p> : (
           <>
-            <ul className="divide-y divide-white/5">{moves.data.movements.map((m) => (
+            <ul className="divide-y divide-line">{moves.data.movements.map((m) => (
               <li key={m._id} className="py-3 flex justify-between gap-4 text-sm">
-                <div className="min-w-0"><p className="text-soft-white font-semibold break-words">{TYPES[m.type]}{m.order?.orderNumber ? ` #${m.order.orderNumber}` : ''}{m.cause ? `: ${m.cause.toLowerCase()}` : ''}{m.type === 'waste' && !m.change ? ` (${amountText(m.quantity, m.unit)}, already cooked)` : ''}</p>
-                  {m.reason && <p className="text-muted break-words">{m.reason}</p>}<p className="text-xs text-muted">{new Date(m.createdAt).toLocaleString()}{m.by ? `, ${personName(m.by)}` : ''}</p></div>
-                <div className="text-right shrink-0"><p className={`font-bold ${m.change < 0 ? 'text-error' : m.change > 0 ? 'text-success' : 'text-muted'}`}>{m.change > 0 ? '+' : ''}{amountText(m.change, m.unit)}</p><p className="text-xs text-muted">{amountText(m.balanceAfter, m.unit)} left</p></div>
+                <div className="min-w-0"><p className="text-ink font-semibold break-words">{TYPES[m.type]}{m.order?.orderNumber ? ` #${m.order.orderNumber}` : ''}{m.cause ? `: ${m.cause.toLowerCase()}` : ''}{m.type === 'waste' && !m.change ? ` (${amountText(m.quantity, m.unit)}, already cooked)` : ''}</p>
+                  {m.reason && <p className="text-soft break-words">{m.reason}</p>}<p className="text-[13px] text-soft">{new Date(m.createdAt).toLocaleString()}{m.by ? `, ${personName(m.by)}` : ''}</p></div>
+                <div className="text-right shrink-0"><p className={`font-bold ${m.change < 0 ? 'text-danger' : m.change > 0 ? 'text-ok' : 'text-soft'}`}>{m.change > 0 ? '+' : ''}{amountText(m.change, m.unit)}</p><p className="text-[13px] text-soft">{amountText(m.balanceAfter, m.unit)} left</p></div>
               </li>
             ))}</ul>
             <Pager page={moves.data.page} pages={moves.data.pages} total={moves.data.total} onPage={setPage} />
@@ -130,6 +132,9 @@ const History = ({ item }) => {
     </div>
   );
 };
+
+const FILTERS = [['used', 'All in use'], ['low', 'Running low'], ['away', 'No longer used']];
+const levelOf = (i) => (i.quantity <= 0 ? ['error', i.quantity < 0 ? 'Count it' : 'None left'] : i.isLow ? ['warning', 'Low'] : ['success', 'Good']);
 
 /** What the kitchen cooks with: how much there is and what it is worth. */
 const Ingredients = () => {
@@ -143,50 +148,53 @@ const Ingredients = () => {
   const all = data?.ingredients || [];
   const low = all.filter((i) => i.inUse && i.isLow);
   const shown = all.filter((i) => (show === 'away' ? !i.inUse : i.inUse && (show !== 'low' || i.isLow)) && i.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const note = data && (
+    <>
+      <p role="status">{low.length ? `${low.length} running low: ${low.map((i) => `${i.name} (${amountText(i.quantity, i.unit)})`).join(', ')}` : all.length ? 'Nothing is running low' : ''}</p>
+      {all.length > 0 && <p>Worth {money(data.totalValue)}{all.some((i) => i.inUse && i.quantity > 0 && i.value === null) && ', without ingredients whose price is not known'}</p>}
+    </>
+  );
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>{data && <><p className="text-sm text-muted">Worth of what is in stock</p><p className="text-2xl font-bold text-gold">{money(data.totalValue)}</p>
-          {all.some((i) => i.inUse && i.quantity > 0 && i.value === null) && <p className="text-xs text-muted">Without ingredients whose price is not known.</p>}</>}</div>
-        <div className="flex flex-wrap gap-2">
+    <>
+      <StockHead tab="ingredients" title="Stock" note={note} actions={(
+        <>
           <button type="button" disabled={!all.length} onClick={() => setOpen({ kind: 'waste' })} className="dx-btn-ghost">Record waste</button>
           <button type="button" disabled={!all.length} onClick={() => setOpen({ kind: 'count' })} className="dx-btn-ghost">Count stock</button>
-          <button type="button" onClick={() => setOpen({ kind: 'new' })} className="dx-btn-primary">Add ingredient</button>
-        </div>
-      </div>
+          <button type="button" onClick={() => setOpen({ kind: 'new' })} className="dx-btn-primary"><Plus className="w-4 h-4" aria-hidden="true" />Add ingredient</button>
+        </>
+      )} />
       <LoadError error={error} load={load} />
-      {low.length > 0 && <p role="status" className="px-5 py-4 rounded-2xl border border-gold/30 bg-gold/10 text-sm text-soft-white"><strong>Running low:</strong> {low.map((i) => `${i.name} (${amountText(i.quantity, i.unit)})`).join(', ')}</p>}
       {!data ? !error && <Loading /> : all.length === 0 ? (
-        <p className="dx-empty">Start with the few ingredients that cost the most, such as meat, oil and cheese.</p>
+        <p className="dx-empty dx-card">Start with the few ingredients that cost the most, such as meat, oil and cheese.</p>
       ) : (
         <>
-          <div className="flex flex-wrap gap-3">
-            <div className="relative flex-1 min-w-[14rem]"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" aria-hidden="true" />
-              <input type="search" aria-label="Search ingredients" placeholder="Search ingredients" value={search} onChange={(e) => setSearch(e.target.value)} className="dx-input !pl-10" /></div>
-            <select aria-label="Which ingredients" value={show} onChange={(e) => setShow(e.target.value)} className="dx-input !w-auto"><option value="used">All in use</option><option value="low">Running low</option><option value="away">No longer used</option></select>
-          </div>
-          <ul className="glass rounded-3xl border border-white/5 divide-y divide-white/5">
-            {shown.length === 0 && <li className="dx-empty">No ingredients match.</li>}
-            {shown.map((i) => (
-              <li key={i._id} aria-label={i.name} className="p-4 sm:px-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-                <div className="min-w-0 flex-1 basis-48"><p className="font-bold text-soft-white break-words">{i.name}</p>
-                  <p className="text-sm text-muted">{i.averageCost === null ? 'Price not known' : `${money(priceOf(i.averageCost, i.unit))} ${priceUnit(i.unit)} on average`}{i.lastPrice !== null && `, last ${money(priceOf(i.lastPrice, i.unit))} from ${i.lastSupplier}`}</p></div>
-                <div className="sm:text-right"><p className={`font-bold text-lg ${i.quantity < 0 ? 'text-error' : 'text-soft-white'}`}>{amountText(i.quantity, i.unit)} {i.isLow && <span className="dx-badge dx-badge-warning ml-1">Low</span>}</p>
-                  <p className="text-sm text-muted">{i.quantity < 0 ? 'More was used than recorded. Count it.' : i.value !== null && money(i.value)}</p></div>
-                <div className="flex gap-2"><button type="button" onClick={() => setOpen({ kind: 'history', item: i })} aria-label={`History of ${i.name}`} className="dx-btn-ghost text-xs">History</button><button type="button" onClick={() => setOpen({ kind: 'edit', item: i })} aria-label={`Change ${i.name}`} className="dx-btn-ghost text-xs">Change</button></div>
-              </li>
-            ))}
-          </ul>
+          <div className="flex flex-wrap items-center justify-between gap-3"><Chips label="Which ingredients" options={FILTERS} value={show} onChange={setShow} className="max-w-[calc(100%+2.5rem)]" /><SearchBox label="Search ingredients" value={search} onChange={setSearch} /></div>
+          <Rows fit="l" label="Ingredients" cols="minmax(8rem,1fr) 5rem 5.5rem minmax(8rem,1fr) 6rem 6rem 13.5rem" head={['Ingredient', 'In stock>', 'Warn below>', 'Average price', 'Worth>', 'Status', '']} empty="No ingredients match."
+            items={shown.map((i) => {
+              const [tone, text] = levelOf(i);
+              return {
+                key: i._id, label: i.name, faded: !i.inUse,
+                cells: [
+                  <strong key="n">{i.name}</strong>, <span key="q" className={i.quantity < 0 ? 'text-danger' : ''}>{amountText(i.quantity, i.unit)}</span>, i.lowAt === null ? <span key="l" className="text-soft">None</span> : amountText(i.lowAt, i.unit),
+                  <span key="p">{i.averageCost === null ? <span className="text-soft">Not known</span> : `${money(priceOf(i.averageCost, i.unit))} ${priceUnit(i.unit)}`}{i.lastPrice !== null && <span className="block text-[13px] text-soft">last {money(priceOf(i.lastPrice, i.unit))} from {i.lastSupplier}</span>}</span>,
+                  i.value !== null && money(i.value), <span key="s" className={`dx-badge dx-badge-${tone}`}>{text}</span>,
+                  <span key="b" className="flex flex-wrap items-center tabled:justify-end gap-x-3 gap-y-1">
+                    <button type="button" onClick={() => setOpen({ kind: 'history', item: i })} aria-label={`History of ${i.name}`} className="dx-link">History</button><button type="button" onClick={() => setOpen({ kind: 'edit', item: i })} aria-label={`Change ${i.name}`} className="dx-link">Change</button>
+                    {i.inUse && (i.isLow && i.quantity >= 0 ? <Link to="/stock?tab=buying" aria-label={`Buy ${i.name}`} className="dx-btn-ghost dx-small">Buy</Link> : <button type="button" onClick={() => setOpen({ kind: 'count', item: i })} aria-label={`Count ${i.name}`} className="dx-btn-ghost dx-small">Count</button>)}
+                  </span>,
+                ],
+              };
+            })} />
         </>
       )}
       {open?.kind === 'new' && <Dialog title="Add an ingredient" onClose={close}><NewIngredient busy={busy} onSave={(body) => save(() => api.post('/stock/ingredients', body), `${body.name} added`, saved)} /></Dialog>}
       {open?.kind === 'edit' && <Dialog title={`Change ${open.item.name}`} onClose={close}><EditIngredient item={open.item} busy={busy} onSave={(body) => save(() => api.put(`/stock/ingredients/${open.item._id}`, body), 'Saved', saved)} /></Dialog>}
       {open?.kind === 'waste' && <Dialog title="Record waste" onClose={close}><Waste ingredients={all} busy={busy} onSave={(body) => save(() => api.post('/stock/waste', body), 'Waste recorded', saved)} /></Dialog>}
-      {open?.kind === 'count' && <Dialog title="Count stock" onClose={close}><Count ingredients={all} busy={busy} onSave={(body) => save(() => api.post('/stock/counts', body), 'Count saved', ({ data: count }) => { setOpen({ kind: 'counted', count }); load(); })} /></Dialog>}
+      {open?.kind === 'count' && <Dialog title="Count stock" onClose={close}><Count ingredients={all} first={open.item} busy={busy} onSave={(body) => save(() => api.post('/stock/counts', body), 'Count saved', ({ data: count }) => { setOpen({ kind: 'counted', count }); load(); })} /></Dialog>}
       {open?.kind === 'counted' && <Dialog title="Result of the count" onClose={close}><CountResult count={open.count} /><button type="button" onClick={close} className="dx-btn-primary w-full mt-4">Done</button></Dialog>}
       {open?.kind === 'history' && <Dialog wide title={open.item.name} onClose={close}><History item={open.item} /></Dialog>}
-    </div>
+    </>
   );
 };
 

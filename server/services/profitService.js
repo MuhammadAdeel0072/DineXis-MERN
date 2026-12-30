@@ -44,21 +44,24 @@ const dishFigures = async ({ paid, refunds }, range) => {
     .select('orderItems status statusHistory totalPrice paidAt createdAt cancelledAt').lean()).filter(cancelledUncooked);
   const paymentsOfStopped = await Payment.find({ order: { $in: stopped.map((o) => o._id) }, live: true, paidAt: { $exists: true } }).select('order amount paidAt').lean();
   const ids = [...paid, ...refunds].map((m) => m.order);
-  const orders = new Map((await Order.find({ _id: { $in: ids } }).select('orderItems totalPrice taxPrice').lean()).map((o) => [String(o._id), o]));
+  const ITEM = ['product', 'name', 'variantName', 'qty', 'price', 'optionsPrice', 'ingredientUse'].map((key) => `orderItems.${key}`).join(' ');
+  const orders = new Map((await Order.find({ _id: { $in: ids } }).select(`${ITEM} totalPrice taxPrice itemsPrice discount`).lean()).map((o) => [String(o._id), o]));
   const costs = await loadCosts();
   const uses = await loadUses([...orders.values(), ...stopped].flatMap((o) => o.orderItems));
   const rows = new Map();
-  const line = (item, soldAt, share, { qty = 0, cost = 0 }) => {
+  // `kept`: the part of a dish's price that is left after a reward on the bill.
+  const keptOf = (order) => (order.discount && order.itemsPrice ? 1 - order.discount / order.itemsPrice : 1);
+  const line = (item, soldAt, share, { qty = 0, cost = 0, kept = 1 }) => {
     const key = keyOf(item.product, item.variantName);
-    if (!rows.has(key)) rows.set(key, { name: item.name, variantName: item.variantName, qty: 0, sales: 0, costedSales: 0, cost: 0 });
+    if (!rows.has(key)) rows.set(key, { product: item.product, name: item.name, variantName: item.variantName, qty: 0, sales: 0, costedSales: 0, cost: 0 });
     const row = rows.get(key);
     const unit = costs.at(item.product, item.variantName, soldAt) ?? uses.get(String(item.ingredientUse))?.foodCost ?? null;
-    const sales = item.price * item.qty * share;
+    const sales = item.price * item.qty * share * kept;
     row.qty += item.qty * qty;
     row.sales += sales;
     if (unit === null) return;
     // What the choices cost was never entered, so their price is not counted.
-    row.costedSales += (item.price - (item.optionsPrice || 0)) * item.qty * share;
+    row.costedSales += (item.price - (item.optionsPrice || 0)) * item.qty * share * kept;
     row.cost += unit * item.qty * cost;
   };
   // Each payment of a split bill stands for its share of every dish on it.
@@ -66,13 +69,13 @@ const dishFigures = async ({ paid, refunds }, range) => {
   for (const { order: id, amount, at } of paid) {
     const order = orders.get(String(id));
     const share = order && shareOf(order, amount);
-    for (const item of order?.orderItems || []) line(item, at, share, { qty: share, cost: share });
+    for (const item of order?.orderItems || []) line(item, at, share, { qty: share, cost: share, kept: keptOf(order) });
   }
   for (const back of refunds) {
     const order = orders.get(String(back.order));
     const beforeTax = order ? order.totalPrice - (order.taxPrice || 0) : 0;
     if (!beforeTax) continue;
-    for (const item of order.orderItems) line(item, back.paidAt, -(back.amount - back.tax) / beforeTax, {});
+    for (const item of order.orderItems) line(item, back.paidAt, -(back.amount - back.tax) / beforeTax, { kept: keptOf(order) });
   }
   for (const order of stopped) {
     const payments = paymentsOfStopped.filter((p) => String(p.order) === String(order._id));
@@ -86,7 +89,7 @@ const dishFigures = async ({ paid, refunds }, range) => {
   const list = [...rows.values()].map((row) => {
     const known = Math.abs(row.costedSales) > 0.004 || Math.abs(row.cost) > 0.004;
     return {
-      name: row.name, variantName: row.variantName, qty: round(row.qty), sales: round(row.sales), costedSales: round(row.costedSales),
+      product: row.product, name: row.name, variantName: row.variantName, qty: round(row.qty), sales: round(row.sales), costedSales: round(row.costedSales),
       cost: known ? round(row.cost) : null, margin: known ? round(row.costedSales - row.cost) : null,
     };
   }).sort((a, b) => b.sales - a.sales);
@@ -137,4 +140,4 @@ const setDishCost = (productId, { cost, variantName, actor }) => runInTransactio
   return saved;
 });
 
-module.exports = { profitReport, listDishCosts, setDishCost };
+module.exports = { USUAL, dishFigures, profitReport, listDishCosts, setDishCost };

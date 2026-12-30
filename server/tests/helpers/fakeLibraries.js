@@ -211,7 +211,7 @@ const connection = {
 /* ---------- express.Router ---------- */
 const Router = () => {
   const layers = [];
-  const add = (method, path, handlers) => layers.push({ method, path, handlers });
+  const add = (method, path, handlers) => layers.push({ method, path, handlers: handlers.flat() });
   const router = { layers, use: (...handlers) => add(null, null, handlers) };
   const verbs = ['get', 'post', 'put', 'patch', 'delete'];
   for (const verb of verbs) router[verb] = (path, ...handlers) => add(verb, path, handlers);
@@ -225,7 +225,7 @@ const Router = () => {
 
 /* ---------- passwords and tokens ---------- */
 const sha = (text) => crypto.createHash('sha256').update(text).digest('hex');
-const bcryptjs = {
+const bcrypt = {
   genSalt: async () => crypto.randomBytes(8).toString('hex'),
   hash: async (password, salt) => `${salt}$${sha(salt + password)}`,
   compare: async (password, hash) => {
@@ -261,7 +261,8 @@ const libraries = {
   'socket.io': socketIo,
   'node-cache': class { get() {} set() {} del() {} },
   express: { Router },
-  bcryptjs,
+  bcrypt,
+  qrcode: {},
   jsonwebtoken,
   'express-async-handler': (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next),
   'express-rate-limit': () => (req, res, next) => next(), // rate limits are not under test
@@ -276,7 +277,7 @@ const services = {
   socketService: { emitEvent() {}, disconnectUser: (id) => disconnected.push(String(id)) },
   // Not part of access control; they need packages that are not installed.
   ETAService: { calculateETA: async () => {} },
-  LoyaltyService: { awardPoints: async () => {} },
+  LoyaltyService: { awardPoints: async () => {}, readReward: async () => null, spendOn: async () => {}, returnReward: async () => {}, settlePoints: async () => {} },
   RecommendationService: {},
   pdfService: {},
   notificationService: { noteStatus: async () => {}, notePayment: async () => {}, noteReply: async () => {}, sendNotices: async () => {} },

@@ -4,7 +4,7 @@ test.describe('Order lifecycle', () => {
   test('a delivery order goes from the menu to the door, live on every screen', async ({ place }) => {
     const chef = await place.signIn('chef');
     await chef.goto('/chef/orders');
-    await expect(chef.getByText('No Active Orders')).toBeVisible();
+    await expect(chef.getByText('All caught up')).toBeVisible();
     const customer = await place.customer();
     const order = await place.buy(customer, { note: 'Nut allergy' });
     expect(order.status).toBe('PENDING');
@@ -16,18 +16,16 @@ test.describe('Order lifecycle', () => {
     await expect(chef.getByText('Nut allergy')).toBeVisible();
     await expect(chef.getByText('House 7')).toHaveCount(0);
     await chef.getByRole('button', { name: 'Start Cooking' }).click();
-    await chef.getByRole('button', { name: 'Mark as Ready' }).click();
-    await chef.getByRole('button', { name: 'Yes, mark ready' }).click();
-    await expect(chef.getByText('No Active Orders')).toBeVisible();
+    await chef.getByRole('button', { name: 'Mark ready', exact: true }).click();
+    await chef.getByRole('button', { name: 'Yes, ready' }).click();
+    await expect(chef.getByText('All caught up')).toBeVisible();
     await expect.poll(async () => (await place.order(order)).status).toBe('READY_FOR_DELIVERY');
 
     const rider = await place.signIn('rider');
     await rider.goto(`/rider/orders/${order._id}`);
-    for (const name of ['Accept this order', 'Accept assignment', /Picked up/, 'I have arrived']) await rider.getByRole('button', { name }).click();
-    await rider.getByRole('button', { name: 'Collect Rs. 500' }).click();
-    await rider.getByRole('button', { name: 'Yes, cash collected' }).click();
-    await rider.getByRole('button', { name: 'Mark delivered' }).click();
-    await rider.getByRole('button', { name: 'Yes, delivered' }).click();
+    for (const name of ['Accept order', 'Accept', /Picked up/, 'I have arrived', 'I have Rs. 500', 'Yes, delivered']) await rider.getByRole('button', { name, exact: true }).click();
+    await expect(rider.getByRole('heading', { name: 'Delivered' })).toBeVisible();
+    await expect(rider.getByText('Rs. 500 cash to hand in')).toBeVisible();
     await expect.poll(async () => (await place.order(order)).status).toBe('DELIVERED');
     expect((await place.order(order)).isPaid).toBe(true);
 
@@ -51,8 +49,8 @@ test.describe('Order lifecycle', () => {
     await page.getByLabel('Phone Number').fill('03001112222');
     await page.getByRole('button', { name: 'Continue to Payment' }).click();
     await page.getByRole('button', { name: /Review/ }).click();
-    await expect(page.getByText('Rs. 35')).toBeVisible(); // 30 and the fee of 5
-    await page.getByRole('button', { name: 'Confirm Order' }).click();
+    await expect(page.getByText('Rs. 35', { exact: true })).toBeVisible(); // 30 and the fee of 5
+    await page.getByRole('button', { name: /^Place order/ }).click();
     await expect(page).toHaveURL(/\/order-success\?id=/);
     expect((await place.lastOrder()).totalPrice).toBe(35);
   });
@@ -83,7 +81,7 @@ test.describe('Order lifecycle', () => {
     await expect(guest.getByText('Karahi').first()).toBeVisible();
     await expect.poll(async () => (await place.db('Cart').findOne().lean())?.items.length).toBe(1);
     await guest.reload();
-    await expect(guest.getByLabel('Quantity 1')).toBeVisible();
+    await expect(guest.getByRole('group', { name: 'Quantity of Karahi' })).toHaveText('1');
     await guest.getByRole('button', { name: /Remove Karahi/ }).click();
     await guest.reload();
     await expect(guest.getByText('Your cart is empty')).toBeVisible();
@@ -95,13 +93,13 @@ test.describe('Order lifecycle', () => {
     const customer = await place.customer();
     const first = await place.buy(customer);
     await customer.goto('/orders');
-    await customer.getByRole('button', { name: 'Cancel order' }).click();
+    await customer.getByRole('button', { name: 'Cancel', exact: true }).click();
     await customer.getByRole('button', { name: /cancel/i }).last().click();
     await expect.poll(async () => (await place.order(first)).status).toBe('CANCELLED');
 
     const second = await place.buy(customer);
     const manager = await place.signIn('manager');
-    await manager.goto('/admin/orders');
+    await manager.goto('/admin/orders?view=list');
     await manager.getByRole('row', { name: new RegExp(second.orderNumber) }).getByRole('button', { name: 'Cancel' }).click();
     const dialog = manager.getByRole('dialog');
     await expect(dialog.getByRole('button', { name: 'Cancel order' })).toBeDisabled();
@@ -139,7 +137,7 @@ test.describe('Kitchen', () => {
     const chef = await place.signIn('chef');
     await chef.goto('/chef/orders');
     await chef.getByRole('button', { name: 'Start Cooking' }).click();
-    await expect(chef.getByRole('button', { name: 'Mark as Ready' })).toBeVisible();
+    await expect(chef.getByRole('button', { name: 'Mark ready', exact: true })).toBeVisible();
     await chef.getByRole('button', { name: /^Naan: pending/ }).click();
     await expect(chef.getByRole('button', { name: /^Naan: ready/ })).toBeVisible();
     await expect(chef.getByRole('button', { name: /^Karahi: pending/ })).toBeVisible();
@@ -148,7 +146,8 @@ test.describe('Kitchen', () => {
   test('a dish the kitchen marks sold out cannot be ordered', async ({ place }) => {
     const chef = await place.signIn('chef');
     await chef.goto('/chef/availability');
-    await chef.getByRole('button', { name: /sold out/i }).click();
+    await chef.getByRole('listitem', { name: 'Karahi' }).locator('label').click();
+    await expect(chef.getByRole('switch', { name: 'Karahi is for sale' })).not.toBeChecked();
     await expect(chef.getByText('Karahi is sold out')).toBeVisible();
     const customer = await place.customer();
     await customer.goto(`/menu/${place.karahi._id}`);
@@ -163,7 +162,50 @@ test.describe('Kitchen', () => {
     await chef.goto('/chef/orders');
     await expect(chef.getByRole('alert')).toBeVisible();
     broken = false;
-    await chef.getByRole('button', { name: 'Retry' }).click();
-    await expect(chef.getByText('No Active Orders')).toBeVisible();
+    await chef.getByRole('button', { name: 'Try again' }).click();
+    await expect(chef.getByText('All caught up')).toBeVisible();
+  });
+
+  test('an order is opened, cooked and offered to the riders with a note', async ({ place }) => {
+    const order = await place.buy(await place.customer(), { note: 'Nut allergy' });
+    const chef = await place.signIn('chef');
+    await chef.goto('/chef/orders');
+    await chef.getByRole('button', { name: 'Seen' }).click();
+    await chef.getByRole('link', { name: order.orderNumber }).click();
+    await expect(chef.getByText('Customer note: Nut allergy')).toBeVisible();
+    await chef.getByRole('button', { name: 'Start cooking' }).click();
+    await chef.getByRole('button', { name: 'Mark ready', exact: true }).click();
+    // Escape changes nothing and gives the keyboard back to the button.
+    await chef.keyboard.press('Escape');
+    await expect(chef.getByRole('dialog')).toHaveCount(0);
+    await expect(chef.getByRole('button', { name: 'Mark ready', exact: true })).toBeFocused();
+    expect((await place.order(order)).status).toBe('PREPARING');
+    await chef.keyboard.press('Enter');
+    await chef.getByRole('button', { name: 'Yes, ready' }).click();
+    await expect(chef.getByRole('heading', { name: 'Waiting to be collected' })).toBeVisible();
+    await chef.getByRole('button', { name: 'Offer to riders' }).click();
+    await chef.getByLabel(/Note for the rider/).fill('Keep it flat');
+    await chef.getByRole('dialog').getByRole('button', { name: 'Offer to riders' }).click();
+    await expect(chef.getByText('Nothing is waiting')).toBeVisible();
+    expect(await place.order(order)).toMatchObject({ status: 'DISPATCHED', chefFeedback: 'Keep it flat' });
+  });
+
+  test('a late order stands out, is an alert, and the screen keeps its settings', async ({ place }) => {
+    const order = await place.buy(await place.customer());
+    await place.db('Order').collection.updateOne({ orderNumber: order.orderNumber }, { $set: { createdAt: new Date(Date.now() - 45 * 60000) } });
+    const chef = await place.signIn('chef');
+    await chef.goto('/chef/orders');
+    await expect(chef.getByRole('article')).toContainText(/4\d min.*Late/s);
+    await chef.getByRole('link', { name: /^Alerts, \d unread/ }).first().click();
+    const alert = chef.getByRole('listitem').filter({ hasText: 'is late' });
+    await alert.getByRole('link', { name: /^Open/ }).click();
+    await expect(chef.getByRole('heading', { name: order.orderNumber })).toBeVisible();
+    await chef.goto('/chef/settings');
+    for (const label of ['Sound for new orders', 'Dark theme']) await chef.locator('label', { hasText: label }).click();
+    await chef.reload();
+    await expect(chef.getByRole('switch', { name: 'Sound for new orders' })).not.toBeChecked();
+    await expect(chef.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await chef.getByRole('button', { name: 'Sign out' }).click();
+    await expect(chef.getByRole('heading', { name: 'Kitchen sign in' })).toBeVisible();
   });
 });

@@ -1,54 +1,40 @@
-import { useState, useEffect } from 'react';
-import api from '../services/api';
+import { useState } from 'react';
+import PageTitle from '../components/PageTitle';
 import Pager from '../components/Pager';
-import { errorText } from '../utils/orderText';
+import { Rows } from '../components/ui';
+import { LoadError, Loading } from '../components/stock/parts';
+import { useLoad } from '../hooks/useLoad';
+import { localToday } from '../utils/dayText';
 
 const AREAS = [['', 'Everything'], ['payment', 'Payments'], ['shift', 'Cash shifts'], ['rider', 'Riders'], ['expense', 'Expenses'], ['account', 'Wallets and bank'], ['day', 'Closed days'], ['table', 'Tables'], ['stock', 'Stock'], ['purchase', 'Buying'], ['order', 'Orders'], ['zone', 'Delivery areas'], ['feedback', 'Feedback'], ['branch', 'Branches'], ['roster', 'Roster'], ['attendance', 'Hours'], ['leave', 'Leave'], ['checklist', 'Checklists'], ['reservation', 'Reservations'], ['staff', 'Staff'], ['access', 'Access'], ['menu', 'Prices'], ['settings', 'Settings']];
+const QUICK = ['', 'payment', 'access', 'menu'];
+const when = (at) => {
+  const date = new Date(at);
+  const today = date.toLocaleDateString('en-CA') === localToday();
+  return `${today ? 'Today' : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}, ${date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+};
 
 /** What staff did to money, access and settings. Nobody can edit it. */
 const Activity = () => {
   const [area, setArea] = useState('');
   const [page, setPage] = useState(1);
-  const [data, setData] = useState(null);
-  const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let current = true;
-    api.get('/audit', { params: { page, limit: 30, ...(area && { area }) } })
-      .then((res) => { if (current) { setData(res.data); setError(''); } })
-      .catch((err) => { if (current) setError(errorText(err, 'The activity log could not be loaded.')); });
-    return () => { current = false; };
-  }, [area, page, attempt]);
-
+  const { data, error, load } = useLoad(`/audit?page=${page}&limit=30${area ? `&area=${area}` : ''}`, 'The activity log could not be loaded.');
+  const show = (id) => { setArea(id); setPage(1); };
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-black text-soft-white tracking-tighter">Activity <span className="text-gold">Log</span></h1>
-        <p className="text-muted mt-2 text-sm">Who changed payments, cash, access, prices and settings. Entries cannot be edited or removed.</p>
-      </header>
-      <select aria-label="Show" value={area} onChange={(e) => { setArea(e.target.value); setPage(1); }} className="dx-input !w-auto">
-        {AREAS.map(([id, label]) => <option key={label} value={id}>{label}</option>)}
-      </select>
-      {error && (
-        <div className="dx-alert-error" role="alert">
-          <p className="flex-1">{error}</p>
-          <button type="button" onClick={() => setAttempt(attempt + 1)} className="dx-btn-ghost shrink-0">Retry</button>
-        </div>
-      )}
-      {!data ? (!error && <div role="status" className="dx-skeleton h-72"><span className="sr-only">Loading…</span></div>) : (
-        <div className="glass rounded-3xl border border-white/5 overflow-hidden">
-          {data.entries.length === 0 && <p className="dx-empty">Nothing recorded yet.</p>}
-          <ul className="divide-y divide-white/5">
-            {data.entries.map((entry) => (
-              <li key={entry._id} className="px-4 sm:px-6 py-4">
-                <p className="text-soft-white font-semibold break-words">{entry.summary}</p>
-                <p className="text-xs text-muted mt-1">{entry.actorName} ({entry.actorRole}) · {new Date(entry.createdAt).toLocaleString()}</p>
-              </li>
-            ))}
-          </ul>
+    <div className="space-y-[22px]">
+      <PageTitle title="Activity">Who changed payments, cash, access, prices and settings. Entries cannot be edited.</PageTitle>
+      <div className="flex flex-wrap items-center gap-2">
+        {QUICK.map((id) => <button key={id} type="button" aria-pressed={area === id} onClick={() => show(id)} className="dx-chip">{AREAS.find(([key]) => key === id)[1]}</button>)}
+        <select aria-label="Show" value={area} onChange={(e) => show(e.target.value)} className="dx-input !w-auto !min-h-11 !py-1 !rounded-full !text-sm">
+          {AREAS.map(([id, label]) => <option key={label} value={id}>{label}</option>)}
+        </select>
+      </div>
+      <LoadError error={error} load={load} />
+      {!data ? !error && <Loading /> : (
+        <Rows fit="s" label="Activity" cols="13rem 12rem 1fr" head={['When', 'Who', 'What happened']} empty="Nothing recorded yet."
+          items={data.entries.map((e) => ({ key: e._id, cells: [<span key="w" className="text-soft">{when(e.createdAt)}</span>, <>{e.actorName}<span className="text-sm text-soft"> ({e.actorRole})</span></>, <span key="s" className="font-semibold">{e.summary}</span>] }))}>
           <Pager page={data.page} pages={data.pages} total={data.total} onPage={setPage} />
-        </div>
+        </Rows>
       )}
     </div>
   );

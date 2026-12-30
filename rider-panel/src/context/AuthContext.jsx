@@ -3,6 +3,7 @@ import { AuthContext } from '../hooks/useAuth';
 import api from '../services/api';
 import socket from '../services/socket';
 import toast from 'react-hot-toast';
+import i18n from '../i18n';
 
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(() => {
@@ -30,20 +31,12 @@ export const AuthProvider = ({ children }) => {
     };
 
     const login = async (email, password) => {
-        try {
-            const { data } = await api.post('/auth/login', { email, password });
-            if (data.role !== 'rider' && data.role !== 'admin') {
-                toast.error('Access denied. This panel is for riders only.');
-                return;
-            }
-            localStorage.setItem('dinexis_token', data.token);
-            localStorage.setItem('dinexis_user', JSON.stringify(data));
-            setUser(data);
-            socket.disconnect(); socket.connect(); // re-authenticate socket with new token
-        } catch (error) {
-            toast.error(error.response?.data?.message || 'Login failed. Please try again.');
-            throw error;
-        }
+        const { data } = await api.post('/auth/login', { email, password });
+        if (data.role !== 'rider' && data.role !== 'admin') throw new Error(i18n.t('This app is for delivery riders. Your account belongs to another DineXis app.'));
+        localStorage.setItem('dinexis_token', data.token);
+        localStorage.setItem('dinexis_user', JSON.stringify(data));
+        setUser(data);
+        socket.disconnect(); socket.connect(); // re-authenticate socket with new token
     };
 
     const logout = () => {
@@ -51,7 +44,7 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem('dinexis_user');
         setUser(null);
         socket.disconnect(); socket.connect(); // drop privileged socket rooms
-        toast.success('Logged out successfully.');
+        toast.success(i18n.t('You are signed out'));
     };
 
     useEffect(() => {
