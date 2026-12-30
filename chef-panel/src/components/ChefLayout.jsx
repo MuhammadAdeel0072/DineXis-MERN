@@ -1,147 +1,95 @@
-import { useState, useEffect } from "react";
-import { Outlet, NavLink } from "react-router-dom";
-import Sidebar from "./Sidebar";
-import { Menu as MenuIcon, Clock, LayoutDashboard, Utensils, CheckCircle, Bell, Settings } from "lucide-react";
+import { useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useSearchParams } from "react-router-dom";
+import { Ban, Bell, Boxes, ChefHat, CircleCheck, Ellipsis, RotateCcw, Utensils } from "lucide-react";
+import Logo from "./Logo";
+import { Notice, Sheet } from "./ui";
 import { useAlertContext } from "../hooks/useAlertContext";
-import { joinKitchen } from "../services/socket";
-import NotificationTray from "./NotificationTray";
-import ThemeToggle from "./ThemeToggle";
+import { useNow } from "../hooks/useNow";
+import { useOrderContext } from "../hooks/useOrderContext";
+import { clock, isCooking, isDone, isLate, isNew } from "../utils/orderText";
+
+const shortClock = (now) => clock(now).replace(/\s?[ap]\.?m\.?$/i, '');
+
+const BellLink = () => {
+  const unread = useAlertContext().alerts.filter((alert) => !alert.read).length;
+  return (
+    <NavLink to="/alerts" aria-label={unread ? `Alerts, ${unread} unread` : 'Alerts'} className="dx-round aria-[current=page]:bg-ink aria-[current=page]:text-page">
+      <Bell className="w-5 h-5" aria-hidden="true" />
+      {unread > 0 && <span aria-hidden="true" className="absolute top-2 right-2.5 w-2.5 h-2.5 rounded-full bg-brand" />}
+    </NavLink>
+  );
+};
+
+/** The top of the wall display: no buttons to press, only what matters from afar. */
+const WallBar = ({ now, orders }) => (
+  <header className="sticky top-0 z-40 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 min-h-[92px] px-4 py-3 md:px-8 bg-bar border-b border-line">
+    <Link to="/orders" aria-label="Leave the wall display" className="rounded-xl"><Logo className="text-[1.75rem]" /></Link>
+    <p className="flex gap-5 md:gap-7 dx-name whitespace-nowrap max-md:order-last">
+      <span>{orders.filter(isCooking).length} cooking</span>
+      <span className="text-danger">{orders.filter((order) => isLate(order, now)).length} late</span>
+      <span className="text-ok">{orders.filter(isDone).length} ready</span>
+    </p>
+    <time className="dx-huge">{clock(now)}</time>
+  </header>
+);
 
 const ChefLayout = () => {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const { alerts } = useAlertContext();
-  const unreadCount = alerts.filter((a) => !a.read).length;
-  const bottomNav = [
-    { path: '/', label: 'Home', icon: LayoutDashboard },
-    { path: '/orders', label: 'Queue', icon: Utensils },
-    { path: '/ready', label: 'Ready', icon: CheckCircle },
-    { path: '/alerts', label: 'Alerts', icon: Bell, badge: unreadCount },
-    { path: '/settings', label: 'Settings', icon: Settings },
+  const { orders, offlineSince, refreshOrders } = useOrderContext();
+  const [more, setMore] = useState(false);
+  const now = useNow(1000);
+  const { pathname } = useLocation();
+  const wall = useSearchParams()[0].get('view') === 'wall' && pathname === '/orders';
+  const waiting = orders.filter((order) => isNew(order) || isCooking(order)).length;
+  const ready = orders.filter(isDone).length;
+  const count = (n) => (n > 0 ? ` ${n}` : '');
+  const pages = [
+    ['/', 'Overview'], ['/orders', `Queue${count(waiting)}`], ['/ready', `Ready${count(ready)}`], ['/availability', 'Sold out'],
+    ['/stock', 'Stock'], ['/my-work', 'My work'], ['/settings', 'Settings'],
   ];
-  const [currentTime, setCurrentTime] = useState(new Date());
-
-  useEffect(() => {
-    try {
-      joinKitchen();
-    } catch (error) {
-      console.error("Socket initialization failed", error);
-    }
-
-    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    if (!isSidebarOpen) return;
-    const onKey = (e) => { if (e.key === 'Escape') setIsSidebarOpen(false); };
-    document.addEventListener('keydown', onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prevOverflow; };
-  }, [isSidebarOpen]);
+  const tabs = [['/orders', 'Queue', Utensils, waiting], ['/ready', 'Ready', CircleCheck, ready], ['/availability', 'Sold out', Ban], ['/stock', 'Stock', Boxes]];
+  const others = pages.filter(([to]) => !tabs.some(([tab]) => tab === to));
+  const phoneTitle = pathname.startsWith('/orders') ? 'Queue' : pages.find(([to]) => to === pathname)?.[1].replace(/ \d+$/, '') || 'Alerts';
 
   return (
-    <div className="flex min-h-dvh bg-charcoal text-soft-white selection:bg-gold selection:text-charcoal relative">
-      <a href="#main" className="dx-skip-link">Skip to main content</a>
-      
-      
-      {/* Mobile Backdrop */}
-      {isSidebarOpen && (
-        <div
-          aria-hidden="true"
-          className="lg:hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 transition-opacity"
-          onClick={() => setIsSidebarOpen(false)}
-        />
+    <div className="flex flex-col min-h-dvh">
+      <a href="#main" className="fixed left-4 -top-24 focus:top-3 z-[90] px-5 py-3 rounded-full bg-ink text-page font-semibold">Skip to main content</a>
+      {wall ? <WallBar now={now} orders={orders} /> : (
+        <>
+          <header className="hidden lg:flex sticky top-0 z-40 items-center gap-3.5 min-h-[76px] px-5 bg-bar border-b border-line">
+            <span className="w-11 h-11 shrink-0 rounded-[14px] bg-brand text-on-brand inline-flex items-center justify-center"><ChefHat className="w-6 h-6" aria-hidden="true" /></span>
+            <nav aria-label="Kitchen" className="flex gap-1 flex-1 min-w-0">
+              {pages.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `inline-flex items-center min-h-14 px-3 min-[1160px]:px-[18px] rounded-full dx-text whitespace-nowrap transition duration-200 ${isActive ? 'bg-ink text-page' : 'hover:bg-tint'}`}>{label}</NavLink>)}
+            </nav>
+            <BellLink />
+            <time className="dx-name">{shortClock(now)}</time>
+          </header>
+          <header className="lg:hidden flex items-center justify-between gap-4 px-4 md:px-5 pt-[max(1rem,env(safe-area-inset-top))]">
+            <p className="dx-title">{phoneTitle}</p>
+            <span className="flex items-center gap-3"><time className="dx-name">{shortClock(now)}</time><BellLink /></span>
+          </header>
+        </>
       )}
-
-
-      <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
-      
-      <main id="main" tabIndex={-1} className="flex-1 min-w-0 flex flex-col bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.05),transparent)] relative">
-        {/* Mobile/tablet top bar: navigation, clock and alerts stay reachable
-            (previously alerts existed only in the desktop header and the
-            floating menu button covered content while scrolling). */}
-        <header className="lg:hidden sticky top-0 z-[45] flex items-center gap-2 px-3 sm:px-4 pt-[env(safe-area-inset-top)] bg-charcoal/90 backdrop-blur-xl border-b border-white/5">
-          <button
-            type="button"
-            onClick={() => setIsSidebarOpen(true)}
-            aria-expanded={isSidebarOpen}
-            aria-controls="chef-sidebar"
-            aria-label="Open kitchen navigation"
-            className="min-h-[52px] min-w-[52px] shrink-0 flex items-center justify-center rounded-2xl text-gold"
-          >
-            <MenuIcon className="w-6 h-6" aria-hidden="true" />
-          </button>
-          <div className="flex-1 min-w-0 py-2">
-            <p className="text-sm font-black uppercase tracking-widest text-soft-white truncate">Kitchen station</p>
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-gold">
-              <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="font-mono">{currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-              <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-success animate-pulse shrink-0"></span>
-              <span className="uppercase tracking-wide">Online</span>
-            </p>
-          </div>
-          <ThemeToggle />
-          <NotificationTray idSuffix="-mobile" />
-        </header>
-        {/* Top Header Stats */}
-        <header className="hidden lg:flex items-center justify-end px-10 py-6 border-b border-white/5 bg-charcoal/50 backdrop-blur-xl sticky top-0 z-10">
-          <div className="flex items-center gap-6">
-            <ThemeToggle />
-            {/* Notification Tray */}
-            <NotificationTray />
-
-            <div className="w-px h-8 bg-white/10 mx-2"></div>
-
-            <div className="flex flex-col items-end">
-              <span className="text-[10px] font-black text-gold/40 tracking-[0.2em]">KITCHEN TIME</span>
-              <div className="flex items-center gap-2 text-gold font-mono font-bold">
-                <Clock className="w-4 h-4" />
-                {currentTime.toLocaleTimeString()}
-              </div>
-            </div>
-
-            <div className="w-px h-8 bg-white/10"></div>
-            
-            <div className="flex flex-col items-end">
-              <span className="text-[10px] font-black text-gold/40 tracking-[0.2em]">STATION STATUS</span>
-              <span className="text-white font-bold text-xs uppercase tracking-widest flex items-center gap-2">
-                <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-success animate-pulse"></span>
-                ONLINE
-              </span>
-            </div>
-          </div>
-        </header>
-
-        <section className="flex-1 min-w-0 p-4 sm:p-6 md:p-8 lg:p-10 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-10">
-            <div className="max-w-7xl mx-auto min-w-0">
-                <Outlet />
-            </div>
-        </section>
-
-        {/* Mobile bottom navigation: one-thumb access to every queue */}
-        <nav aria-label="Kitchen quick navigation" className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-charcoal/95 backdrop-blur-xl border-t border-white/10 pb-[env(safe-area-inset-bottom)]">
-          <ul className="grid grid-cols-5">
-            {bottomNav.map((item) => (
-              <li key={item.path} className="min-w-0">
-                <NavLink
-                  to={item.path}
-                  end={item.path === '/'}
-                  className={({ isActive }) => `relative flex flex-col items-center justify-center gap-0.5 min-h-[60px] px-1 py-1.5 text-[11px] font-bold ${isActive ? 'text-gold' : 'text-muted'}`}
-                >
-                  <item.icon className="w-6 h-6 shrink-0" aria-hidden="true" />
-                  <span className="truncate max-w-full">{item.label}</span>
-                  {item.badge > 0 && (
-                    <span aria-label={`${item.badge} unread alerts`} className="absolute top-1 right-[calc(50%-1.25rem)] min-w-[20px] h-5 px-1 bg-crimson rounded-full flex items-center justify-center text-[10px] font-black text-white">
-                      {item.badge > 9 ? '9+' : item.badge}
-                    </span>
-                  )}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
+      <main id="main" tabIndex={-1} className={`flex-1 flex flex-col gap-4 min-w-0 p-4 md:p-5 ${wall ? 'md:!p-6' : 'pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-5'}`}>
+        {offlineSince && (
+          <Notice kind="error" title={`No connection since ${clock(offlineSince)}`} action={<button type="button" onClick={refreshOrders} className="dx-btn-ghost"><RotateCcw className="w-5 h-5" aria-hidden="true" />Try again</button>}>
+            These are the last orders this screen received. New ones appear when the connection is back. Ask the counter for new orders.
+          </Notice>
+        )}
+        <Outlet />
       </main>
+      {!wall && (
+        <nav aria-label="Kitchen" className="lg:hidden fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 bg-bar border-t border-line pb-[env(safe-area-inset-bottom)]">
+          {tabs.map(([to, label, Icon, n]) => (
+            <NavLink key={to} to={to} className={({ isActive }) => `relative flex flex-col items-center justify-center gap-1 min-h-[68px] text-[13px] font-semibold ${isActive ? 'text-rust' : 'text-soft'}`}>
+              <Icon className="w-6 h-6" aria-hidden="true" />{label}{n > 0 && <span className="absolute top-1.5 left-[calc(50%+12px)] min-w-5 px-1 rounded-full bg-brand text-on-brand text-xs font-bold text-center">{n}</span>}
+            </NavLink>
+          ))}
+          <button type="button" onClick={() => setMore(true)} aria-haspopup="dialog" className={`flex flex-col items-center justify-center gap-1 min-h-[68px] text-[13px] font-semibold ${others.some(([to]) => to === pathname) ? 'text-rust' : 'text-soft'}`}><Ellipsis className="w-6 h-6" aria-hidden="true" />More</button>
+        </nav>
+      )}
+      <Sheet open={more} title="More" onClose={() => setMore(false)}>
+        <ul className="space-y-3">{others.map(([to, label]) => <li key={to}><Link to={to} onClick={() => setMore(false)} className="dx-btn-ghost dx-big">{label}</Link></li>)}</ul>
+      </Sheet>
     </div>
   );
 };

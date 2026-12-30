@@ -1,150 +1,63 @@
 import { useState } from "react";
-import toast from "react-hot-toast";
+import { Link, useSearchParams } from "react-router-dom";
+import ReadyDialog from "../components/ReadyDialog";
+import Ticket, { TicketDishes } from "../components/Ticket";
+import { Chips, Empty, LoadError, Loading } from "../components/ui";
+import { useNow } from "../hooks/useNow";
 import { useOrderContext } from "../hooks/useOrderContext";
-import { startCookingOrder, markOrderReady } from "../services/api";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-    ChefHat,
-    Activity,
-    AlertCircle
-} from "lucide-react";
-import OrderCard from "../components/OrderCard";
-import ConfirmDialog from "../components/ConfirmDialog";
+import { useTickets } from "../hooks/useTickets";
+import { isCooking, isNew, isUrgent, sentAt } from "../utils/orderText";
 
+const FILTERS = [['all', 'All', () => true], ['cooking', 'Cooking', isCooking], ['new', 'New', isNew], ['urgent', 'Urgent', isUrgent]];
+
+/** What to cook. Urgent and VIP orders come first, then whoever waits longest. */
 const ActiveOrders = () => {
-    const { orders, loading, error, refreshOrders } = useOrderContext();
-    const [busyId, setBusyId] = useState(null);
-    const [confirmReadyId, setConfirmReadyId] = useState(null);
-    const [filter, setFilter] = useState('all');
+  const { orders, loading, error, refreshOrders } = useOrderContext();
+  const tickets = useTickets();
+  const now = useNow();
+  const [filter, setFilter] = useState('all');
+  const [asking, setAsking] = useState(null);
+  const wall = useSearchParams()[0].get('view') === 'wall';
 
-    // Live Queue shows PENDING, RECEIVED, PLACED and PREPARING
-    const validStatuses = ['PENDING', 'RECEIVED', 'PLACED', 'CONFIRMED', 'PREPARING'];
-    const activeOrders = orders.filter(o => validStatuses.includes(o.status?.toUpperCase()));
+  if (loading) return <Loading label="Loading the queue" />;
+  if (error) return <LoadError title="The queue could not be loaded" message={error} onRetry={refreshOrders} />;
 
-    const filteredOrders = activeOrders.filter(o => {
-        if (filter === 'all') return true;
-        if (filter === 'progress') return o.status === 'PREPARING';
-        if (filter === 'urgent') return o.priority === 'urgent' || o.priority === 'URGENT' || o.priority === 'vip' || o.priority === 'VIP';
-        return true;
-    });
+  const open = orders.filter((order) => isNew(order) || isCooking(order))
+    .sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)) || new Date(sentAt(a)) - new Date(sentAt(b)));
+  const shown = wall ? open : open.filter(FILTERS.find(([id]) => id === filter)[2]);
+  const empty = open.length === 0;
 
-    const handleStartCooking = async (id) => {
-        if (busyId) return;
-        setBusyId(id);
-        try {
-            await startCookingOrder(id);
-            toast.success('Cooking started.');
-        } catch (error) {
-            toast.error(error.response?.data?.message || "Failed to start cooking.");
-            console.error(error);
-        } finally { setBusyId(null); refreshOrders(); }
-    };
-
-    const handleMarkReady = async (id) => {
-        if (busyId) return;
-        setBusyId(id);
-        try {
-            await markOrderReady(id);
-            toast.success('Order marked ready.');
-        } catch (error) {
-            toast.error(error.response?.data?.message || "Failed to mark order as ready.");
-            console.error(error);
-        } finally { setBusyId(null); setConfirmReadyId(null); refreshOrders(); }
-    };
-
-    if (loading) return (
-        <div role="status" aria-label="Loading active orders" className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-8">
-            {[0,1,2,3].map(i => <div key={i} className="dx-skeleton h-72" />)}
+  return (
+    <>
+      <h1 className="sr-only">Queue</h1>
+      {!wall && !empty && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Chips label="Which orders" value={filter} onChange={setFilter} options={FILTERS.map(([id, label, test]) => [id, `${label} ${open.filter(test).length}`])} />
+          <p className="flex items-center gap-5 dx-text text-soft">
+            <Link to="/orders?view=wall" className="dx-link hidden 2xl:inline-flex">Wall display</Link>
+            {open.some(isUrgent) ? 'Urgent first, then longest wait' : 'Longest wait first'}
+          </p>
         </div>
-    );
-
-    if (error) return (
-        <div className="dx-alert-error" role="alert">
-            <AlertCircle className="w-6 h-6 text-error shrink-0" aria-hidden="true" />
-            <div className="space-y-3">
-                <p className="font-bold">Could not load the live queue.</p>
-                <p className="text-sm text-muted">{error}</p>
-                <button type="button" className="dx-btn dx-btn-primary" onClick={refreshOrders}>Retry</button>
-            </div>
+      )}
+      {shown.length === 0 ? (
+        <Empty title={empty ? 'All caught up' : 'Nothing here'} action={!empty && <button type="button" onClick={() => setFilter('all')} className="dx-btn-ghost mt-3">Show all orders</button>}>
+          {empty ? 'New orders appear here with a sound.' : 'No order fits this choice.'}
+        </Empty>
+      ) : (
+        <div className={`flex-1 grid gap-4 max-md:content-start md:auto-rows-[minmax(min-content,1fr)] md:grid-cols-2 lg:grid-cols-3 ${wall ? 'xl:grid-cols-5 xl:gap-5' : '2xl:grid-cols-4'}`}>
+          {shown.map((order) => (
+            <Ticket key={order._id} order={order} now={now} action={isCooking(order)
+              ? <button type="button" onClick={() => setAsking(order._id)} disabled={!!tickets.busy} className="dx-btn-primary dx-big">Mark ready</button>
+              : <button type="button" onClick={() => tickets.start(order)} disabled={!!tickets.busy} aria-busy={tickets.busy === order._id} className="dx-btn-ghost dx-big">{tickets.busy === order._id ? 'Saving…' : 'Start cooking'}</button>}>
+              <TicketDishes order={order} tickets={tickets} />
+            </Ticket>
+          ))}
         </div>
-    );
-
-    return (
-        <div className="space-y-6 md:space-y-10">
-            <header className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-                <div>
-                    <h1 className="text-3xl sm:text-4xl font-serif font-black mb-1 tracking-tighter break-words">
-                        Live <span className="text-gold ml-1">Orders Queue</span>
-                    </h1>
-                    <p className="text-muted text-sm">Orders waiting to be cooked or being prepared.</p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-                    <div className="flex w-full sm:w-auto bg-white/5 p-1 rounded-xl border border-white/10" role="group" aria-label="Filter orders">
-                        {[
-                            { id: 'all', label: 'All Orders' },
-                            { id: 'progress', label: 'Progress' },
-                            { id: 'urgent', label: 'Urgent' }
-                        ].map(f => (
-                            <button
-                                type="button"
-                                key={f.id}
-                                onClick={() => setFilter(f.id)}
-                                aria-pressed={filter === f.id}
-                                className={`flex-1 sm:flex-none min-h-[52px] px-2 sm:px-4 py-2 rounded-lg text-[11px] font-black uppercase tracking-wide transition-all ${filter === f.id ? 'bg-gold text-charcoal shadow-lg' : 'text-muted hover:text-soft-white'
-                                    }`}
-                            >
-                                {f.label}
-                            </button>
-                        ))}
-                    </div>
-
-                    <span className="dx-badge dx-badge-gold" role="status">
-                        <Activity className="w-4 h-4" aria-hidden="true" />
-                        {filteredOrders?.length || 0} in queue
-                    </span>
-                </div>
-            </header>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 md:gap-8">
-                <AnimatePresence mode="popLayout">
-                    {filteredOrders.length === 0 ? (
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            className="col-span-full py-12 sm:py-20 px-4 text-center glass rounded-[2rem] sm:rounded-[3rem] border border-white/5"
-                        >
-                            <ChefHat className="w-16 h-16 text-gold/40 mx-auto mb-6" aria-hidden="true" />
-                            <h2 className="text-2xl font-serif text-soft-white uppercase tracking-widest">No Active Orders</h2>
-                            <p className="text-muted text-sm mt-2">{filter === 'all' ? 'Waiting for new orders…' : 'No orders match this filter.'}</p>
-                            {filter !== 'all' && (
-                                <button type="button" className="dx-btn dx-btn-ghost mt-6" onClick={() => setFilter('all')}>Show all orders</button>
-                            )}
-                        </motion.div>
-                    ) : (
-                        filteredOrders.map((order) => (
-                            <OrderCard
-                                key={order._id}
-                                order={order}
-                                isUpdating={busyId === order._id}
-                                actionText={order.status?.toUpperCase() === 'PREPARING' ? "Mark as Ready" : "Start Cooking"}
-                                onMainAction={() => order.status?.toUpperCase() === 'PREPARING' ? setConfirmReadyId(order._id) : handleStartCooking(order._id)}
-                            />
-                        ))
-                    )}
-                </AnimatePresence>
-            </div>
-            <ConfirmDialog
-                open={!!confirmReadyId}
-                title="Mark this order ready?"
-                message="It will move to the ready queue for dispatch. This cannot be undone from the kitchen station."
-                confirmLabel="Yes, mark ready"
-                busy={!!busyId}
-                onConfirm={() => handleMarkReady(confirmReadyId)}
-                onCancel={() => setConfirmReadyId(null)}
-            />
-        </div>
-    );
+      )}
+      <ReadyDialog order={open.find((order) => order._id === asking)} busy={tickets.busy === asking} onClose={() => setAsking(null)}
+        onYes={async () => { await tickets.ready(open.find((order) => order._id === asking)); setAsking(null); }} />
+    </>
+  );
 };
 
 export default ActiveOrders;

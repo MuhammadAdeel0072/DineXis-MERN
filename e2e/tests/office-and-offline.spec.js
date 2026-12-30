@@ -25,9 +25,13 @@ test('past reservations move to an archive that staff can still read', async ({ 
   await admin.getByRole('button', { name: 'Archive past reservations' }).click();
   await expect(admin.getByText('No reservations yet')).toBeVisible();
   await admin.getByRole('button', { name: 'Archive', exact: true }).click();
+  await admin.getByRole('button', { name: /^More about/ }).click();
   await expect(admin.getByText('Window table')).toBeVisible();
   await expect(admin.getByText(/ADV-77/)).toBeVisible();
-  await expect(admin.getByRole('button', { name: /confirm|cancel/i })).toHaveCount(0);
+  // Only the filter names the states: nothing here changes a booking.
+  await expect(admin.getByRole('dialog').getByRole('button', { name: /confirm|cancel|table|finish|received/i })).toHaveCount(0);
+  await admin.keyboard.press('Escape');
+  await expect(admin.getByRole('listitem').getByRole('button', { name: /confirm|cancel|finish/i })).toHaveCount(0);
   expect(await place.db('Reservation').countDocuments()).toBe(1);
 });
 
@@ -55,11 +59,31 @@ for (const [role, paths] of Object.entries(PAGES)) {
       await page.goto(`/${role}/${path}`);
       await expect(page.getByRole('heading').first(), path).toBeVisible();
       await page.waitForLoadState('networkidle');
-      await expect(page.locator('.dx-alert-error'), path).toHaveCount(0);
+      await expect(page.locator('.dx-alert-error, [data-kind=error]'), path).toHaveCount(0);
       await expect(page.locator('.dx-skeleton'), path).toHaveCount(0);
     }
   });
 }
+// The pages clip what is too wide, so the page's own width says nothing: look for
+// parts beyond the edge, except inside something that scrolls sideways.
+const beyondTheEdge = () => [...document.querySelectorAll('body *')].filter((element) => {
+  const box = element.getBoundingClientRect();
+  if (!box.width || !element.checkVisibility() || element.closest('.sr-only, .leaflet-container, svg') || (box.right <= innerWidth + 1 && box.left >= -1)) return false;
+  for (let around = element.parentElement; around !== document.body; around = around.parentElement) if (/auto|scroll|hidden/.test(getComputedStyle(around).overflowX)) return false;
+  return true;
+}).map((element) => element.textContent.trim().slice(0, 40));
+test('every kitchen page fits a small phone and a wall screen', async ({ place }) => {
+  await place.buy(await place.customer());
+  const page = await place.signIn('chef', { viewport: { width: 360, height: 740 } });
+  for (const [width, height] of [[360, 740], [1024, 768], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    for (const path of [...PAGES.chef, 'orders?view=wall']) {
+      await page.goto(`/chef/${path}`);
+      await expect(page.getByRole('heading').first(), path).toBeVisible();
+      expect(await page.evaluate(beyondTheEdge), `${path} fits ${width}`).toEqual([]);
+    }
+  }
+});
 test('every customer page opens, also on a phone', async ({ place }) => {
   const page = await place.customer('customer', { viewport: { width: 375, height: 740 } });
   for (const path of ['', 'menu', `menu/${place.karahi._id}`, 'cart', 'orders', 'order-history', 'help', 'reservation', 'profile', 'plans', 'plans/new', 'subscriptions', 'settings', 'notifications', 'profile?tab=address', 'profile?tab=notifications']) {
@@ -92,11 +116,13 @@ test.describe('Without live updates, as on Vercel today', () => {
   test('screens recover when the connection drops and returns', async ({ place }) => {
     const chef = await place.signIn('chef');
     await chef.goto('/chef/orders');
-    await expect(chef.getByText('No Active Orders')).toBeVisible();
+    await expect(chef.getByText('All caught up')).toBeVisible();
     await chef.context().setOffline(true);
     const order = await place.buy(await place.customer());
+    await expect(chef.getByText(/No connection since/)).toBeVisible({ timeout: 25_000 });
     await chef.context().setOffline(false);
     await expect(chef.getByRole('heading', { name: order.orderNumber })).toBeVisible({ timeout: 25_000 });
+    await expect(chef.getByText(/No connection since/)).toHaveCount(0);
   });
 });
 

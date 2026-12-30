@@ -94,9 +94,9 @@ test('the kitchen records waste and a count, and the manager sees what is missin
   await expect(chef.getByText(/Rs/)).toHaveCount(0);
   await chef.getByRole('button', { name: 'Waste Milk' }).click();
   await chef.getByLabel('How much was thrown away?').fill('1.5');
-  await expect(chef.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await expect(chef.getByRole('button', { name: 'Record waste' })).toBeDisabled();
   await chef.getByRole('button', { name: 'Spoiled' }).click();
-  await chef.getByRole('button', { name: 'Save' }).click();
+  await chef.getByRole('button', { name: 'Record waste' }).click();
   await expect(chef.getByRole('listitem', { name: 'Milk' })).toContainText('3.5 litres');
 
   const manager = await place.signIn('manager');
@@ -109,7 +109,7 @@ test('the kitchen records waste and a count, and the manager sees what is missin
   await expect(manager.getByRole('dialog')).toContainText('Rs. 2,000');
   await manager.getByRole('button', { name: 'Done' }).click();
   await manager.getByRole('link', { name: 'Waste and gaps' }).click();
-  await expect(manager.getByRole('region', { name: 'Thrown away' })).toContainText('Rs. 300');
+  await expect(manager.getByRole('region', { name: 'Thrown away', exact: true })).toContainText('Rs. 300');
   await expect(manager.getByRole('region', { name: 'Found by counting' })).toContainText('Rs. 2,000');
   await expect(manager.getByRole('row', { name: /Meat/ })).toContainText('1 kg missing');
 });
