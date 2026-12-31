@@ -4,6 +4,7 @@ import { ChevronLeft } from 'lucide-react';
 import toast from 'react-hot-toast';
 import burger from '../assets/art/burger.webp';
 import Logo from '../components/Logo';
+import ThemeButton from '../components/ThemeButton';
 import { ActionBar } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 
@@ -169,6 +170,7 @@ const SignIn = () => {
 
     return (
         <div className="w-full max-w-[470px] mx-auto px-5 pb-8 md:pb-16">
+            <ThemeButton className="md:!hidden !absolute top-[calc(1rem+env(safe-area-inset-top))] right-5 z-10" />
             {step === 'email' ? (
                 <form key="email" onSubmit={handleSendOTP} noValidate className="dx-rise pt-8 md:pt-2">
                     <img src={burger} alt="" className="w-[250px] md:w-[280px] mx-auto mb-7" />

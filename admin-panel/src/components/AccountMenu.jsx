@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { IdCard, LogOut, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { isDark, setDark } from '../utils/theme';
+import { useDark } from '../hooks/useDark';
+import { setDark } from '../utils/theme';
 
 const ROLES = { admin: 'Owner', manager: 'Manager', cashier: 'Cashier', waiter: 'Waiter' };
 const ITEM = 'flex items-center gap-3 w-full min-h-12 px-3 rounded-[14px] text-left font-semibold text-[15px] hover:bg-tint';
@@ -11,7 +12,7 @@ const ITEM = 'flex items-center gap-3 w-full min-h-12 px-3 rounded-[14px] text-l
 const AccountMenu = () => {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
-  const [dark, setIsDark] = useState(isDark);
+  const dark = useDark();
   const box = useRef(null);
   const button = useRef(null);
   const name = [user?.firstName, user?.lastName].filter(Boolean).join(' ') || user?.email || '';
@@ -33,7 +34,7 @@ const AccountMenu = () => {
           <p className="px-3 pt-2 pb-3"><span className="block font-bold">{name}</span><span className="block text-sm text-soft">{ROLES[user?.role] || ''}</span></p>
           <Link to="/my-work" onClick={() => setOpen(false)} className={ITEM}><IdCard className="w-5 h-5 text-soft" aria-hidden="true" />My work</Link>
           <Link to="/security" onClick={() => setOpen(false)} className={ITEM}><ShieldCheck className="w-5 h-5 text-soft" aria-hidden="true" />Two-step sign-in</Link>
-          <button type="button" onClick={() => { setDark(!dark); setIsDark(!dark); }} className={ITEM}>{dark ? <Sun className="w-5 h-5 text-soft" aria-hidden="true" /> : <Moon className="w-5 h-5 text-soft" aria-hidden="true" />}{dark ? 'Light theme' : 'Dark theme'}</button>
+          <button type="button" onClick={() => setDark(!dark)} className={ITEM}>{dark ? <Sun className="w-5 h-5 text-soft" aria-hidden="true" /> : <Moon className="w-5 h-5 text-soft" aria-hidden="true" />}{dark ? 'Light theme' : 'Dark theme'}</button>
           <button type="button" onClick={logout} className={`${ITEM} text-danger`}><LogOut className="w-5 h-5" aria-hidden="true" />Sign out</button>
         </div>
       )}

@@ -8,7 +8,8 @@ import { useAuth } from '../hooks/useAuth';
 import { useCart } from '../hooks/useCart';
 import apiClient from '../services/apiClient';
 import { money } from '../utils/money';
-import { isDark, setDark } from '../utils/theme';
+import { useDark } from '../hooks/useDark';
+import { setDark } from '../utils/theme';
 
 const Wallet = ({ balance, onDone }) => {
   const [open, setOpen] = useState(false);
@@ -46,7 +47,7 @@ const Settings = () => {
   const { user, loading, logout, updateProfile, refreshProfile } = useAuth();
   const { dispatch } = useCart();
   const navigate = useNavigate();
-  const [dark, setDarkNow] = useState(isDark);
+  const dark = useDark();
   const [saving, setSaving] = useState(false);
   const [password, setPassword] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -81,7 +82,7 @@ const Settings = () => {
         <Wallet balance={user?.walletBalance || 0} onDone={refreshProfile} />
         <section aria-label="Preferences" className="dx-card px-5 py-3">
           <Toggle label="Email me about my orders" checked={user?.emailUpdates !== false} disabled={saving} onChange={setEmails} />
-          <Toggle label="Dark theme" checked={dark} onChange={(on) => { setDark(on); setDarkNow(on); }} />
+          <Toggle label="Dark theme" checked={dark} onChange={setDark} />
           <button type="button" aria-expanded={password} onClick={() => setPassword(!password)} className="w-full flex items-center justify-between gap-4 min-h-[52px] text-left">Change password<ChevronRight className={`w-5 h-5 transition-transform duration-200 ${password ? 'rotate-90' : ''}`} aria-hidden="true" /></button>
           {password && <PasswordForm onDone={() => setPassword(false)} />}
         </section>

@@ -72,6 +72,31 @@ const beyondTheEdge = () => [...document.querySelectorAll('body *')].filter((ele
   for (let around = element.parentElement; around !== document.body; around = around.parentElement) if (/auto|scroll|hidden/.test(getComputedStyle(around).overflowX)) return false;
   return true;
 }).map((element) => element.textContent.trim().slice(0, 40));
+test('the sun and moon button changes the theme before and after signing in, and it stays', async ({ place, browser }) => {
+  const theme = (page) => page.evaluate(() => document.documentElement.dataset.theme);
+  const visitor = await (await browser.newContext({ viewport: { width: 340, height: 700 } })).newPage();
+  for (const path of ['', 'signin', 'admin/login', 'chef/login', 'rider/login']) {
+    await visitor.goto(`${place.stack.live}/${path}`);
+    await visitor.evaluate(() => localStorage.removeItem('dinexis-theme'));
+    await visitor.reload();
+    await visitor.getByRole('button', { name: 'Dark theme' }).click();
+    expect(await theme(visitor), path).toBe('dark');
+    await visitor.reload();
+    await expect(visitor.getByRole('button', { name: 'Light theme' }), path).toBeVisible();
+    expect(await theme(visitor), `${path} after a reload`).toBe('dark');
+    expect(await visitor.evaluate(beyondTheEdge), `${path} fits`).toEqual([]);
+  }
+  await visitor.context().close();
+  for (const role of ['admin', 'chef', 'rider']) {
+    const page = await place.signIn(role, { viewport: { width: 340, height: 700 } });
+    await page.goto(`/${role}/`);
+    await page.getByRole('button', { name: 'Dark theme' }).click();
+    await expect(page.getByRole('button', { name: 'Light theme' })).toBeVisible();
+    expect(await theme(page), role).toBe('dark');
+    expect(await page.evaluate(beyondTheEdge), `${role} home fits`).toEqual([]);
+  }
+});
+
 test('every kitchen page fits a small phone and a wall screen', async ({ place }) => {
   await place.buy(await place.customer());
   const page = await place.signIn('chef', { viewport: { width: 360, height: 740 } });

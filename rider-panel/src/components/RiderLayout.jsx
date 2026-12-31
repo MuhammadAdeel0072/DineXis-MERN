@@ -2,6 +2,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Banknote, Bike, Calendar, House, RotateCcw, User } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Logo from './Logo';
+import ThemeButton from './ThemeButton';
 import { LoadError, Loading, Notice } from './ui';
 import { useRider } from '../hooks/useRider';
 import { clock } from '../utils/dates';
@@ -26,6 +27,7 @@ const RiderLayout = () => {
         <nav aria-label={t('Rider pages')} className="flex gap-1">
           {TABS.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `inline-flex items-center min-h-12 px-5 rounded-full font-semibold transition duration-200 ${isActive ? 'bg-ink text-page' : 'hover:bg-tint'}`}>{t(label)}</NavLink>)}
         </nav>
+        <ThemeButton className="ms-auto" />
       </header>
       <main id="main" tabIndex={-1} className={`flex-1 flex flex-col gap-4 w-full max-w-[640px] mx-auto min-w-0 px-4 pt-[max(1.25rem,env(safe-area-inset-top))] lg:pt-8 lg:pb-8 ${busy ? '' : 'pb-[calc(6.25rem+env(safe-area-inset-bottom))]'}`}>
         {needsOrders && error && loadedAt && <Notice kind="error" title={title} action={again}>{t('Showing the last details from {{time}}. We keep trying.', { time: clock(loadedAt) })}</Notice>}

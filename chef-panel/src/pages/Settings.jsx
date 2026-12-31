@@ -4,13 +4,14 @@ import PasswordForm from '../components/PasswordForm';
 import { Card, Toggle } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 import { readSettings, saveSettings } from '../utils/settings';
-import { isDark, setDark } from '../utils/theme';
+import { useDark } from '../hooks/useDark';
+import { setDark } from '../utils/theme';
 
 /** Each switch is kept on this device at once. */
 const Settings = () => {
   const { user, logout } = useAuth();
   const [settings, setSettings] = useState(readSettings);
-  const [dark, setDarkNow] = useState(isDark);
+  const dark = useDark();
   const set = (key) => (on) => {
     const next = { ...settings, [key]: on };
     if (saveSettings(next)) setSettings(next);
@@ -24,7 +25,7 @@ const Settings = () => {
           <Toggle label="Sound for new orders" checked={settings.sound} onChange={set('sound')} />
           <Toggle label="Sound when an order is late" checked={settings.lateSound} onChange={set('lateSound')} />
           <Toggle label="Show messages on screen" checked={settings.notifications} onChange={set('notifications')} />
-          <Toggle label="Dark theme" checked={dark} onChange={(on) => { setDark(on); setDarkNow(on); }} />
+          <Toggle label="Dark theme" checked={dark} onChange={setDark} />
         </Card>
         <div className="space-y-4 min-w-0">
           <Card title={[user?.firstName, user?.lastName].filter(Boolean).join(' ') || 'Your account'}>

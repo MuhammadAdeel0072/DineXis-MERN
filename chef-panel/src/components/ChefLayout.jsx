@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useSearchParams } from "react-router-dom";
 import { Ban, Bell, Boxes, ChefHat, CircleCheck, Ellipsis, RotateCcw, Utensils } from "lucide-react";
 import Logo from "./Logo";
+import ThemeButton from "./ThemeButton";
 import { Notice, Sheet } from "./ui";
 import { useAlertContext } from "../hooks/useAlertContext";
 import { useNow } from "../hooks/useNow";
@@ -60,12 +61,13 @@ const ChefLayout = () => {
             <nav aria-label="Kitchen" className="flex gap-1 flex-1 min-w-0">
               {pages.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `inline-flex items-center min-h-14 px-3 min-[1160px]:px-[18px] rounded-full dx-text whitespace-nowrap transition duration-200 ${isActive ? 'bg-ink text-page' : 'hover:bg-tint'}`}>{label}</NavLink>)}
             </nav>
+            <ThemeButton />
             <BellLink />
             <time className="dx-name">{shortClock(now)}</time>
           </header>
-          <header className="lg:hidden flex items-center justify-between gap-4 px-4 md:px-5 pt-[max(1rem,env(safe-area-inset-top))]">
+          <header className="lg:hidden flex items-center justify-between gap-2 md:gap-4 px-4 md:px-5 pt-[max(1rem,env(safe-area-inset-top))]">
             <p className="dx-title">{phoneTitle}</p>
-            <span className="flex items-center gap-3"><time className="dx-name">{shortClock(now)}</time><BellLink /></span>
+            <span className="flex items-center gap-2 md:gap-3 max-md:[&>.dx-round]:w-12 max-md:[&>.dx-round]:h-12"><time className="dx-name">{shortClock(now)}</time><ThemeButton /><BellLink /></span>
           </header>
         </>
       )}

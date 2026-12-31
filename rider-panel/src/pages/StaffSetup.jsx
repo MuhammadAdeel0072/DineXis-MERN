@@ -4,6 +4,7 @@ import api from '../services/api';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { CircleCheck } from 'lucide-react';
+import ThemeButton from '../components/ThemeButton';
 import { Field, Notice } from '../components/ui';
 
 // First-time rider account setup. Step 1 checks the emailed 6-digit code,
@@ -87,7 +88,8 @@ const StaffSetup = () => {
     };
 
     return (
-        <main className="min-h-dvh flex items-center justify-center px-5 py-10">
+        <main className="relative min-h-dvh flex items-center justify-center px-5 pt-24 pb-10">
+            <ThemeButton className="!absolute top-[calc(1.25rem+env(safe-area-inset-top))] end-5 z-10" />
             <div className="w-full max-w-[480px] space-y-5">
                 <h1 className="dx-title !text-[2rem]">{t('Set up your rider account')}</h1>
                 <div aria-hidden="true" className="flex gap-1.5"><span className="flex-1 h-2 rounded-full bg-brand" /><span className={`flex-1 h-2 rounded-full transition-colors duration-300 ${step === 2 ? 'bg-brand' : 'bg-sand'}`} /></div>

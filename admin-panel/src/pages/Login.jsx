@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import karahi from '../assets/art/karahi.webp';
 import Logo from '../components/Logo';
+import ThemeButton from '../components/ThemeButton';
 import { Field, Notice } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 
@@ -30,7 +31,8 @@ const Login = () => {
   };
 
   return (
-    <main className="min-h-dvh grid lg:grid-cols-[minmax(0,640px)_1fr]">
+    <main className="relative min-h-dvh grid lg:grid-cols-[minmax(0,640px)_1fr]">
+      <ThemeButton className="!absolute top-[calc(1.25rem+env(safe-area-inset-top))] right-5 z-10" />
       <form onSubmit={submit} className="w-full max-w-[640px] mx-auto flex flex-col justify-between gap-10 px-5 py-8 md:px-24 md:py-12">
         <Logo className="text-2xl" />
         <div className="space-y-5">
