@@ -24,6 +24,8 @@ const uri = `mongodb://127.0.0.1:${target[2]}/${database}?directConnection=true`
 for (const k of Object.keys(process.env)) if (/^(MONGO|EMAIL|STRIPE|CRON|CORS|ALLOW|JWT|VERCEL|INTEGRATIONS|PUBLIC_URL|ADMIN_URL|WORKER|ANTHROPIC)/.test(k)) delete process.env[k];
 Object.assign(process.env, { MONGO_URI: uri, JWT_SECRET: 'integration-only-secret', NODE_ENV: 'test', EMAIL_USER: 'sender@example.test', EMAIL_PASS: 'unused',
   INTEGRATIONS_KEY: Buffer.alloc(32, 7).toString('base64'), PUBLIC_URL: 'http://shop.example.test', ADMIN_URL: 'http://shop.example.test/admin', CRON_SECRET: 'cron-only-secret' });
+// Nor does anything come from the .env of whoever runs the tests.
+require('dotenv').config = () => ({ parsed: {} });
 if (!process.env.TEST_VERBOSE) { console.log = () => {}; console.error = () => {}; console.warn = () => {}; }
 
 const mail = { working: true };

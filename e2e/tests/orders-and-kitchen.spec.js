@@ -45,7 +45,7 @@ test.describe('Order lifecycle', () => {
     await page.getByLabel('Phone Number').fill('12345');
     await page.getByLabel('Complete Address').fill('House 7');
     await page.getByRole('button', { name: 'Continue to Payment' }).click();
-    await expect(page.getByRole('alert')).toContainText('valid 11-digit');
+    await expect(page.getByRole('alert')).toContainText('Enter a valid mobile number');
     await page.getByLabel('Phone Number').fill('03001112222');
     await page.getByRole('button', { name: 'Continue to Payment' }).click();
     await page.getByRole('button', { name: /Review/ }).click();

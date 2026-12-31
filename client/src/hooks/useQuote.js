@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { quoteOrder } from '../services/orderService';
 
 /**
@@ -12,16 +12,20 @@ export const useQuote = ({ cartItems, orderType, area, branchId, paymentMethod, 
     orderItems: cartItems.map(({ product, qty, variantName, selectedVariant, selectedOptions }) => ({ product, qty, variantName: variantName || selectedVariant?.name, selectedOptions: selectedOptions || [] })),
     orderType, area, branchId, paymentMethod, rewardId: rewardId || undefined,
   });
+  const asked = useRef(false);
   const empty = cartItems.length === 0;
   const key = `${attempt} ${body}`;
   useEffect(() => {
     if (empty) return undefined;
     let current = true;
+    // Only changes wait, for the next key; the first question goes at once.
+    const pause = asked.current ? 200 : 0;
     const timer = setTimeout(() => {
+      asked.current = true;
       quoteOrder(JSON.parse(body))
         .then((quote) => { if (current) setAnswer({ key, quote }); })
         .catch((error) => { if (current) setAnswer({ key, error: error.response?.data?.message || 'The total could not be loaded. Check your connection.' }); });
-    }, 200);
+    }, pause);
     return () => { current = false; clearTimeout(timer); };
   }, [key, body, empty]);
   const known = answer.key === key ? answer : {};

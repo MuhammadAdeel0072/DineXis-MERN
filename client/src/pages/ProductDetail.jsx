@@ -4,7 +4,7 @@ import { ChevronLeft, Heart, UtensilsCrossed } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { ActionBar, Choice, Empty, Loading, Notice, Stepper } from '../components/ui';
 import { useCart } from '../hooks/useCart';
-import { dealFor, dealText, priceWith, useFavourites } from '../hooks/useMenu';
+import { dealFor, dealText, priceWith, readyText, useFavourites } from '../hooks/useMenu';
 import apiClient from '../services/apiClient';
 import { getProductById } from '../services/menuService';
 import { money } from '../utils/money';
@@ -51,15 +51,15 @@ const Dish = ({ product, deals }) => {
   const back = () => { if (window.history.state?.idx > 0) navigate(-1); else navigate('/menu'); };
 
   return (
-    <div className="dx-wide pb-8 lg:pb-12">
-      <div className="flex items-center justify-between pt-4 md:pt-0 pb-3 md:pb-6">
-        <button type="button" onClick={back} aria-label="Back" className="dx-touch -ml-3 inline-flex items-center justify-center rounded-full hover:bg-tint"><ChevronLeft className="w-6 h-6" aria-hidden="true" /></button>
+    <div className="dx-wide !max-w-[1128px] pb-8 lg:pb-12">
+      <div className="flex items-center justify-between pt-4 md:pt-0 pb-2 md:pb-4">
+        <button type="button" onClick={back} className="dx-touch -ml-3 pl-2 pr-4 inline-flex items-center gap-1 rounded-full font-semibold hover:bg-tint"><ChevronLeft className="w-6 h-6" aria-hidden="true" />Back</button>
         <button type="button" onClick={() => favourites.toggle(product._id)} aria-pressed={kept} aria-label={kept ? `Remove ${product.name} from favourites` : `Save ${product.name} to favourites`} className="dx-round"><Heart className={`w-5 h-5 ${kept ? 'fill-rust text-rust' : ''}`} aria-hidden="true" /></button>
       </div>
-      <div className="grid md:grid-cols-2 gap-6 md:gap-10 lg:gap-16 items-start">
-        <div className="md:sticky md:top-6 bg-tint rounded-[28px] overflow-hidden aspect-[7/6]"><img src={product.image} alt={product.name} className="w-full h-full object-cover" /></div>
+      <div className="grid md:grid-cols-[minmax(0,300px)_minmax(0,1fr)] lg:grid-cols-[400px_minmax(0,1fr)] gap-5 md:gap-10 lg:gap-14 items-start">
+        <div className="md:sticky md:top-6 bg-tint rounded-[28px] overflow-hidden h-[clamp(150px,27dvh,220px)] md:h-auto md:aspect-[6/5]"><img src={product.image} alt={product.name} decoding="async" className="w-full h-full object-cover" /></div>
         <div className="min-w-0">
-          <div className="flex flex-wrap gap-2 mb-4 empty:hidden">
+          <div className="flex flex-wrap gap-2 mb-3 empty:hidden">
             {product.isBestSeller && <span className="dx-badge dx-badge-brand">Popular</span>}
             {product.spicyLevel > 0 && <span className="dx-badge dx-badge-warning">Spicy {Math.min(3, product.spicyLevel)} of 3</span>}
             {product.isVegetarian && <span className="dx-badge dx-badge-success">Vegetarian</span>}
@@ -67,11 +67,11 @@ const Dish = ({ product, deals }) => {
             {product.dietaryInfo?.map((info) => <span key={info} className="dx-badge">{info}</span>)}
           </div>
           <h1 className="dx-title dx-break">{product.name}</h1>
-          <p className="dx-help mt-3 dx-break">{product.description}{product.preparationTime ? ` Ready in about ${product.preparationTime} min.` : ''}</p>
+          <p className="dx-help mt-2 dx-break">{product.description}{readyText(product) && ` Ready in ${readyText(product)}.`}</p>
           {!size && <p className="mt-3 text-xl"><span className="dx-price">{money(priceWith(deal, product.price))}</span>{deal && <s className="text-base text-soft ml-2">{money(product.price)}</s>}</p>}
 
           {product.variants?.length > 0 && (
-            <fieldset className="mt-6 space-y-3">
+            <fieldset className="mt-5 grid lg:grid-cols-2 gap-3">
               <legend className="font-bold mb-3">Size (required)</legend>
               {product.variants.map((v) => <Choice key={v.name} name="size" title={v.name} text={deal ? `${money(v.price)} before the deal` : undefined} end={money(Math.round(priceWith(deal, v.price)))} checked={size?.name === v.name} onChange={() => { setSize(v); setError(''); }} />)}
             </fieldset>
@@ -91,7 +91,7 @@ const Dish = ({ product, deals }) => {
               })}
             </fieldset>
           ))}
-          <div className="mt-6">
+          <div className="mt-5">
             <label htmlFor="dish-note" className="dx-label">Note for the kitchen (optional)</label>
             <input id="dish-note" type="text" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} aria-describedby="dish-note-hint" className="dx-input" />
             <p id="dish-note-hint" className="dx-hint">Tell us about any allergy here.</p>
@@ -122,7 +122,7 @@ const ProductDetail = () => {
     return () => { current = false; };
   }, [id, key]);
 
-  if (state.key !== key) return <div className="dx-wide pt-8"><Loading label="Loading the dish"><div className="grid md:grid-cols-2 gap-8"><div className="dx-skeleton aspect-[7/6]" /><div className="space-y-4"><div className="dx-skeleton h-10 w-3/4" /><div className="dx-skeleton h-20" /><div className="dx-skeleton h-[72px]" /><div className="dx-skeleton h-[72px]" /></div></div></Loading></div>;
+  if (state.key !== key) return <div className="dx-wide !max-w-[1128px] pt-[68px] md:pt-[60px]"><Loading label="Loading the dish"><div className="grid md:grid-cols-[minmax(0,300px)_minmax(0,1fr)] lg:grid-cols-[400px_minmax(0,1fr)] gap-5 md:gap-10 lg:gap-14"><div className="dx-skeleton rounded-[28px] h-[clamp(150px,27dvh,220px)] md:h-auto md:aspect-[6/5]" /><div className="space-y-4"><div className="dx-skeleton h-10 w-3/4" /><div className="dx-skeleton h-20" /><div className="dx-skeleton h-[72px]" /><div className="dx-skeleton h-[72px]" /></div></div></Loading></div>;
   if (!state.product) {
     return (
       <div className="dx-narrow py-8"><Empty icon={UtensilsCrossed} title={state.missing ? 'Dish not found' : 'This dish could not be loaded'} action={<div className="flex flex-wrap justify-center gap-3">{!state.missing && <button type="button" onClick={() => setAttempt((n) => n + 1)} className="dx-btn-primary">Try again</button>}<Link to="/menu" className="dx-btn-ghost">Back to the menu</Link></div>}>{state.missing ? 'It may have been taken off the menu.' : 'Please check your connection.'}</Empty></div>

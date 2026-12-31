@@ -75,11 +75,11 @@ const validateQty = (qty) => {
  * the product record, unit price computed here) and the items subtotal.
  */
 const priceOrderItems = async (orderItems, known) => {
-  const productsById = await loadProducts(orderItems);
   const settings = known || await getSettings();
   const now = new Date();
-  const closed = await notServedNow(settings, now);
-  const deals = (await Deal.find({ isActive: true }).lean()).filter((deal) => dealState(deal, now, settings) === 'live');
+  // Asked together: each question is a trip to the database and back.
+  const [productsById, closed, running] = await Promise.all([loadProducts(orderItems), notServedNow(settings, now), Deal.find({ isActive: true }).lean()]);
+  const deals = running.filter((deal) => dealState(deal, now, settings) === 'live');
 
   let itemsPrice = 0;
   const items = orderItems.map((item) => {

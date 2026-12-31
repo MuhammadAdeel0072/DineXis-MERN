@@ -9,7 +9,7 @@ import { useSave } from '../../hooks/useSave';
 const formOf = (dish, category) => ({
   name: dish?.name || '', description: dish?.description || '', code: dish?.code || '', pctCode: dish?.pctCode || '',
   category: dish?.category || category, price: dish?.price ?? '', image: dish?.image || '',
-  isSpecial: Boolean(dish?.isSpecial), isVegetarian: Boolean(dish?.isVegetarian), spicyLevel: dish?.spicyLevel || 0,
+  isSpecial: Boolean(dish?.isSpecial), isVegetarian: Boolean(dish?.isVegetarian), spicyLevel: dish?.spicyLevel || 0, preparationTime: dish?.preparationTime || '',
   variants: (dish?.variants || []).map(({ _id, name, price, prepTime }) => ({ _id, name, price, prepTime })), variationGroups: dish?.variationGroups || [],
 });
 
@@ -40,7 +40,7 @@ const DishEditor = ({ dish, categories, onClose, onSaved }) => {
     if (new Set(names).size !== names.length) { setProblem('Two sizes have the same name.'); return; }
     setProblem('');
     // With sizes, the price of the first one stands for the dish.
-    const body = { ...form, spicyLevel: Number(form.spicyLevel) || 0, hasVariants: sized, ...(sized && { price: form.variants[0].price }) };
+    const body = { ...form, spicyLevel: Number(form.spicyLevel) || 0, preparationTime: Number(form.preparationTime) || null, hasVariants: sized, ...(sized && { price: form.variants[0].price }) };
     save(async () => {
       const { data } = dish ? await api.put(`/products/${dish._id}`, body) : await api.post('/products', body);
       if (forSale !== (dish?.isAvailable !== false)) await api.patch(`/products/${data._id}/availability`, { isAvailable: forSale });
@@ -67,6 +67,7 @@ const DishEditor = ({ dish, categories, onClose, onSaved }) => {
             <div className="grid sm:grid-cols-3 gap-3.5">
               {!sized && <Field label="Price (Rs.)" type="number" min="0" step="0.01" required value={form.price} onChange={(e) => set({ price: e.target.value })} />}
               <Field label="Spicy, 0 to 3" type="number" min="0" max="3" step="1" value={form.spicyLevel} onChange={(e) => set({ spicyLevel: e.target.value })} />
+              <Field label="Ready in, minutes (optional)" hint="Guests see it on the menu. Leave it empty to show no time." type="number" min="1" max="600" step="1" value={form.preparationTime} onChange={(e) => set({ preparationTime: e.target.value })} />
               <Field label="PCT code for PRA (optional)" hint="Only if it differs from your usual one" maxLength={9} inputMode="numeric" pattern="[0-9]{4}[.]?[0-9]{4}" title="8 digits" placeholder="98010000" value={form.pctCode} onChange={(e) => set({ pctCode: e.target.value })} />
             </div>
           </Card>
@@ -74,15 +75,14 @@ const DishEditor = ({ dish, categories, onClose, onSaved }) => {
             {!sized && <p className="text-sm text-soft">One size, at the price above.</p>}
             <ul className="space-y-4 sm:space-y-2.5">
               {form.variants.map((size, i) => (
-                <li key={i} className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_9rem_9rem_auto] items-end gap-x-3 gap-y-2">
+                <li key={i} className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_9rem_auto] items-end gap-x-3 gap-y-2">
                   <Field className="max-sm:col-span-2" label={`Size ${i + 1}`} required maxLength={40} placeholder="Full" value={size.name} onChange={(e) => setSize(i, { name: e.target.value })} />
                   <Field label="Price (Rs.)" aria-label={`Price of size ${i + 1}`} type="number" min="0" step="0.01" required value={size.price} onChange={(e) => setSize(i, { price: e.target.value })} />
-                  <Field label="Ready in (min)" aria-label={`Minutes for size ${i + 1}`} type="number" min="0" step="1" value={size.prepTime} onChange={(e) => setSize(i, { prepTime: e.target.value })} />
                   <button type="button" onClick={() => set({ variants: form.variants.filter((_, n) => n !== i), ...(form.variants.length === 1 && { price: size.price }) })} aria-label={`Remove size ${size.name || i + 1}`} className="dx-link sm:mb-1.5 justify-self-start">Remove</button>
                 </li>
               ))}
             </ul>
-            <button type="button" onClick={() => set({ variants: [...form.variants, { name: '', price: sized ? '' : form.price, prepTime: 15 }] })} className="dx-link mt-3"><Plus className="w-4 h-4" aria-hidden="true" />Add a size</button>
+            <button type="button" onClick={() => set({ variants: [...form.variants, { name: '', price: sized ? '' : form.price }] })} className="dx-link mt-3"><Plus className="w-4 h-4" aria-hidden="true" />Add a size</button>
           </Card>
           <OptionsEditor groups={form.variationGroups} onChange={(variationGroups) => set({ variationGroups })} />
         </div>

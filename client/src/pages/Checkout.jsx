@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import AddressPicker from '../components/AddressPicker';
 import OrderItems from '../components/OrderItems';
 import RewardPicker from '../components/RewardPicker';
-import { ActionBar, Bars, Choice, Notice, PageHead, Sum } from '../components/ui';
+import { ActionBar, Bars, Choice, Notice, PageHead, Sum, Working } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 import { useCart } from '../hooks/useCart';
 import { useQuote } from '../hooks/useQuote';
@@ -19,6 +19,7 @@ import { addAddress } from '../services/userService';
 import { addressText } from '../utils/addressText';
 import { checkoutDone, checkoutId } from '../utils/checkoutTry';
 import { money } from '../utils/money';
+import { PHONE_HELP, mobileNumber, savedPhone } from '../utils/phone';
 
 const Row = ({ icon: Icon, title, text, onChange, what }) => (
   <div className="flex items-center gap-4 py-2">
@@ -42,7 +43,7 @@ const Checkout = () => {
   const chosenId = typedAddress.savedId || saved.find((a) => a.isDefault)?._id || 'new';
   const chosen = saved.find((a) => a._id === chosenId);
   const shippingAddress = {
-    phoneNumber: profile?.phone || profile?.phoneNumber || '',
+    phoneNumber: savedPhone(profile),
     address: '', keep: false, ...typedAddress,
     savedId: chosen ? chosen._id : 'new',
     savedArea: chosen?.area,
@@ -102,6 +103,8 @@ const Checkout = () => {
   const total = quote?.totalPrice ?? null;
   const pricesChanged = quote && quote.itemsPrice !== subtotal;
   const problem = quoteError || quote?.problem;
+  // Never a figure that may still change: a grey bar until the restaurant's answer is here.
+  const waiting = quoteError ? 'Not known' : <Working />;
   const accountTitle = method.id === 'Bank' ? paymentConfig?.accountTitle : '';
   const canReview = !isTransfer || paymentRef.trim().length >= 4;
 
@@ -137,7 +140,7 @@ const Checkout = () => {
             notes: item.notes || ''
           })),
         shippingAddress: {
-          phoneNumber: shippingAddress.phoneNumber,
+          phoneNumber: mobileNumber(shippingAddress.phoneNumber),
           ...(!isPickup && { address: shippingAddress.address, area: shippingAddress.area, city: chosen?.city, landmark: chosen?.landmark }),
         },
         orderType,
@@ -183,7 +186,7 @@ const Checkout = () => {
     const wrong = !phoneNumber || (!isPickup && !address) ? (isPickup ? 'A phone number is required.' : 'Phone number and address are both required.')
       : !isPickup && zones?.length && !zoneOf(zones, area) ? 'Choose your delivery area.'
         : !isPickup && problem ? problem
-          : !/^03\d{9}$/.test(phoneNumber.replace(/[\s-]/g, '')) ? 'Please enter a valid 11-digit phone number (e.g., 03001234567).'
+          : !mobileNumber(phoneNumber) ? PHONE_HELP
             : isPickup && branches.length > 0 && !branchId ? 'Please choose where you will collect your order.' : '';
     if (wrong) setDeliveryError(wrong); else goTo(2);
   };
@@ -220,7 +223,7 @@ const Checkout = () => {
               {!isPickup && <AddressPicker saved={saved} zones={zones} value={shippingAddress} invalid={Boolean(deliveryError)} onChange={changeAddress} />}
               <div>
                 <label htmlFor="checkout-phone" className="dx-label">Phone number</label>
-                <input id="checkout-phone" type="tel" autoComplete="tel" aria-describedby="checkout-phone-hint" aria-invalid={/phone/i.test(deliveryError)} className="dx-input" placeholder="03001234567" value={shippingAddress.phoneNumber} onChange={(e) => changeAddress({ phoneNumber: e.target.value })} />
+                <input id="checkout-phone" type="tel" autoComplete="tel" aria-describedby="checkout-phone-hint" aria-invalid={/phone|mobile/i.test(deliveryError)} className="dx-input" placeholder="0300 1234567" value={shippingAddress.phoneNumber} onChange={(e) => changeAddress({ phoneNumber: e.target.value })} />
                 <p id="checkout-phone-hint" className="dx-hint">{isPickup ? 'We call this number when your food is ready.' : 'The rider calls this number.'}</p>
               </div>
               <div>
@@ -258,7 +261,7 @@ const Checkout = () => {
           {step === 3 && (
             <div className="space-y-4">
               <section aria-label="Dishes" className="dx-card p-4 md:p-6"><OrderItems items={cartItems} priceOf={(item, i) => quote?.items[i]?.price ?? item.price} /></section>
-              <Row icon={isPickup ? Store : MapPin} title={chosen && !isPickup ? chosen.label || 'Saved address' : isPickup ? 'Pickup' : 'Delivery'} text={`${placeText} · ${shippingAddress.phoneNumber}`} what={isPickup ? 'pickup' : 'delivery'} onChange={() => goTo(1)} />
+              <Row icon={isPickup ? Store : MapPin} title={chosen && !isPickup ? chosen.label || 'Saved address' : isPickup ? 'Pickup' : 'Delivery'} text={`${placeText} · ${mobileNumber(shippingAddress.phoneNumber)}`} what={isPickup ? 'pickup' : 'delivery'} onChange={() => goTo(1)} />
               <Row icon={isOnline ? CreditCard : Wallet} title={method.label} text={isTransfer ? paymentRef.trim() : ''} what="payment" onChange={() => goTo(2)} />
               {orderNote && <p className="text-sm text-soft dx-break px-1">Note: {orderNote}</p>}
             </div>
@@ -270,18 +273,18 @@ const Checkout = () => {
           <dl className={`space-y-2.5 md:mt-3 ${step < 3 ? 'hidden md:block' : ''}`}>
             <Sum label="Food" value={quote?.itemsPrice ?? subtotal} />
             {quote?.discount > 0 && <Sum label={`Reward, ${quote.reward?.points} points`} value={-quote.discount} />}
-            <Sum label="Tax" value={quote ? quote.taxPrice : '…'} />
-            {!isPickup && <Sum label="Delivery" value={!quote ? '…' : quote.shippingPrice === null ? 'Choose an area' : quote.shippingPrice === 0 ? 'Free' : quote.shippingPrice} />}
-            <Sum strong label="Total" value={total === null ? '…' : total} />
+            <Sum label="Tax" value={quote ? quote.taxPrice : waiting} />
+            {!isPickup && <Sum label="Delivery" value={!quote ? waiting : quote.shippingPrice === null ? 'Choose an area' : quote.shippingPrice === 0 ? 'Free' : quote.shippingPrice} />}
+            <Sum strong label="Total" value={total ?? (quote ? 'Choose an area' : waiting)} />
           </dl>
           {pricesChanged && <Notice kind="warning" className="mt-4">Prices have changed since you filled your cart. This is the new total.</Notice>}
           {showProblem && <Notice kind="error" className="mt-4" action={quoteError && <button type="button" onClick={reloadQuote} className="dx-btn-ghost dx-small">Try again</button>}>{problem}</Notice>}
           <ActionBar className="md:mt-5">
             {deliveryError && step === 1 && <Notice kind="error" className="mb-3">{deliveryError}</Notice>}
-            {step < 3 && <p className="md:hidden flex justify-between text-sm mb-2.5"><span className="text-soft">{quote?.discount > 0 ? `Total, with ${money(-quote.discount)}` : 'Total'}</span><strong>{total === null ? '…' : money(total)}</strong></p>}
+            {step < 3 && <p className="md:hidden flex justify-between text-sm mb-2.5"><span className="text-soft">{quote?.discount > 0 ? `Total, with ${money(-quote.discount)}` : 'Total'}</span><strong>{total === null ? (quote ? 'Choose an area' : waiting) : money(total)}</strong></p>}
             {step === 1 && <button type="button" onClick={toPayment} className="dx-btn-primary w-full">Continue to payment</button>}
             {step === 2 && <button type="button" onClick={() => goTo(3)} disabled={!canReview} className="dx-btn-primary w-full">Review order</button>}
-            {step === 3 && <button type="button" onClick={submitHandler} disabled={isSubmitting || total === null || Boolean(problem)} aria-busy={isSubmitting} className="dx-btn-primary w-full">{isSubmitting ? <><Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />Placing your order…</> : `${isOnline ? 'Confirm and pay' : 'Place order'} · ${money(total)}`}</button>}
+            {step === 3 && <button type="button" onClick={submitHandler} disabled={isSubmitting || total === null || Boolean(problem)} aria-busy={isSubmitting} className="dx-btn-primary w-full">{isSubmitting ? <><Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />Placing your order…</> : `${isOnline ? 'Confirm and pay' : 'Place order'}${total === null ? '' : ` · ${money(total)}`}`}</button>}
           </ActionBar>
         </section>
       </div>

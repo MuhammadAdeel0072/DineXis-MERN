@@ -279,3 +279,37 @@ test('on a slow connection the cart is saved one change at a time, and before th
   await expect.poll(() => running, { timeout: 15000 }).toBe(0);
   expect(most, 'saves at the same moment').toBe(1);
 });
+
+for (const [name, viewport] of Object.entries(SIZES)) {
+  test(`the menu is chosen from labelled lists, and a dish fits the first screen, on a ${name}`, async ({ place }) => {
+    await place.dish({ name: 'Gulab jamun', category: 'sweets', price: 200, isVegetarian: true, preparationTime: 5 });
+    await place.dish({ name: 'Kheer', category: 'sweets', price: 300, preparationTime: 30 });
+    const token = await place.token('admin');
+    await place.api(token, 'POST', '/api/categories', { name: 'Nothing in it' });
+    const page = await place.visit({ viewport });
+    await page.goto('/menu');
+    await expect(page.getByRole('status').filter({ hasText: '3 dishes' })).toBeVisible();
+    const category = page.getByRole('combobox', { name: /^Category/ });
+    await category.click();
+    await expect(page.getByRole('option')).toHaveText(['All dishes3', 'Main1', 'Sweets2']); // none without a dish
+    await fits(page, 'the open list');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('option')).toHaveCount(0);
+    await category.press('Enter');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await expect(category).toContainText('Sweets');
+    await page.getByRole('combobox', { name: /^Sort by/ }).click();
+    await page.getByRole('option', { name: 'Price: high to low' }).click();
+    await expect(page.locator('#main h3')).toHaveText(['Kheer', 'Gulab jamun']);
+
+    await page.getByRole('link', { name: 'Kheer' }).click();
+    for (const seen of [page.getByRole('heading', { name: 'Kheer' }), page.getByRole('button', { name: /^Add/ })]) await expect(seen).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page.locator('#main h3')).toHaveText(['Kheer', 'Gulab jamun']); // still what was chosen
+    await page.getByRole('button', { name: 'Vegetarian' }).click();
+    await expect(page.locator('#main h3')).toHaveText(['Gulab jamun']);
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect(page.locator('#main h3')).toHaveCount(3);
+  });
+}

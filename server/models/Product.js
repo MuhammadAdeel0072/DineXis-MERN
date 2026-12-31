@@ -20,7 +20,7 @@ const productSchema = new mongoose.Schema({
     spicyLevel: { type: Number, default: 0 },
     isVegetarian: { type: Boolean, default: false },
     isBestSeller: { type: Boolean, default: false },
-    preparationTime: { type: Number, default: 20 },
+    preparationTime: { type: Number, min: 0, max: 600 }, // minutes; none until the restaurant enters it
     dietaryInfo: [String],
     hasVariants: { type: Boolean, default: false },
     variants: [

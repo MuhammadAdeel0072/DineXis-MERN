@@ -45,8 +45,9 @@ const reservationSchema = new mongoose.Schema({
     },
     paymentMethod: {
         type: String,
-        enum: ['EasyPaisa', 'JazzCash', 'Bank Transfer'],
-        default: 'EasyPaisa'
+        // How the advance is paid; none without an advance. 'At restaurant' is
+        // the server's own choice, while there is no account to send it to.
+        enum: ['EasyPaisa', 'JazzCash', 'Bank Transfer', 'At restaurant']
     },
     paymentReference: { type: String },
     paymentScreenshot: { type: String },

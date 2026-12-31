@@ -75,6 +75,7 @@ jobs:
           cache-dependency-path: ${{ matrix.app }}/package-lock.json
       - run: npm ci
       - run: npm run lint -- --max-warnings 0
+      - run: npm test --if-present
       - run: npm run build
 
   browser:

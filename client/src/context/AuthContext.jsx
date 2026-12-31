@@ -1,35 +1,54 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { AuthContext } from '../hooks/useAuth';
 import { getUserProfile, updateUserProfile } from '../services/userService';
 import apiClient from '../services/apiClient';
 import toast from 'react-hot-toast';
 
+// Only together with a session: without one, nobody's details are shown.
+const savedUser = () => {
+  if (!localStorage.getItem('dinexis_token')) return null;
+  try { return JSON.parse(localStorage.getItem('dinexis_user')); } catch { return null; }
+};
+
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(() => {
-    const savedUser = localStorage.getItem('dinexis_user');
-    return savedUser ? JSON.parse(savedUser) : null;
-  });
+  const [user, setUser] = useState(savedUser);
   const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('dinexis_token')) && !localStorage.getItem('dinexis_user'));
   const [isSignedIn, setIsSignedIn] = useState(!!localStorage.getItem('dinexis_token'));
 
+  // The newest known profile, for changes that follow each other quickly.
+  const latest = useRef(user);
+  const show = useCallback((next) => {
+    latest.current = next;
+    setUser(next);
+    if (next) localStorage.setItem('dinexis_user', JSON.stringify(next));
+  }, []);
+  // Counts changes: a profile asked for before one must not undo it.
+  const changes = useRef(0);
+  const waiting = useRef(0); // hearts that are still being saved
+  const withHearts = (next) => (waiting.current ? { ...next, favorites: latest.current?.favorites } : next);
+
   const fetchProfile = useCallback(async () => {
     try {
-      const data = await getUserProfile();
-      setUser(data);
+      let before; let data;
+      do {
+        before = changes.current;
+        data = await getUserProfile();
+        if (!localStorage.getItem('dinexis_token')) return; // signed out meanwhile
+      } while (before !== changes.current);
+      show(withHearts(data));
       setIsSignedIn(true);
-      localStorage.setItem('dinexis_user', JSON.stringify(data));
     } catch (error) {
       console.error('Failed to fetch user profile', error);
       if (error.response && error.response.status === 401) {
         localStorage.removeItem('dinexis_token');
         localStorage.removeItem('dinexis_user');
-        setUser(null);
+        show(null);
         setIsSignedIn(false);
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [show]);
 
   // A saved user is shown at once and refreshed in the background.
   useEffect(() => {
@@ -62,10 +81,10 @@ export const AuthProvider = ({ children }) => {
       
       // Persist Session
       localStorage.setItem('dinexis_token', data.token);
-      localStorage.setItem('dinexis_user', JSON.stringify(data));
       
-      setUser(data);
+      show(data);
       setIsSignedIn(true);
+      fetchProfile(); // the rest, such as the wallet
       toast.success(`Welcome${data.firstName && data.firstName !== 'User' ? `, ${data.firstName}` : ''}!`);
       return data;
     } catch (error) {
@@ -85,9 +104,8 @@ export const AuthProvider = ({ children }) => {
       
       // Persist Session
       localStorage.setItem('dinexis_token', data.token);
-      localStorage.setItem('dinexis_user', JSON.stringify(data));
       
-      setUser(data);
+      show(data);
       setIsSignedIn(true);
       toast.success(`Welcome back, ${data.firstName}!`);
       return data;
@@ -110,9 +128,8 @@ export const AuthProvider = ({ children }) => {
       
       // Persist Session
       localStorage.setItem('dinexis_token', data.token);
-      localStorage.setItem('dinexis_user', JSON.stringify(data));
       
-      setUser(data);
+      show(data);
       setIsSignedIn(true);
       toast.success('Account created successfully!');
       return data;
@@ -128,9 +145,10 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
+    changes.current += 1;
     localStorage.removeItem('dinexis_token');
     localStorage.removeItem('dinexis_user');
-    setUser(null);
+    show(null);
     setIsSignedIn(false);
     toast.success('You are signed out');
   };
@@ -162,8 +180,9 @@ export const AuthProvider = ({ children }) => {
   const updateProfile = async (data, done = 'Saved') => {
     try {
       const updated = await updateUserProfile(data);
-      setUser(updated);
-      localStorage.setItem('dinexis_user', JSON.stringify(updated));
+      changes.current += 1;
+      // The answer leaves some things out, such as the wallet: those stay.
+      show(withHearts({ ...latest.current, ...updated }));
       toast.success(done);
       return updated;
     } catch (error) {
@@ -173,6 +192,30 @@ export const AuthProvider = ({ children }) => {
       }
       throw error;
     }
+  };
+
+  // Hearts change at once. The saves follow one after another, each with the whole list.
+  const saves = useRef(Promise.resolve());
+  const keepDish = (id, keep) => {
+    const others = (latest.current?.favorites || []).map((entry) => entry?._id || entry).filter((x) => x !== id);
+    changes.current += 1;
+    show({ ...latest.current, favorites: keep ? [...others, id] : others });
+    const { favorites } = latest.current;
+    const owner = latest.current._id;
+    waiting.current += 1;
+    saves.current = saves.current.then(async () => {
+      try {
+        await updateUserProfile({ favorites });
+        changes.current += 1;
+        toast.success(keep ? 'Added to your favourites' : 'Removed from your favourites');
+      } catch (error) {
+        toast.error(error.response?.data?.message || 'Your favourites could not be saved. Please try again.');
+        if (waiting.current === 1 && latest.current?._id === owner) { waiting.current = 0; await fetchProfile(); return; } // show what is really saved
+        waiting.current -= 1;
+        return;
+      }
+      waiting.current -= 1;
+    });
   };
 
   return (
@@ -187,6 +230,7 @@ export const AuthProvider = ({ children }) => {
       logout,
       register,
       updateProfile, 
+      keepDish,
       forgotPassword,
       resetPassword,
       refreshProfile: fetchProfile 

@@ -121,6 +121,9 @@ export const Sum = ({ label, value, strong }) => (
   <div className={`flex items-baseline justify-between gap-4 ${strong ? 'font-bold text-lg' : ''}`}><dt className={strong ? '' : 'text-soft'}>{label}</dt><dd className={`whitespace-nowrap ${strong ? 'text-xl' : 'font-semibold'}`}>{typeof value === 'number' ? money(value) : value}</dd></div>
 );
 
+/** In place of an amount that is being worked out. */
+export const Working = () => <span className="dx-skeleton inline-block align-middle w-20 h-5 !rounded-lg"><span className="sr-only">Working it out…</span></span>;
+
 export const Loading = ({ label, children }) => <div role="status" aria-label={label} className="space-y-4">{children || [0, 1, 2].map((i) => <div key={i} className="dx-skeleton h-[116px]" />)}<span className="sr-only">{label}…</span></div>;
 
 export const Empty = ({ icon: Icon, title, children, action }) => (

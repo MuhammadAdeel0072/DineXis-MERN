@@ -7,6 +7,7 @@ import { useAuth } from '../hooks/useAuth';
 import apiClient from '../services/apiClient';
 import { dayValue } from '../utils/dates';
 import { hour, money } from '../utils/money';
+import { savedPhone } from '../utils/phone';
 
 const PlanEditor = () => {
   const { user } = useAuth();
@@ -286,7 +287,7 @@ const PlanEditor = () => {
       const payload = {
         customerName: `${user.firstName} ${user.lastName}`,
         email: user.email,
-        phone: user.phone || user.phoneNumber,
+        phone: savedPhone(user) || undefined,
         address: user.address || user.addresses?.[0]?.street || user.addresses?.[0]?.address || '',
         duration: durationOptions.find(o => o.value === duration).label,
         mealsPerDay: selectedDays.length > 0 ? schedule[selectedDays[0]].items.reduce((acc, i) => acc + i.qty, 0) : 1,

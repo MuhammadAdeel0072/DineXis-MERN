@@ -46,10 +46,17 @@ export const startPrice = (product, deal) => {
   return { price: Math.round(priceWith(deal, Math.min(...sizes))), before: deal ? Math.min(...sizes) : null, from: new Set(sizes).size > 1 };
 };
 
+/** Minutes until a dish is ready, as the restaurant entered them; 0 when it has not. */
+export const readyIn = (product) => { const n = Math.round(Number(product?.preparationTime)); return n > 0 ? n : 0; };
+/** The same words everywhere: "15 min", or nothing. */
+export const readyText = (product) => (readyIn(product) ? `${readyIn(product)} min` : '');
+export const QUICK = 15;
+export const isQuick = (product) => readyIn(product) > 0 && readyIn(product) <= QUICK;
+
 /** "Spicy · 15 min" */
 export const dishMeta = (product) => [
   product.spicyLevel >= 2 ? 'Spicy' : product.spicyLevel === 1 ? 'Mild' : product.isVegetarian ? 'Vegetarian' : '',
-  product.preparationTime ? `${product.preparationTime} min` : '',
+  readyText(product),
 ].filter(Boolean).join(' · ');
 
 /** Puts one of a dish in the cart, or opens it when something has to be chosen. */
@@ -65,13 +72,11 @@ export const useAddDish = () => {
 
 /** The dishes this customer keeps. */
 export const useFavourites = () => {
-  const { user, isSignedIn, updateProfile } = useAuth();
-  const ids = (user?.favorites || []).map((entry) => entry?._id || entry);
-  const toggle = async (id) => {
+  const { user, isSignedIn, keepDish } = useAuth();
+  const ids = isSignedIn ? (user?.favorites || []).map((entry) => entry?._id || entry) : [];
+  const toggle = (id) => {
     if (!isSignedIn) { toast.error('Sign in to keep your favourites'); return; }
-    try {
-      await updateProfile({ favorites: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] }, ids.includes(id) ? 'Removed from your favourites' : 'Added to your favourites');
-    } catch { /* updateProfile says what went wrong */ }
+    keepDish(id, !ids.includes(id));
   };
   return { ids, toggle };
 };

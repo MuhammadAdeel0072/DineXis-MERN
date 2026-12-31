@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useSocket } from '../hooks/useSocket';
 import apiClient from '../services/apiClient';
+import Wallet from '../components/Wallet';
+import { useAuth } from '../hooks/useAuth';
 import { ActionBar, Empty, Loading, Notice, PageHead, Sheet } from '../components/ui';
 import { day, hour, money } from '../utils/money';
 
@@ -20,6 +22,7 @@ const SHORT = (days) => days.map((d) => d.slice(0, 3)).join(', ');
 
 const PlansPage = () => {
     const { socket } = useSocket();
+    const { user, refreshProfile } = useAuth();
     const [subscriptions, setSubscriptions] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
@@ -112,6 +115,7 @@ const PlansPage = () => {
     return (
         <div className="dx-narrow pb-8">
             <PageHead title="Meal plans" back />
+            <div className="mb-5"><Wallet balance={user?.walletBalance} onDone={refreshProfile} /></div>
             {loading ? <Loading label="Loading your meal plans" />
                 : loadError ? <Notice kind="error" title="Your meal plans could not be loaded" action={<button type="button" onClick={fetchSubscriptions} className="dx-btn-ghost dx-small">Try again</button>}>Check your connection.</Notice>
                     : subscriptions.length === 0 ? <Empty icon={Calendar} title="Decide your dinners once">Pick your dishes, days and times for one week up to two months. We bring them on time.</Empty>

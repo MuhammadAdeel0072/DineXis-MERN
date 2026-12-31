@@ -1,6 +1,7 @@
 // Booking a table: who gets which one, when it is free, and what happens next.
 const { test, describe, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
+const mongoose = require('mongoose');
 const { real, skipNote, as, open, ok, status, tally, person } = require('./helpers/restaurant');
 const { isOpenAt } = require('../services/reservationRules');
 
@@ -157,6 +158,31 @@ describe('Booking', { skip: real ? false : skipNote }, () => {
       assert.equal(advanceAmount, 750);
       assert.equal(await status(change(_id, { paymentStatus: 'Paid' }, place.chef)), 401);
       assert.equal((await ok(change(_id, { paymentStatus: 'Paid' }, cashier))).paymentStatus, 'Paid');
+    });
+
+    test('without an account for the advance, a table can still be booked, and the advance is paid there', async () => {
+      await ok(as(place.admin, 'PUT', '/api/settings', { reservationAdvance: 750 }));
+      const made = await ok(book('19:00', 2, { paymentMethod: 'EasyPaisa', paymentReference: 'INVENTED', advanceAmount: 0, paymentStatus: 'Paid' }));
+      assert.deepEqual([made.advanceAmount, made.paymentMethod, made.paymentReference, made.paymentStatus, made.status], [750, 'At restaurant', undefined, 'Pending', 'Pending']);
+      assert.equal((await ok(change(made._id, { paymentStatus: 'Paid' }, cashier))).paymentStatus, 'Paid');
+    });
+
+    test('with an account, the advance has to be sent to one that exists', async () => {
+      await mongoose.model('PaymentConfig').create({ easypaisaNumber: '03451234567' });
+      const said = async (fields) => { const { status: code, body } = await book('19:00', 2, fields); return [code, body.message]; };
+      assert.match(String(await said({})), /^400,Send the advance of Rs\. 1000 first/);
+      assert.match(String(await said({ paymentMethod: 'JazzCash', paymentReference: 'A-1' })), /^400,JazzCash is not available/);
+      assert.match(String(await said({ paymentMethod: 'At restaurant' })), /^400,Invalid payment method/);
+      assert.match(String(await said({ paymentMethod: 'EasyPaisa', paymentReference: ' ' })), /^400,Enter the transaction reference/);
+      const made = await ok(book('19:00', 2, { paymentMethod: 'EasyPaisa', paymentReference: 'ADV-1' }));
+      assert.deepEqual([made.advanceAmount, made.paymentMethod, made.paymentReference, made.paymentStatus], [1000, 'EasyPaisa', 'ADV-1', 'Pending']);
+    });
+
+    test('without an advance, nothing is asked', async () => {
+      await ok(as(place.admin, 'PUT', '/api/settings', { reservationAdvance: 0 }));
+      await mongoose.model('PaymentConfig').create({ easypaisaNumber: '03451234567' });
+      const made = await ok(book('19:00', 2));
+      assert.deepEqual([made.advanceAmount, made.paymentMethod], [0, undefined]);
     });
 
     test('bookings can be found by day, state and name', async () => {

@@ -9,6 +9,7 @@ import { ActionBar, Loading, PageHead, Sheet } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 import { useCart } from '../hooks/useCart';
 import { useNotices } from '../hooks/useNotices';
+import { PHONE_HELP, mobileNumber, savedPhone } from '../utils/phone';
 
 const LINKS = [
   ['Meal plans', '/plans', Calendar], ['Addresses', '/profile?tab=address', MapPin], ['Favourites', '/favourites', Heart], ['My bookings', '/reservation?tab=bookings', Armchair],
@@ -21,16 +22,18 @@ const MOVED = { orders: '/order-history', bookings: '/reservation?tab=bookings',
 const Details = ({ user, updateProfile, refreshProfile }) => {
   // What was typed; the profile, which loads in the background, fills the rest.
   const [typed, setTyped] = useState({});
-  const form = { firstName: user?.firstName || '', lastName: user?.lastName || '', phone: user?.phone || user?.phoneNumber || '', ...typed };
+  const form = { firstName: user?.firstName || '', lastName: user?.lastName || '', phone: savedPhone(user), ...typed };
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const save = async (event) => {
     event.preventDefault();
     if (busy) return;
     if (!form.firstName.trim()) { setError('Enter your first name.'); return; }
+    const phone = mobileNumber(form.phone);
+    if (form.phone.trim() && !phone) { setError(PHONE_HELP); return; }
     setBusy('details'); setError('');
     try {
-      await updateProfile({ firstName: form.firstName.trim(), lastName: form.lastName.trim(), phone: form.phone.trim() }, 'Your details are saved');
+      await updateProfile({ firstName: form.firstName.trim(), lastName: form.lastName.trim(), phone }, 'Your details are saved');
       await refreshProfile();
       setTyped({});
     } catch (err) { setError(err.response?.data?.message || 'Your details could not be saved. Please try again.'); } finally { setBusy(''); }
@@ -51,7 +54,7 @@ const Details = ({ user, updateProfile, refreshProfile }) => {
         <div><label htmlFor="first-name" className="dx-label">First name</label><input id="first-name" autoComplete="given-name" aria-invalid={Boolean(error) && !form.firstName.trim()} value={form.firstName} onChange={(e) => setTyped({ ...typed, firstName: e.target.value })} className="dx-input" /></div>
         <div><label htmlFor="last-name" className="dx-label">Last name</label><input id="last-name" autoComplete="family-name" value={form.lastName} onChange={(e) => setTyped({ ...typed, lastName: e.target.value })} className="dx-input" /></div>
       </div>
-      <div><label htmlFor="phone" className="dx-label">Phone number</label><input id="phone" type="tel" autoComplete="tel" placeholder="03001234567" value={form.phone} onChange={(e) => setTyped({ ...typed, phone: e.target.value })} className="dx-input" /></div>
+      <div><label htmlFor="phone" className="dx-label">Phone number</label><input id="phone" type="tel" autoComplete="tel" placeholder="0300 1234567" aria-invalid={error === PHONE_HELP} value={form.phone} onChange={(e) => setTyped({ ...typed, phone: e.target.value })} className="dx-input" /></div>
       <div><p className="dx-label">Email</p><p className="dx-break">{user?.email}</p><p className="dx-hint !mt-0.5">You sign in with this address. It cannot be changed here.</p></div>
       {error && <p role="alert" className="dx-field-error">{error}</p>}
       <ActionBar><button type="submit" disabled={Boolean(busy)} className="dx-btn-primary w-full">{busy === 'details' ? 'Saving…' : 'Save changes'}</button></ActionBar>
