@@ -199,7 +199,7 @@ test.describe('Kitchen', () => {
     await chef.getByRole('link', { name: /^Alerts, \d unread/ }).first().click();
     const alert = chef.getByRole('listitem').filter({ hasText: 'is late' });
     await alert.getByRole('link', { name: /^Open/ }).click();
-    await expect(chef.getByRole('heading', { name: order.orderNumber })).toBeVisible();
+    await expect(chef.getByRole('heading', { level: 1, name: order.orderNumber })).toBeVisible();
     await chef.goto('/chef/settings');
     for (const label of ['Sound for new orders', 'Dark theme']) await chef.locator('label', { hasText: label }).click();
     await chef.reload();
