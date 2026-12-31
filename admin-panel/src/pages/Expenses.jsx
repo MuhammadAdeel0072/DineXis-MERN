@@ -10,6 +10,7 @@ import { LoadError, Notice, Rows } from '../components/ui';
 import Pager from '../components/Pager';
 import { errorText } from '../utils/orderText';
 import { accountName, CATEGORIES, dayName, money, personName } from '../utils/moneyText';
+import { useNewest } from '../hooks/useNewest';
 
 const EMPTY = { title: '', amount: '', category: '', paidFrom: '', day: '', supplier: '', reference: '' };
 
@@ -30,15 +31,18 @@ const Expenses = () => {
   const [why, setWhy] = useState({ reason: '', cashReturned: '' });
   const [busy, setBusy] = useState(false);
 
+  const newest = useNewest();
   const load = useCallback(() => {
+    const isNewest = newest();
     const params = Object.fromEntries(Object.entries({ page, limit: 20, ...filter }).filter(([, value]) => value));
     return Promise.all([api.get('/expenses', { params }), api.get('/shifts/current'), api.get('/settings')]).then(([list, shift, settings]) => {
+      if (!isNewest()) return;
       setData(list.data);
       setHasShift(Boolean(shift.data.shift));
       setToday(settings.data.businessDate);
       setError('');
-    }).catch((err) => setError(errorText(err, 'Expenses could not be loaded.')));
-  }, [page, filter]);
+    }).catch((err) => { if (isNewest()) setError(errorText(err, 'Expenses could not be loaded.')); });
+  }, [page, filter, newest]);
   useEffect(() => { load(); }, [load]);
 
   const narrow = (change) => { setFilter({ ...filter, ...change }); setPage(1); };

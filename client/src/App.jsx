@@ -1,30 +1,33 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
 import { CartProvider } from './context/CartContext';
 import { AuthProvider } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
 import { NoticeProvider } from './context/NoticeContext';
-import Notifications from './pages/Notifications';
 import { Toaster } from 'react-hot-toast';
+import { Loading } from './components/ui';
 import Navbar, { Footer, TabBar } from './components/Navbar';
-import Favourites from './pages/Favourites';
 import Home from './pages/Home';
 import Menu from './pages/Menu';
 import Cart from './pages/Cart';
-import Checkout from './pages/Checkout';
-import OrderSuccess from './pages/OrderSuccess';
-import AdminDashboard from './pages/AdminDashboard';
 import AuthGuard from './components/AuthGuard';
-import Orders from './pages/Orders';
-import OrderHistory from './pages/OrderHistory';
 import SignIn from './pages/SignIn';
-import TrackOrderPage from './pages/TrackOrderPage';
-import Help from './pages/Help';
-import Reservations from './pages/Reservations';
-import Profile from './pages/Profile';
-import PlansPage from './pages/PlansPage';
-import PlanEditor from './pages/PlanEditor';
 import ProductDetail from './pages/ProductDetail';
-import Settings from './pages/Settings';
+
+// The first visit loads only what everybody sees; these come when they are opened.
+const Notifications = lazy(() => import('./pages/Notifications'));
+const Favourites = lazy(() => import('./pages/Favourites'));
+const Checkout = lazy(() => import('./pages/Checkout'));
+const OrderSuccess = lazy(() => import('./pages/OrderSuccess'));
+const Orders = lazy(() => import('./pages/Orders'));
+const OrderHistory = lazy(() => import('./pages/OrderHistory'));
+const TrackOrderPage = lazy(() => import('./pages/TrackOrderPage'));
+const Help = lazy(() => import('./pages/Help'));
+const Reservations = lazy(() => import('./pages/Reservations'));
+const Profile = lazy(() => import('./pages/Profile'));
+const PlansPage = lazy(() => import('./pages/PlansPage'));
+const PlanEditor = lazy(() => import('./pages/PlanEditor'));
+const Settings = lazy(() => import('./pages/Settings'));
 
 function App() {
   return (
@@ -37,6 +40,7 @@ function App() {
               <Navbar />
               <Toaster position="top-center" toastOptions={{ style: { background: 'var(--color-ink)', color: 'var(--color-page)', borderRadius: '18px', fontWeight: 500, maxWidth: 'calc(100vw - 2rem)' } }} />
               <main id="main" tabIndex={-1} className="flex-1">
+              <Suspense fallback={<div className="dx-narrow py-10"><Loading label="Loading the page" /></div>}>
               <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/signin" element={<SignIn />} />
@@ -118,7 +122,6 @@ function App() {
                     <Favourites />
                   </AuthGuard>
                 } />
-                <Route path="/admin" element={<div className="dx-old"><AdminDashboard /></div>} />
                 <Route path="*" element={
                   <div className="dx-narrow py-10">
                     <div className="dx-empty">
@@ -129,6 +132,7 @@ function App() {
                   </div>
                 } />
               </Routes>
+              </Suspense>
               </main>
               <Footer />
               <TabBar />

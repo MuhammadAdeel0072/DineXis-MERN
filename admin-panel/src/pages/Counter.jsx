@@ -16,6 +16,7 @@ import { newId, toItems, addLine, changeLine } from '../utils/cartLines';
 import { differs } from '../utils/billMath';
 import { accountName } from '../utils/moneyText';
 import { errorText, orderName, orderType, customerName, dueOf, rupees, statusLabel, statusBadge, timeText } from '../utils/orderText';
+import { useNewest } from '../hooks/useNewest';
 
 const EMPTY = { orderType: 'pickup', tableLabel: '', customerName: '', phone: '', specialInstructions: '' };
 
@@ -33,20 +34,23 @@ const Counter = () => {
   const requestId = useRef(newId()); // one per sale, so a retry cannot sell twice
   const { quote, quoteError } = useQuote(cart); // the server works out every price
 
+  const newest = useNewest();
   const load = useCallback(async () => {
+    const isNewest = newest();
     try {
       const [menu, orders, drawer, seating] = await Promise.all([
         api.get('/products'), api.get('/orders', { params: { type: 'collect', status: 'new,kitchen,ready', limit: 50 } }), api.get('/shifts/current'), api.get('/tables'),
       ]);
+      if (!isNewest()) return;
       setProducts(Array.isArray(menu.data) ? menu.data : menu.data.products || []);
       setWaiting(orders.data.orders);
       setTables(seating.data.tables.filter((t) => t.inUse));
       setShift(drawer.data.shift);
       setError('');
     } catch (err) {
-      setError(errorText(err, 'The counter could not be loaded. Check your connection.'));
+      if (isNewest()) setError(errorText(err, 'The counter could not be loaded. Check your connection.'));
     }
-  }, []);
+  }, [newest]);
   useEffect(() => {
     load();
     const timer = setInterval(load, 30000);

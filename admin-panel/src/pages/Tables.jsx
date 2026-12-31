@@ -15,6 +15,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useQuote } from '../hooks/useQuote';
 import { newId, toItems, addLine, changeLine } from '../utils/cartLines';
 import { errorText, isLate, orderName, rupees, waitOf } from '../utils/orderText';
+import { useNewest } from '../hooks/useNewest';
 
 // Said in words as well as in colour.
 const LOOKS = {
@@ -136,9 +137,13 @@ const Tables = () => {
   const [done, setDone] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(() => Promise.all([api.get('/tables'), api.get('/products')])
-    .then(([list, menu]) => { setTables(list.data.tables); setProducts(menu.data); setError(''); })
-    .catch((err) => setError(errorText(err, 'The tables could not be loaded. Check your connection.'))), []);
+  const newest = useNewest();
+  const load = useCallback(() => {
+    const isNewest = newest();
+    return Promise.all([api.get('/tables'), api.get('/products')])
+      .then(([list, menu]) => { if (!isNewest()) return; setTables(list.data.tables); setProducts(menu.data); setError(''); })
+      .catch((err) => { if (isNewest()) setError(errorText(err, 'The tables could not be loaded. Check your connection.')); });
+  }, [newest]);
   useEffect(() => {
     load();
     const onAction = ({ type } = {}) => { if (['tablesUpdate', 'reservationUpdate', 'menuUpdate'].includes(type)) load(); };

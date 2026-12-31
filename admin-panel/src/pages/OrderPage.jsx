@@ -10,6 +10,7 @@ import { actionLabel, stepsOf, useOrderActions } from '../hooks/useOrderActions'
 import { mayOpen } from '../utils/pageAccess';
 import { spaced } from '../utils/spaced';
 import { customerName, dueOf, errorText, FAILURE_REASONS, orderName, orderType, rupees, statusLabel, timeText } from '../utils/orderText';
+import { useNewest } from '../hooks/useNewest';
 
 const STAGES = [['New', ['PENDING', 'RECEIVED']], ['Cooking', ['PREPARING', 'COOKED', 'PACKED']], ['Ready', ['READY_FOR_DELIVERY', 'DISPATCHED']], ['On the way', ['ASSIGNED', 'ACCEPTED', 'PICKED_UP', 'ARRIVED', 'OUT_FOR_DELIVERY', 'DELIVERY_FAILED']], ['Delivered', ['DELIVERED']]];
 
@@ -44,11 +45,16 @@ const OrderPage = () => {
   const [order, setOrder] = useState(state?.order || null);
   const [error, setError] = useState('');
 
-  const load = useCallback(() => api.get('/orders', { params: { search: number, limit: 50 } })
-    .then(({ data }) => {
-      const fresh = data.orders.find((o) => o.orderNumber === number || o._id === number);
-      if (fresh) { setOrder(fresh); setError(''); } else setError('This order was not found. It may belong to another branch.');
-    }).catch((err) => setError(errorText(err, 'The order could not be loaded. Check your connection.'))), [number]);
+  const newest = useNewest();
+  const load = useCallback(() => {
+    const isNewest = newest();
+    return api.get('/orders', { params: { search: number, limit: 50 } })
+      .then(({ data }) => {
+        if (!isNewest()) return;
+        const fresh = data.orders.find((o) => o.orderNumber === number || o._id === number);
+        if (fresh) { setOrder(fresh); setError(''); } else setError('This order was not found. It may belong to another branch.');
+      }).catch((err) => { if (isNewest()) setError(errorText(err, 'The order could not be loaded. Check your connection.')); });
+  }, [number, newest]);
   useEffect(() => {
     load();
     const live = spaced(load);

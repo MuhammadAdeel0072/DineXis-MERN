@@ -69,11 +69,9 @@
   --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.3);
   --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
-/* The old office page writes "white" and "black" for text and shades. */
 /* As in the design file: no herbs around the dish in the dark theme. */
 [data-theme="dark"] .dx-herb { display: none; }
 
-.dx-old { --color-white: var(--color-ink); --color-black: var(--color-tint); }
 
 @layer base {
   html { overflow-x: clip; }
@@ -161,19 +159,13 @@
   .dx-check { @apply appearance-none m-0 w-6 h-6 shrink-0 rounded-lg border border-edge bg-card bg-center bg-no-repeat; background-size: 16px; }
   .dx-check:checked { background-color: #1f7a4d; border-color: #1f7a4d; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }
 
-  .dx-notice, .dx-alert-error, .dx-alert-success { @apply flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 rounded-[20px] text-[15px] text-ink; }
-  .dx-alert-error { @apply bg-danger-bg text-danger; }
-  .dx-alert-success { @apply bg-ok-bg text-ok; }
+  .dx-notice { @apply flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 rounded-[20px] text-[15px] text-ink; }
   .dx-empty { @apply bg-card border border-line rounded-[28px] text-center px-6 py-14 text-soft; }
   .dx-skeleton { @apply bg-sand/60 rounded-[20px] animate-pulse; }
 
   .dx-break { overflow-wrap: anywhere; min-width: 0; }
   .dx-touch { min-width: 44px; min-height: 44px; }
   .dx-safe-bottom { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
-  .dx-modal-backdrop { @apply fixed inset-0 flex items-center justify-center p-4 bg-black/45; }
-  .dx-modal-panel { max-width: calc(100vw - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; }
-  .dx-table-wrap { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
-  .card-premium { @apply bg-card border border-line rounded-[28px]; }
 }
 
 .no-scrollbar { scrollbar-width: none; }

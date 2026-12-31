@@ -10,6 +10,7 @@ import { spaced } from '../utils/spaced';
 import { amountText } from '../utils/stockText';
 import { differenceText } from '../utils/moneyText';
 import { errorText, isLate, orderName, rupees, waitOf } from '../utils/orderText';
+import { useNewest } from '../hooks/useNewest';
 
 const PERIODS = [['today', 'Today'], ['7d', 'Week'], ['28d', 'Month']];
 const WORDS = { today: ['Sales today', 'last'], '7d': ['Sales in 7 days', 'the 7 days before'], '28d': ['Sales in 28 days', 'the 28 days before'] };
@@ -66,7 +67,9 @@ const Dashboard = () => {
   const { branches, chosen } = useBranches();
   const place = branches.find((b) => b._id === chosen)?.name || (branches.length > 1 ? 'All branches' : branches[0]?.name);
 
+  const newest = useNewest();
   const load = useCallback(() => {
+    const isNewest = newest();
     const get = (path, params) => api.get(path, { params }).then((res) => res.data);
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const since = today.toISOString();
@@ -78,10 +81,11 @@ const Dashboard = () => {
       maybe(get('/orders', { status: 'DELIVERED', from: since, limit: 1 })), maybe(get('/orders', { status: 'CANCELLED', from: since, limit: 1 })),
       maybe(get('/payments', { status: 'pending', limit: 100 })), maybe(get('/stock/ingredients')), maybe(get('/shifts', { status: 'review', limit: 3 })), maybe(get('/products')),
     ]).then(([sales, stats, open, failed, delivered, cancelled, payments, stock, shifts, products]) => {
+      if (!isNewest()) return;
       setData({ period, sales, stats, open, failed, delivered, cancelled, payments, stock, shifts, products });
       setError('');
-    }).catch((err) => setError(errorText(err, 'The dashboard could not be loaded. Check your connection.')));
-  }, [period]);
+    }).catch((err) => { if (isNewest()) setError(errorText(err, 'The dashboard could not be loaded. Check your connection.')); });
+  }, [period, newest]);
 
   useEffect(() => {
     load();

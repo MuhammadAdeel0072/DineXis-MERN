@@ -65,7 +65,7 @@ export const TabBar = () => {
   const { pathname, search } = useLocation();
   // Pages with a button of their own at the bottom keep that place on phones.
   const main = ['/', '/menu', '/orders', '/order-history', '/reservation'].includes(pathname) || (pathname === '/profile' && !search.includes('tab='));
-  if (pathname.startsWith('/admin') || pathname === '/signin') return null;
+  if (pathname === '/signin') return null;
   return (
     <>
       <div aria-hidden="true" className={`${main ? 'h-[84px]' : 'hidden md:block h-[84px]'} lg:hidden shrink-0`} />

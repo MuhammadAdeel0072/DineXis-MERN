@@ -24,11 +24,9 @@ const socket = SOCKET_URL ? io(SOCKET_URL, {
 export const joinKitchen = () => {
   if (socket.connected) {
     socket.emit('joinKitchen');
-    console.log('Kitchen Sync: JOIN signal emitted');
   } else {
     socket.once('connect', () => {
       socket.emit('joinKitchen');
-      console.log('Kitchen Sync: JOIN signal emitted after connect');
     });
   }
 };

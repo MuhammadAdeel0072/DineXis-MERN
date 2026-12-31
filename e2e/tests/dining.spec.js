@@ -9,6 +9,30 @@ const TOPPINGS = [
 const inDays = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 
 test.describe('Dine-in', () => {
+  test('a slow old answer does not hide a table that was just added', async ({ place }) => {
+    const manager = await place.signIn('manager');
+    let first = true; let release; const held = new Promise((resolve) => { release = resolve; });
+    await manager.route('**/api/tables', async (route) => {
+      if (route.request().method() !== 'GET' || !first) return route.continue();
+      first = false;
+      const response = await route.fetch(); // "no tables yet"
+      await held;
+      return route.fulfill({ response });
+    });
+    await manager.goto('/admin/tables');
+    await manager.getByRole('button', { name: 'Add table' }).click();
+    const form = manager.getByRole('dialog');
+    await form.getByLabel('Table number or name').fill('T1');
+    await form.getByRole('button', { name: 'Add table' }).click();
+    const table = manager.getByRole('button', { name: /^T1/ });
+    await expect(table).toBeVisible();
+    const late = manager.waitForResponse((res) => res.url().endsWith('/api/tables') && res.request().method() === 'GET');
+    release();
+    await late;
+    await manager.waitForTimeout(500);
+    await expect(table).toBeVisible();
+  });
+
   test('a table from two rounds of dishes to an empty table', async ({ place }) => {
     const pizza = await place.dish({ name: 'Pizza', price: 900, code: 'P1', variationGroups: TOPPINGS });
     const manager = await place.signIn('manager');

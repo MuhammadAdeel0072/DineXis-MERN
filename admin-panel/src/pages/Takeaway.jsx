@@ -11,6 +11,7 @@ import PaymentForm from '../components/PaymentForm';
 import ReceiptButtons from '../components/ReceiptButtons';
 import SaleDone from '../components/SaleDone';
 import { errorText, orderName, timeText } from '../utils/orderText';
+import { useNewest } from '../hooks/useNewest';
 
 const COLUMNS = [
   ['New', ['PENDING', 'RECEIVED'], 'var(--color-info)'],
@@ -28,14 +29,16 @@ const Takeaway = () => {
   const [done, setDone] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  const newest = useNewest();
   const load = useCallback(() => {
+    const isNewest = newest();
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const list = (params) => api.get('/orders', { params: { type: 'pickup', search: search.trim() || undefined, ...params } });
     return Promise.all([list({ status: 'new,kitchen,ready', limit: 100 }), list({ status: 'DELIVERED', from: today.toISOString(), limit: 20 })])
-      .then(([open, past]) => { setOrders(open.data.orders); setCollected(past.data); setError(''); })
-      .catch((err) => setError(errorText(err, 'Takeaway orders could not be loaded. Check your connection.')));
-  }, [search]);
+      .then(([open, past]) => { if (!isNewest()) return; setOrders(open.data.orders); setCollected(past.data); setError(''); })
+      .catch((err) => { if (isNewest()) setError(errorText(err, 'Takeaway orders could not be loaded. Check your connection.')); });
+  }, [search, newest]);
   useEffect(() => {
     const first = setTimeout(load, search ? 250 : 0);
     const timer = setInterval(load, 30000);
