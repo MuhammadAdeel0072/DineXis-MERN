@@ -97,6 +97,20 @@ test('the sun and moon button changes the theme before and after signing in, and
   }
 });
 
+test('the top of the kitchen screen fits every phone, also with wide letters', async ({ place }) => {
+  // Letters are wider on some phones, and until the restaurant's own have loaded.
+  const page = await place.signIn('chef', { viewport: { width: 360, height: 740 } });
+  for (const path of ['', 'availability', 'my-work', 'settings']) {
+    await page.goto(`/chef/${path}`);
+    await expect(page.getByRole('button', { name: 'Dark theme' })).toBeVisible();
+    await page.addStyleTag({ content: 'header, header * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+    for (const width of [320, 340, 360, 379, 380, 412]) {
+      await page.setViewportSize({ width, height: 740 });
+      expect(await page.evaluate(() => { const row = document.querySelector('header.lg\\:hidden'); return row.scrollWidth - row.clientWidth; }), `${path} fits ${width}`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
 test('every kitchen page fits a small phone and a wall screen', async ({ place }) => {
   await place.buy(await place.customer());
   const page = await place.signIn('chef', { viewport: { width: 360, height: 740 } });

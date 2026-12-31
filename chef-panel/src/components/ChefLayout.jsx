@@ -66,8 +66,8 @@ const ChefLayout = () => {
             <time className="dx-name">{shortClock(now)}</time>
           </header>
           <header className="lg:hidden flex items-center justify-between gap-2 md:gap-4 px-4 md:px-5 pt-[max(1rem,env(safe-area-inset-top))]">
-            <p className="dx-title">{phoneTitle}</p>
-            <span className="flex items-center gap-2 md:gap-3 max-md:[&>.dx-round]:w-12 max-md:[&>.dx-round]:h-12"><time className="dx-name">{shortClock(now)}</time><ThemeButton /><BellLink /></span>
+            <p className="dx-title min-w-0 max-md:text-[clamp(1.375rem,6.6vw,2rem)]">{phoneTitle}</p>
+            <span className="flex shrink-0 items-center gap-2 md:gap-3 max-md:[&>.dx-round]:w-12 max-md:[&>.dx-round]:h-12"><time className="dx-name max-[379px]:hidden">{shortClock(now)}</time><ThemeButton /><BellLink /></span>
           </header>
         </>
       )}
