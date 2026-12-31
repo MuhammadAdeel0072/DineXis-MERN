@@ -9,6 +9,7 @@ import PageTitle from '../components/PageTitle';
 import { Card, Chips, Item, LoadError, Notice, Pairs, Rows } from '../components/ui';
 import Pager from '../components/Pager';
 import { errorText, orderName, rupees } from '../utils/orderText';
+import { useNewest } from '../hooks/useNewest';
 
 const STATUS = { open: ['Open', 'dx-badge-info'], review: ['To approve', 'dx-badge-warning'], closed: ['Closed', 'dx-badge-success'] };
 const TOTALS = [['cashSales', 'Cash sales'], ['settlements', 'From riders'], ['paidIn', 'Cash added'], ['paidOut', 'Cash taken out'], ['cashRefunds', 'Cash refunds']];
@@ -65,14 +66,19 @@ const CashShifts = () => {
   const [form, setForm] = useState({});
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(() => Promise.all([
-    api.get('/shifts/current'), api.get('/shifts', { params: { page, limit: 20, ...(status && { status }) } }), isManager ? api.get('/shifts', { params: { status: 'review', limit: 20 } }) : null,
-  ]).then(([current, all, review]) => {
-    setMine(current.data);
-    setList(all.data);
-    setToApprove(review?.data.shifts || null);
-    setError('');
-  }).catch((err) => setError(errorText(err, 'Cash shifts could not be loaded.'))), [page, status, isManager]);
+  const newest = useNewest();
+  const load = useCallback(() => {
+    const isNewest = newest();
+    return Promise.all([
+      api.get('/shifts/current'), api.get('/shifts', { params: { page, limit: 20, ...(status && { status }) } }), isManager ? api.get('/shifts', { params: { status: 'review', limit: 20 } }) : null,
+    ]).then(([current, all, review]) => {
+      if (!isNewest()) return;
+      setMine(current.data);
+      setList(all.data);
+      setToApprove(review?.data.shifts || null);
+      setError('');
+    }).catch((err) => { if (isNewest()) setError(errorText(err, 'Cash shifts could not be loaded.')); });
+  }, [page, status, isManager, newest]);
   useEffect(() => { load(); }, [load]);
 
   const start = (kind, shift) => { setForm({ amount: '', reason: '' }); setOpen({ kind, shift }); };

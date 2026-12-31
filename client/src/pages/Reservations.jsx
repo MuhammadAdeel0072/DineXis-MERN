@@ -9,9 +9,12 @@ import { cancelReservation, createReservation, getAvailability, getMyReservation
 import { useBranches, useBusinessSettings } from '../services/settingsService';
 import { dayValue } from '../utils/dates';
 import { hour, money } from '../utils/money';
+import { useNewest } from '../hooks/useNewest';
+import { useAuth } from '../hooks/useAuth';
+import { PHONE_HELP, mobileNumber, savedPhone } from '../utils/phone';
 
 const USUAL_TIMES = ['12:00', '13:00', '14:00', '18:00', '19:00', '20:00', '21:00', '22:00'];
-const NEW_BOOKING = { date: '', time: '19:00', numberOfPeople: '2', occasion: '', specialRequests: '', phone: '', paymentMethod: '' };
+const NEW_BOOKING = { date: '', time: '19:00', numberOfPeople: '2', occasion: '', specialRequests: '', paymentMethod: '' };
 const STATUS = { Pending: ['Waiting for confirmation', 'warning'], Confirmed: ['Confirmed', 'success'], Seated: ['You are at the table', 'success'], Completed: ['Completed', 'info'], Cancelled: ['Cancelled', 'error'], 'No-show': ['Missed', 'error'] };
 const dayOf = (date) => new Date(date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 const guestsOf = (n) => `${n} ${Number(n) === 1 ? 'guest' : 'guests'}`;
@@ -26,34 +29,42 @@ const Reservations = () => {
     const setActiveTab = (tab) => { setParams(tab === 'bookings' ? { tab } : {}, { replace: true }); window.scrollTo(0, 0); };
     const [bookingStep, setBookingStep] = useState(1);
     const [isBooking, setIsBooking] = useState(false);
-    const [phoneError, setPhoneError] = useState('');
+    const { user } = useAuth();
+    const [phoneLeft, setPhoneLeft] = useState(false);
     const [paymentConfig, setPaymentConfig] = useState(null);
+    const [configFailed, setConfigFailed] = useState(false);
     const [paymentRef, setPaymentRef] = useState('');
     const [requested, setRequested] = useState(false);
     const [asking, setAsking] = useState(null); // the booking to cancel
     const [moreGuests, setMoreGuests] = useState(false);
     const [checked, setChecked] = useState(null); // the server's answer for one day, time and number of guests
     const [cancelling, setCancelling] = useState(null);
-    const { settings } = useBusinessSettings();
+    const { settings, failed: settingsFailed, reload: reloadSettings } = useBusinessSettings();
     const advance = settings?.reservationAdvance; // undefined until it is known
 
     const [formData, setFormData] = useState(NEW_BOOKING);
 
+    const newest = useNewest();
     const fetchReservations = useCallback(async () => {
+        const isNewest = newest();
         try {
-            setReservations(await getMyReservations());
+            const mine = await getMyReservations();
+            if (!isNewest()) return;
+            setReservations(mine);
             setFailed(false);
         } catch {
-            setFailed(true);
+            if (isNewest()) setFailed(true);
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [newest]);
+    const loadConfig = useCallback(() => getPaymentConfig().then((config) => { setPaymentConfig(config); setConfigFailed(false); })
+        .catch((error) => { console.error('Payment accounts could not be loaded', error); setConfigFailed(true); }), []);
     useEffect(() => {
         const timer = setTimeout(fetchReservations, 0);
-        getPaymentConfig().then(setPaymentConfig).catch((error) => console.error('Payment accounts could not be loaded', error));
+        loadConfig();
         return () => clearTimeout(timer);
-    }, [siteUpdate, fetchReservations]);
+    }, [siteUpdate, fetchReservations, loadConfig]);
 
     const branches = useBranches();
     const [branchId, setBranchId] = useState('');
@@ -89,24 +100,6 @@ const Reservations = () => {
         }
     };
 
-    const handlePhoneChange = (e) => {
-        let val = e.target.value.replace(/\D/g, ''); // Remove non-digits
-        if (val.length > 11) val = val.slice(0, 11); // Limit to 11 digits
-        
-        let formatted = val;
-        if (val.length > 4) {
-            formatted = val.slice(0, 4) + '-' + val.slice(4);
-        }
-        
-        setFormData({ ...formData, phone: formatted });
-        
-        if (formatted && !/^03\d{2}-\d{7}$/.test(formatted)) {
-            setPhoneError('Write the number as 03xx-xxxxxxx.');
-        } else {
-            setPhoneError('');
-        }
-    };
-
     // Only accounts the restaurant has entered can receive the advance.
     const methods = [
         { id: 'EasyPaisa', account: paymentConfig?.easypaisaNumber, app: 'EasyPaisa app' },
@@ -114,7 +107,14 @@ const Reservations = () => {
         { id: 'Bank Transfer', label: 'Bank transfer', account: paymentConfig?.bankAccount, name: [paymentConfig?.bankName, paymentConfig?.accountTitle].filter(Boolean).join(', '), app: 'bank app' },
     ].filter((m) => m.account);
     const method = methods.find((m) => m.id === formData.paymentMethod) || methods[0];
-    const ready = formData.phone && !phoneError && advance !== undefined && (advance === 0 || (method && paymentRef.trim()));
+    // With no account to send it to, the advance is paid at the restaurant. The server decides the same way.
+    const known = advance !== undefined && (advance === 0 || paymentConfig !== null);
+    const payThere = known && advance > 0 && methods.length === 0;
+    const sendNow = known && advance > 0 && methods.length > 0;
+    const phone = formData.phone ?? savedPhone(user);
+    const phoneError = phoneLeft && !mobileNumber(phone) ? PHONE_HELP : '';
+    const ready = mobileNumber(phone) && known && (!sendNow || paymentRef.trim());
+    const cannotLoad = !known && (settingsFailed || (advance !== 0 && configFailed));
 
     const handleBooking = async (e) => {
         e.preventDefault();
@@ -124,12 +124,13 @@ const Reservations = () => {
         try {
             await createReservation({
                 ...formData,
+                phone: mobileNumber(phone),
                 branchId: branchId || undefined,
                 reservationDate: formData.date,
                 reservationTime: formData.time,
                 numberOfGuests: formData.numberOfPeople,
-                paymentMethod: advance ? method?.id : undefined,
-                paymentReference: advance ? paymentRef.trim() : undefined
+                paymentMethod: sendNow ? method.id : undefined,
+                paymentReference: sendNow ? paymentRef.trim() : undefined
             });
             setRequested(true);
             setActiveTab('bookings');
@@ -140,6 +141,7 @@ const Reservations = () => {
             fetchReservations();
         } catch (error) {
             toast.error(error.response?.data?.message || 'Your table could not be booked. Please try again.');
+            loadConfig(); // the accounts may have changed since the page was opened
         } finally {
             setIsBooking(false);
         }
@@ -180,7 +182,7 @@ const Reservations = () => {
                                                 <p className="dx-help mt-1.5 dx-break">{hour(res.reservationTime)} · {guestsOf(res.numberOfGuests)}{res.occasion && ` · ${res.occasion}`}{res.tableNumber && <> · <span>Table {res.tableNumber}</span></>}</p>
                                                 <div className="flex flex-wrap gap-2 mt-3">
                                                     <span className={`dx-badge dx-badge-${kind}`}>{text}</span>
-                                                    {res.advanceAmount > 0 && res.status !== 'Cancelled' && <span className={`dx-badge dx-badge-${res.paymentStatus === 'Paid' ? 'success' : 'warning'}`}>{res.paymentStatus === 'Paid' ? 'Advance received' : 'Advance being checked'}</span>}
+                                                    {res.advanceAmount > 0 && res.status !== 'Cancelled' && <span className={`dx-badge dx-badge-${res.paymentStatus === 'Paid' ? 'success' : 'warning'}`}>{res.paymentStatus === 'Paid' ? 'Advance received' : res.paymentMethod === 'At restaurant' ? `Advance of ${money(res.advanceAmount)}: pay at the restaurant` : 'Advance being checked'}</span>}
                                                 </div>
                                                 {res.status === 'Cancelled' && res.cancelReason && <p className="text-sm text-soft mt-2 dx-break">Reason: {res.cancelReason}</p>}
                                                 {canCancel(res) && <button type="button" disabled={cancelling === res._id} onClick={() => setAsking(res)} className="dx-btn-danger dx-small mt-3.5">Cancel booking</button>}
@@ -207,6 +209,10 @@ const Reservations = () => {
                 {bookingStep === 1 ? (
                     <div className="space-y-6">
                         <p className="dx-help">Choose when you come and how many you are. We keep a table for you.</p>
+                        {cannotLoad ? <Notice kind="error" title="Booking could not be prepared" action={<button type="button" onClick={() => { reloadSettings(); loadConfig(); }} className="dx-btn-ghost dx-small">Try again</button>}>Check your connection.</Notice>
+                            : sendNow ? <Notice kind="info" title={`Advance of ${money(advance)}`}>You pay it on the next step. It comes off your bill.</Notice>
+                                : payThere ? <Notice kind="info" title={`Advance of ${money(advance)}, paid at the restaurant`}>You pay nothing now. It comes off your bill.</Notice>
+                                    : known && <Notice kind="info" title="No advance">You pay nothing to book.</Notice>}
                         {branches.length > 0 && (
                             <div>
                                 <label htmlFor="booking-branch" className="dx-label">Branch</label>
@@ -233,22 +239,21 @@ const Reservations = () => {
                         </div>
                         <div><label htmlFor="booking-occasion" className="dx-label">Occasion (optional)</label><input id="booking-occasion" maxLength={100} placeholder="e.g. Birthday" value={formData.occasion} onChange={setField('occasion')} className="dx-input" /></div>
                         <div><label htmlFor="booking-request" className="dx-label">Anything we should know? (optional)</label><input id="booking-request" maxLength={500} placeholder="e.g. a high chair" value={formData.specialRequests} onChange={setField('specialRequests')} className="dx-input" /></div>
-                        {advance > 0 && <Notice kind="info" title={`Advance of ${money(advance)}`}>You pay it on the next step. It comes off your bill.</Notice>}
-                        <button type="button" disabled={!answer?.available} onClick={() => goTo(2)} className="dx-btn-primary w-full">Continue</button>
+                        <button type="button" disabled={!answer?.available || !known} onClick={() => goTo(2)} className="dx-btn-primary w-full">Continue</button>
                     </div>
                 ) : (
                     <div className="dx-rise space-y-6">
-                        <Bars label="Booking progress" now={1} steps={['Table', advance ? 'Phone and advance' : 'Phone']} />
+                        <Bars label="Booking progress" now={1} steps={['Table', sendNow ? 'Phone and advance' : 'Phone']} />
                         <div className="bg-peach rounded-3xl p-5"><p className="font-bold text-lg">{date && dayOf(date)}</p><p className="text-soft">{hour(time)} · {guestsOf(numberOfPeople)}{formData.occasion && ` · ${formData.occasion}`}</p></div>
                         <div>
                             <label htmlFor="booking-phone" className="dx-label">Phone number</label>
-                            <input id="booking-phone" type="tel" autoComplete="tel" placeholder="03xx-xxxxxxx" value={formData.phone} onChange={handlePhoneChange} aria-invalid={Boolean(phoneError)} aria-describedby="booking-phone-hint" className="dx-input" />
+                            <input id="booking-phone" type="tel" autoComplete="tel" placeholder="03xx-xxxxxxx" value={phone} onChange={setField('phone')} onBlur={() => setPhoneLeft(Boolean(phone))} aria-invalid={Boolean(phoneError)} aria-describedby="booking-phone-hint" className="dx-input" />
                             <p id="booking-phone-hint" className={phoneError ? 'dx-field-error' : 'dx-hint'}>{phoneError || 'We call this number about your booking.'}</p>
                         </div>
-                        {advance > 0 && (
+                        {payThere && <Notice kind="info" title={`Advance of ${money(advance)}, paid at the restaurant`}>You pay nothing now. The restaurant confirms your booking, and the advance comes off your bill.</Notice>}
+                        {sendNow && (
                             <fieldset className="space-y-3">
                                 <legend className="font-bold mb-3">Advance ({money(advance)})</legend>
-                                {methods.length === 0 && <Notice kind="warning">The restaurant has not entered an account for the advance yet. Please call us to book.</Notice>}
                                 {methods.map((m) => <Choice key={m.id} name="advance-method" title={m.label || m.id} text="Send, then enter the reference" checked={method.id === m.id} onChange={() => setFormData({ ...formData, paymentMethod: m.id })} />)}
                                 {method && (
                                     <>

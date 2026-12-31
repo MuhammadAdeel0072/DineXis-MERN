@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
 import toast from 'react-hot-toast';
-import burger from '../assets/art/burger.webp';
 import Logo from '../components/Logo';
 import ThemeButton from '../components/ThemeButton';
 import { ActionBar } from '../components/ui';
@@ -169,13 +168,12 @@ const SignIn = () => {
     };
 
     return (
-        <div className="w-full max-w-[470px] mx-auto px-5 pb-8 md:pb-16">
+        <div className="w-full max-w-[470px] md:max-w-[500px] mx-auto px-5 pb-8 md:my-10 md:p-10 md:bg-card md:border md:border-line md:rounded-[32px] md:shadow-card">
             <ThemeButton className="md:!hidden !absolute top-[calc(1rem+env(safe-area-inset-top))] right-5 z-10" />
             {step === 'email' ? (
-                <form key="email" onSubmit={handleSendOTP} noValidate className="dx-rise pt-8 md:pt-2">
-                    <img src={burger} alt="" className="w-[250px] md:w-[280px] mx-auto mb-7" />
-                    <Logo />
-                    <h1 className="dx-title mt-3">Sign in or join</h1>
+                <form key="email" onSubmit={handleSendOTP} noValidate className="dx-rise pt-6 md:pt-0">
+                    <span className="md:hidden"><Logo /></span>
+                    <h1 className="dx-title mt-8 md:mt-0">Sign in or join</h1>
                     <p className="dx-help mt-2 mb-6">We email you a six-digit code. No password to remember.</p>
                     <label htmlFor="email-input" className="dx-label">Email</label>
                     <input
@@ -187,10 +185,10 @@ const SignIn = () => {
                     <p className="text-center mt-3"><Link to="/menu" className="dx-link px-4">Browse without signing in</Link></p>
                 </form>
             ) : (
-                <form key="otp" onSubmit={handleVerifyOTP} noValidate className="dx-rise pt-4 md:pt-8">
+                <form key="otp" onSubmit={handleVerifyOTP} noValidate className="dx-rise pt-4 md:pt-0">
                     <button type="button" onClick={() => setStep('email')} aria-label="Back, use another email" className="dx-touch -ml-3 inline-flex items-center justify-center rounded-full hover:bg-tint"><ChevronLeft className="w-6 h-6" aria-hidden="true" /></button>
                     <h1 className="dx-title mt-4">Check your email</h1>
-                    <p className="dx-help mt-3 mb-5 dx-break">Code sent to {email}{import.meta.env.DEV && ' (in development: see the server log)'}</p>
+                    <p className="dx-help mt-3 mb-5 dx-break">Code sent to {email}</p>
                     <div role="group" aria-label="Six-digit code" className="flex gap-2.5">
                         {otpDigits.map((digit, idx) => (
                             <input

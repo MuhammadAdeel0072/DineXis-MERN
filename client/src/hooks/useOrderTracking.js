@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getOrderById } from '../services/orderService';
 import { useSocket } from './useSocket';
+import { useNewest } from './useNewest';
 
 const LIVE_EVENTS = ['orderStatusUpdated', 'orderUpdate', 'etaUpdated'];
 const FINISHED = ['DELIVERED', 'CANCELLED'];
@@ -15,15 +16,17 @@ export const useOrderTracking = (orderId) => {
   const [state, setState] = useState({ order: null, error: '', missing: false });
   const [isLive, setIsLive] = useState(socket.connected);
 
+  const newest = useNewest();
   const load = useCallback(async () => {
+    const isNewest = newest();
     try {
       const order = await getOrderById(orderId);
-      setState({ id: orderId, order, error: '', missing: false });
+      if (isNewest()) setState({ id: orderId, order, error: '', missing: false });
     } catch (error) {
       const missing = [400, 404].includes(error.response?.status);
-      setState((old) => ({ id: orderId, order: old.id === orderId && !missing ? old.order : null, error: 'The latest update could not be loaded.', missing }));
+      if (isNewest()) setState((old) => ({ id: orderId, order: old.id === orderId && !missing ? old.order : null, error: 'The latest update could not be loaded.', missing }));
     }
-  }, [orderId]);
+  }, [orderId, newest]);
 
   const finished = state.id === orderId && FINISHED.includes(state.order?.status);
   useEffect(() => {

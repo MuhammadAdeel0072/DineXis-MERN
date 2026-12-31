@@ -175,8 +175,6 @@
 * { scrollbar-width: thin; scrollbar-color: var(--color-edge) transparent; }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
-.leaflet-container { background: var(--color-sand); font-family: var(--font-sans); }
-.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--color-card); color: var(--color-ink); }
 
 @keyframes dx-rise { from { opacity: 0; translate: 0 14px; } }
 .dx-rise { animation: dx-rise 260ms cubic-bezier(0.22, 1, 0.36, 1); }

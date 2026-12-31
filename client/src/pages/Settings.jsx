@@ -3,45 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import PasswordForm from '../components/PasswordForm';
+import Wallet from '../components/Wallet';
 import { Loading, PageHead, Sheet, Toggle } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 import { useCart } from '../hooks/useCart';
 import apiClient from '../services/apiClient';
-import { money } from '../utils/money';
 import { useDark } from '../hooks/useDark';
 import { setDark } from '../utils/theme';
-
-const Wallet = ({ balance, onDone }) => {
-  const [open, setOpen] = useState(false);
-  const [amount, setAmount] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const topUp = async (event) => {
-    event.preventDefault();
-    if (busy) return;
-    if (!(Number(amount) > 0)) { setError('Enter an amount greater than 0.'); return; }
-    setBusy(true); setError('');
-    try {
-      await apiClient.post('/subscriptions/wallet/topup', { amount: Number(amount) });
-      toast.success(`${money(amount)} added to your wallet`);
-      setAmount(''); setOpen(false);
-      await onDone();
-    } catch (err) { setError(err.response?.data?.message || 'Your wallet could not be topped up. Please try again.'); } finally { setBusy(false); }
-  };
-  return (
-    <section aria-label="Wallet" className="bg-night text-cream rounded-[28px] p-5 md:p-7">
-      <p className="text-sm">Wallet balance</p>
-      <p className="font-head font-extrabold text-[2.5rem] leading-tight mt-1 mb-3 dx-break">{money(balance)}</p>
-      {open ? (
-        <form onSubmit={topUp} noValidate className="dx-rise">
-          <label htmlFor="topup" className="block mb-2">Amount in rupees</label>
-          <div className="flex gap-2.5"><input id="topup" type="number" min="1" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={Boolean(error)} aria-describedby={error ? 'topup-error' : undefined} className="dx-input flex-1" /><button type="submit" disabled={busy} className="dx-btn-primary">{busy ? 'Adding…' : 'Top up'}</button></div>
-          {error && <p id="topup-error" role="alert" className="mt-2 text-sm text-[#ffb8b0]">{error}</p>}
-        </form>
-      ) : <button type="button" onClick={() => setOpen(true)} className="dx-btn-primary dx-small">Top up</button>}
-    </section>
-  );
-};
 
 const Settings = () => {
   const { user, loading, logout, updateProfile, refreshProfile } = useAuth();
@@ -79,7 +47,7 @@ const Settings = () => {
     <div className="dx-narrow pb-10">
       <PageHead title="Settings" backTo="/profile" />
       <div className="space-y-4">
-        <Wallet balance={user?.walletBalance || 0} onDone={refreshProfile} />
+        <Wallet balance={user?.walletBalance} onDone={refreshProfile} />
         <section aria-label="Preferences" className="dx-card px-5 py-3">
           <Toggle label="Email me about my orders" checked={user?.emailUpdates !== false} disabled={saving} onChange={setEmails} />
           <Toggle label="Dark theme" checked={dark} onChange={setDark} />

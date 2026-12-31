@@ -4,6 +4,7 @@ import apiClient from '../services/apiClient';
 import { NoticeContext } from '../hooks/useNotices';
 import { useAuth } from '../hooks/useAuth';
 import { useSocket } from '../hooks/useSocket';
+import { useNewest } from '../hooks/useNewest';
 
 const NONE = { notices: [], unread: 0, pages: 1, failed: false };
 const EVERY = 30000; // without live updates
@@ -16,10 +17,13 @@ export const NoticeProvider = ({ children }) => {
   const [state, setState] = useState({ owner: undefined, ...NONE });
   const seen = useRef(null); // ids already on the screen; null until the first list
 
+  const newest = useNewest();
   const load = useCallback(async () => {
     if (!owner) return;
+    const isNewest = newest();
     try {
       const { data } = await apiClient.get('/notifications');
+      if (!isNewest()) return;
       const fresh = seen.current && data.notifications.filter((n) => !n.readAt && !seen.current.has(n._id));
       seen.current = new Set([...(seen.current || []), ...data.notifications.map((n) => n._id)]);
       setState({ owner, notices: data.notifications, unread: data.unread, pages: data.pages, failed: false });
@@ -29,9 +33,9 @@ export const NoticeProvider = ({ children }) => {
       }
     } catch (error) {
       console.error('Notices could not be loaded', error);
-      setState((old) => ({ ...(old.owner === owner ? old : NONE), owner, failed: true }));
+      if (isNewest()) setState((old) => ({ ...(old.owner === owner ? old : NONE), owner, failed: true }));
     }
-  }, [owner, refresh]);
+  }, [owner, refresh, newest]);
 
   useEffect(() => {
     seen.current = null;

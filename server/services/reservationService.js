@@ -12,6 +12,7 @@ const { lockTable } = require('./tableService');
 const { cleanText } = require('./orderService');
 const { httpError } = require('./httpError');
 const { minutes } = require('./menuRules');
+const { getAccounts } = require('./paymentConfigService');
 const { HOLDS_TABLE, NEXT, isOpenAt } = require('./reservationRules');
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -99,6 +100,25 @@ const availability = async (query) => {
   return { date: day, time, guests, available: !message, message, hoursKnown: Boolean(hours), times: HALF_HOURS.filter((at) => !check(at)) };
 };
 
+const ACCOUNT = { EasyPaisa: 'easypaisaNumber', JazzCash: 'jazzcashNumber', 'Bank Transfer': 'bankAccount' };
+
+/**
+ * The advance of a booking made online, decided here and not by the sender. It
+ * is sent to an account of the restaurant. While there is none, the guest still
+ * gets the table and pays at the restaurant.
+ */
+const readAdvance = async (body, amount) => {
+  if (!amount) return { advanceAmount: 0 };
+  const accounts = await getAccounts();
+  if (!Object.values(ACCOUNT).some((field) => accounts[field])) return { advanceAmount: amount, paymentMethod: 'At restaurant' };
+  if (!body.paymentMethod) throw httpError(400, `Send the advance of Rs. ${amount} first, and choose how you sent it`);
+  if (!accounts[ACCOUNT[body.paymentMethod]]) throw httpError(400, `${body.paymentMethod} is not available at the moment. Please choose another way to pay the advance.`);
+  // A reference is not proof of payment; staff mark it paid after checking.
+  const paymentReference = cleanText(body.paymentReference, 200);
+  if (!paymentReference) throw httpError(400, 'Enter the transaction reference of the advance');
+  return { advanceAmount: amount, paymentMethod: body.paymentMethod, paymentReference };
+};
+
 /** Save a booking. `by`: 'online' for the guest, 'staff' at the counter. */
 const createReservation = async (body, actor, { by, daysAhead }) => {
   const settings = await getSettings();
@@ -114,6 +134,7 @@ const createReservation = async (body, actor, { by, daysAhead }) => {
   if (period.startsAt <= new Date()) throw httpError(400, 'That time has passed');
   assertOpen(hours, day, time);
   const requestKey = cleanText(body.requestId, 100) ? `${actor._id}:${cleanText(body.requestId, 100)}` : undefined;
+  const advance = await readAdvance(body, staff ? 0 : settings.reservationAdvance);
 
   const make = () => runInTransaction(async () => {
     const first = requestKey && await Reservation.findOne({ requestKey });
@@ -125,10 +146,7 @@ const createReservation = async (body, actor, { by, daysAhead }) => {
       reservationDate: new Date(day), reservationTime: time, numberOfGuests: guests, ...period,
       table: table?._id, tableNumber: table?.number, phone,
       specialRequests: cleanText(body.specialRequests, 500), occasion: cleanText(body.occasion, 100),
-      paymentMethod: body.paymentMethod,
-      // A reference is not proof of payment; staff mark it paid after checking.
-      paymentReference: cleanText(body.paymentReference, 200) || undefined,
-      paymentStatus: 'Pending', status, advanceAmount: staff ? 0 : settings.reservationAdvance,
+      ...advance, paymentStatus: 'Pending', status,
       history: [entry(status, actor)],
     }]);
     if (staff) await recordAudit(actor, 'reservation.added', `Booked ${table ? `table ${table.number}` : 'a table'} for ${guestName}, ${guests} guests, ${day} ${time}`, { entity: 'reservation', entityId: reservation._id });

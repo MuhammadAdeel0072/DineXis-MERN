@@ -9,6 +9,7 @@ import Dialog from '../components/Dialog';
 import BookingForm from '../components/BookingForm';
 import ReasonForm from '../components/ReasonForm';
 import { useAuth } from '../hooks/useAuth';
+import { useNewest } from '../hooks/useNewest';
 
 const STATUS = {
   Pending: ['Waiting', 'dx-badge-warning'], Confirmed: ['Confirmed', 'dx-badge-success'], Seated: ['Guests are here', 'dx-badge-gold'],
@@ -33,18 +34,20 @@ const ReservationManagement = () => {
   const { can } = useAuth();
   const owner = can('owner');
 
+  const newest = useNewest();
   const fetchReservations = useCallback(async () => {
+    const isNewest = newest();
     setLoadError('');
     try {
       const { data } = await api.get('/reservations', { params: { archived: archived || undefined, from: day || undefined, to: day || undefined, status: status || undefined, search: search.trim() || undefined } });
-      setReservations(Array.isArray(data) ? data : []);
+      if (isNewest()) setReservations(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Failed to fetch reservations', error);
-      setLoadError('Reservations could not be loaded. Check your connection and try again.');
+      if (isNewest()) setLoadError('Reservations could not be loaded. Check your connection and try again.');
     } finally {
-      setLoading(false);
+      if (isNewest()) setLoading(false);
     }
-  }, [archived, day, status, search]);
+  }, [archived, day, status, search, newest]);
 
   useEffect(() => {
     const first = setTimeout(fetchReservations, search ? 250 : 0);
@@ -103,6 +106,7 @@ const ReservationManagement = () => {
   const tomorrow = today && new Date(new Date(`${today}T00:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10);
   const editable = (res) => !archived && ['Pending', 'Confirmed'].includes(res.status);
   const money = (res) => `Rs. ${(res.advanceAmount || 0).toLocaleString()}`;
+  const there = (res) => res.paymentMethod === 'At restaurant'; // no account to send it to
   const dateOf = (res) => (res.reservationDate ? new Date(res.reservationDate).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }) : 'No date');
 
   /** The one next step of a booking; the rest is under More. */
@@ -139,7 +143,7 @@ const ReservationManagement = () => {
                 <><strong>{res.reservationTime || 'No time'}</strong><span className="block text-sm text-soft">{dateOf(res)}</span></>,
                 <><h2 className="font-semibold">{guestName(res)}</h2>{res.phone && <span className="block text-sm text-soft whitespace-nowrap">{res.phone}</span>}</>,
                 res.numberOfGuests, res.tableNumber ? `Table ${res.tableNumber}` : <span key="t" className="text-soft">Not chosen</span>,
-                res.advanceAmount > 0 ? <span className={`dx-badge ${res.paymentStatus === 'Paid' ? 'dx-badge-success' : 'dx-badge-warning'}`}>{money(res)} {res.paymentStatus === 'Paid' ? 'paid' : 'pending'}</span> : <span className="dx-badge">No advance</span>,
+                res.advanceAmount > 0 ? <span className={`dx-badge ${res.paymentStatus === 'Paid' ? 'dx-badge-success' : 'dx-badge-warning'}`}>{money(res)} {res.paymentStatus === 'Paid' ? 'paid' : there(res) ? 'at restaurant' : 'pending'}</span> : <span className="dx-badge">No advance</span>,
                 <span key="s" className={`dx-badge ${look}`}>{label}</span>,
                 <>{nextStep(res)}<button type="button" onClick={() => setOpen({ more: res })} aria-label={`More about ${guestName(res)}`} className="dx-btn-ghost dx-small">More</button></>,
               ],
@@ -153,12 +157,12 @@ const ReservationManagement = () => {
             <Pairs rows={[
               ['When', `${dateOf(open.more)}, ${open.more.reservationTime || 'no time'}`], ['Guests', open.more.numberOfGuests],
               open.more.phone && ['Phone', <a key="p" href={`tel:${open.more.phone}`} className="dx-link">{open.more.phone}</a>], open.more.user?.email && ['Email', <a key="e" href={`mailto:${open.more.user.email}`} className="dx-link">{open.more.user.email}</a>],
-              open.more.advanceAmount > 0 && ['Advance', `${money(open.more)}, ${open.more.paymentStatus === 'Paid' ? 'paid' : 'not received'}${open.more.paymentReference ? ` (${open.more.paymentReference})` : ''}`],
+              open.more.advanceAmount > 0 && ['Advance', `${money(open.more)}, ${open.more.paymentStatus === 'Paid' ? 'paid' : there(open.more) ? 'to be paid at the restaurant' : 'not received'}${open.more.paymentReference ? ` (${open.more.paymentReference})` : ''}`],
               open.more.specialRequests && ['Request', open.more.specialRequests], open.more.cancelReason && ['Cancelled because', open.more.cancelReason],
               ['Booked', new Date(open.more.createdAt).toLocaleString()], open.more.archivedAt && ['Archived', new Date(open.more.archivedAt).toLocaleString()],
             ]} />
             <div className="grid gap-2.5">
-              {editable(open.more) && open.more.advanceAmount > 0 && open.more.paymentStatus !== 'Paid' && <button type="button" disabled={busyId === open.more._id} onClick={() => window.confirm(`Did ${money(open.more)} arrive in your account?`) && act(open.more._id, () => api.put(`/reservations/${open.more._id}/status`, { paymentStatus: 'Paid' }), 'Advance recorded')} className="dx-btn-ghost">Advance received</button>}
+              {editable(open.more) && open.more.advanceAmount > 0 && open.more.paymentStatus !== 'Paid' && <button type="button" disabled={busyId === open.more._id} onClick={() => window.confirm(there(open.more) ? `Did you receive ${money(open.more)} from the guest?` : `Did ${money(open.more)} arrive in your account?`) && act(open.more._id, () => api.put(`/reservations/${open.more._id}/status`, { paymentStatus: 'Paid' }), 'Advance recorded')} className="dx-btn-ghost">Advance received</button>}
               {editable(open.more) && tables.length > 0 && <button type="button" onClick={() => setOpen({ table: open.more })} className="dx-btn-ghost">{open.more.tableNumber ? 'Change table' : 'Choose table'}</button>}
               {!archived && open.more.status === 'Confirmed' && !open.more.startsAt && <button type="button" disabled={busyId === open.more._id} onClick={() => updateStatus(open.more, 'Completed')} className="dx-btn-ghost">Finish</button>}
               {!archived && open.more.status === 'Confirmed' && open.more.startsAt && new Date(open.more.startsAt) <= new Date() && <button type="button" disabled={busyId === open.more._id} onClick={() => updateStatus(open.more, 'No-show')} className="dx-btn-ghost">Did not come</button>}

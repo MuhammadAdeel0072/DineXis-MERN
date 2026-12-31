@@ -9,6 +9,7 @@ import useReorder from '../hooks/useReorder';
 import { getMyOrders } from '../services/orderService';
 import { day, money } from '../utils/money';
 import { itemNames, numberOf } from '../utils/orderText';
+import { useNewest } from '../hooks/useNewest';
 
 /** An order that is over, with a way to order it again. */
 export const PastOrder = ({ order }) => {
@@ -35,12 +36,14 @@ const OrderHistory = () => {
   const [state, setState] = useState({ loading: true, failed: false, orders: [], total: 0 });
   const [size, setSize] = useState(10);
   const { siteUpdate } = useSocket();
+  const newest = useNewest();
   const load = useCallback(async () => {
+    const isNewest = newest();
     try {
       const { orders, total } = await getMyOrders({ state: 'finished', limit: size });
-      setState({ loading: false, failed: false, orders, total });
-    } catch { setState((old) => ({ ...old, loading: false, failed: true })); }
-  }, [size]);
+      if (isNewest()) setState({ loading: false, failed: false, orders, total });
+    } catch { if (isNewest()) setState((old) => ({ ...old, loading: false, failed: true })); }
+  }, [size, newest]);
   useEffect(() => { const timer = setTimeout(load, 0); return () => clearTimeout(timer); }, [load, siteUpdate]);
   const { loading, failed, orders, total } = state;
   return (

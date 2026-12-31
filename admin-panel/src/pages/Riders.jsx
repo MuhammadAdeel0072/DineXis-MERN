@@ -11,6 +11,7 @@ import { Card, Chips, Item, LoadError, Notice, Rows } from '../components/ui';
 import { useOrderActions } from '../hooks/useOrderActions';
 import Pager from '../components/Pager';
 import { errorText, FAILURE_REASONS, orderName, rupees, waitOf } from '../utils/orderText';
+import { useNewest } from '../hooks/useNewest';
 
 const person = (p) => (p ? [p.firstName, p.lastName].filter(Boolean).join(' ') : 'Unknown');
 const differenceText = (n) => (n === 0 ? 'Matches' : n > 0 ? `${rupees(n)} too much` : `${rupees(-n)} missing`);
@@ -30,17 +31,22 @@ const Riders = () => {
   const [form, setForm] = useState({ received: '', reason: '' });
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(() => Promise.all([
-    api.get('/delivery/riders'), api.get('/shifts/current'),
-    api.get('/delivery/settlements', { params: { page, limit: 20, ...(status && { status }) } }),
-    api.get('/orders', { params: { type: 'delivery', status: 'ready,failed', limit: 50 } }).catch(() => null),
-  ]).then(([list, shift, past, orders]) => {
-    setRiders(list.data.riders);
-    setHasShift(Boolean(shift.data.shift));
-    setHistory(past.data);
-    setWaiting((orders?.data.orders || []).filter((order) => order.mayAssignRider && (!order.rider || order.status === 'DELIVERY_FAILED')));
-    setError('');
-  }).catch((err) => setError(errorText(err, 'Riders could not be loaded.'))), [page, status]);
+  const newest = useNewest();
+  const load = useCallback(() => {
+    const isNewest = newest();
+    return Promise.all([
+      api.get('/delivery/riders'), api.get('/shifts/current'),
+      api.get('/delivery/settlements', { params: { page, limit: 20, ...(status && { status }) } }),
+      api.get('/orders', { params: { type: 'delivery', status: 'ready,failed', limit: 50 } }).catch(() => null),
+    ]).then(([list, shift, past, orders]) => {
+      if (!isNewest()) return;
+      setRiders(list.data.riders);
+      setHasShift(Boolean(shift.data.shift));
+      setHistory(past.data);
+      setWaiting((orders?.data.orders || []).filter((order) => order.mayAssignRider && (!order.rider || order.status === 'DELIVERY_FAILED')));
+      setError('');
+    }).catch((err) => { if (isNewest()) setError(errorText(err, 'Riders could not be loaded.')); });
+  }, [page, status, newest]);
   const actions = useOrderActions(load);
   useEffect(() => {
     load();

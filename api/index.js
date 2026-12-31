@@ -9,6 +9,16 @@ const app = require('../server/server');
 module.exports = async (req, res) => {
   // Health and cron do their own handling; everything else needs MongoDB.
   const path = (req.url || '').split('?')[0];
+  if (path === '/api/health') {
+    // A new instance has not connected yet. Health tells whether it can, but
+    // always answers soon. The reason of a failure stays in the log.
+    let timer;
+    await Promise.race([
+      connectDB().catch(() => {}),
+      new Promise((resolve) => { timer = setTimeout(resolve, 5000); }),
+    ]);
+    clearTimeout(timer);
+  }
   if (path !== '/api/health' && path !== '/api/cron/subscriptions') {
     try {
       await connectDB();

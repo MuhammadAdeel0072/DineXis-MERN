@@ -84,8 +84,8 @@ const forVisitors = (zone, settings, now = new Date()) => ({
  * What delivery to `area` means for this basket. `settings` are those to price
  * with; `problem` says why the order cannot be delivered as it is.
  */
-const checkDelivery = async (area, itemsPrice, settings) => {
-  const zones = await listZones();
+const checkDelivery = async (area, itemsPrice, settings, known) => {
+  const zones = known || await listZones();
   if (!zones.length) return { area: clean(area, 100), settings };
   const wanted = keyOf(clean(area, 80));
   if (!wanted) return { problem: 'Choose your delivery area' };

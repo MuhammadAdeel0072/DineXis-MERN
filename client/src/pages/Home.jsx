@@ -16,7 +16,7 @@ import { BagLink, BellLink } from '../components/Navbar';
 import ThemeButton from '../components/ThemeButton';
 import { Notice } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
-import { dealFor, startPrice, useMenu } from '../hooks/useMenu';
+import { dealFor, readyIn, readyText, startPrice, useMenu } from '../hooks/useMenu';
 import useReorder from '../hooks/useReorder';
 import { useZones, zoneOf } from '../hooks/useZones';
 import apiClient from '../services/apiClient';
@@ -57,7 +57,7 @@ const Hero = ({ products, deals }) => {
   const cost = dish ? startPrice(dish, dealFor(deals, dish)).price : 0;
   const price = dish && money(cost);
   const delivery = useDelivery(cost);
-  const minutes = dish?.preparationTime ? `about ${dish.preparationTime} min` : '';
+  const minutes = readyText(dish);
   const orderTo = dish ? `/menu/${dish._id}` : '/menu';
   return (
     <section aria-labelledby="hero-title" className="relative overflow-hidden bg-gradient-to-b from-tint to-peach rounded-b-[32px] md:rounded-[32px] md:mx-10 lg:mx-0 lg:rounded-none lg:bg-none lg:-mt-[102px]">
@@ -107,18 +107,19 @@ const Hero = ({ products, deals }) => {
 };
 
 /** Three ways in, each with a promise that the menu really keeps. */
-const Moods = ({ products }) => {
+const Moods = ({ products, loading }) => {
   const most = (tag, field) => { const all = products.filter((p) => p.tags?.includes(tag)).map(field).filter(Boolean); return all.length ? Math.max(...all) : 0; };
-  const quick = most('quick', (p) => p.preparationTime); const budget = most('budget', (p) => startPrice(p).price);
+  const quick = most('quick', readyIn); const budget = most('budget', (p) => startPrice(p).price);
   const cards = [
-    { id: 'quick', name: 'Quick snack', text: quick ? `Ready in ${quick} minutes or less` : 'Ready in a few minutes', picture: wrap, colour: 'bg-tint' },
+    { id: 'quick', name: 'Quick snack', text: quick ? `Ready in ${quick} min or less` : 'Something small', picture: wrap, colour: 'bg-tint' },
     { id: 'budget', name: 'Budget meal', text: budget ? `A full plate, ${money(budget)} or less` : 'A full plate for less', picture: biryani, colour: 'bg-peach' },
     { id: 'premium', name: 'Premium dinner', text: 'Platters and karahi to share', picture: bbq, colour: 'bg-sand' },
-  ];
+  ].filter((card) => loading || products.some((p) => p.tags?.includes(card.id))); // never a way to an empty page
+  if (!cards.length) return null;
   return (
     <section aria-labelledby="moods" className="dx-wide mt-9 lg:mt-[72px]">
       <h2 id="moods" className="dx-h2">How hungry are you?</h2>
-      <ul className="grid lg:grid-cols-3 gap-3 lg:gap-5 mt-4 lg:mt-7">
+      <ul className="grid lg:grid-cols-[repeat(auto-fit,minmax(330px,1fr))] gap-3 lg:gap-5 mt-4 lg:mt-7">
         {cards.map((card) => (
           <li key={card.id} className={`relative ${card.colour} rounded-3xl lg:rounded-[28px] flex items-center justify-between gap-3 pl-5 pr-3 lg:pl-7 min-h-[92px] lg:min-h-[180px] transition duration-200 hover:shadow-float`}>
             <div className="min-w-0"><h3 className="font-sans lg:font-head font-bold lg:font-extrabold text-lg lg:text-2xl tracking-normal"><Link to={`/menu?mood=${card.id}`} className="after:absolute after:inset-0 after:rounded-[28px]">{card.name}</Link></h3><p className="text-sm lg:text-[15px] text-soft mt-1">{card.text}</p></div>
@@ -206,7 +207,7 @@ const Home = () => {
   return (
     <div className="pb-9 lg:pb-0">
       <Hero products={products} deals={deals} />
-      <Moods products={products} />
+      <Moods products={products} loading={loading} />
       <section aria-labelledby="recommended" className="dx-wide mt-9 lg:mt-[72px]">
         <div className="flex items-center justify-between gap-4 mb-3 lg:mb-6"><h2 id="recommended" className="dx-h2">Recommended<span className="hidden md:inline"> for you</span></h2><Link to="/menu" className="dx-link shrink-0 lg:px-5">Whole menu</Link></div>
         {loading ? <DishesLoading count={4} />
