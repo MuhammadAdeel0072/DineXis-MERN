@@ -14,7 +14,8 @@ module.exports = defineConfig({
   retries: 0, // a test that passes only sometimes is a defect
   timeout: 180_000, // whole workflows, with a new database each; one step may take 10 seconds
   expect: { timeout: 10_000 },
-  reporter: [['list']],
+  // On GitHub, each failure is also named on the page of the run.
+  reporter: process.env.CI ? [['list'], ['github']] : [['list']],
   use: {
     ...devices['Desktop Chrome'],
     channel: process.env.PW_CHANNEL || undefined,
